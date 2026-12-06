@@ -1,4 +1,5 @@
 import json
+import csv
 
 import numpy as np
 import pytest
@@ -7,6 +8,7 @@ from photolab.demo import make_ies
 from photolab.features import build_feature
 from photolab.ml_pipeline import HybridIndex, fit_index, load_index, save_index
 from photolab.parsers import load_photometry
+from photolab.ml_train import review_exclusions
 
 
 def _sample():
@@ -45,3 +47,16 @@ def test_artifact_refuses_wrong_feature_version(tmp_path):
     path.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(ValueError, match="feature contract"):
         load_index(output)
+
+
+def test_training_excludes_all_review_query_and_candidate_shapes(tmp_path):
+    path = tmp_path / "pairs.csv"
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=("query_file_id", "candidate_file_id",
+                                                    "query_feature_digest", "candidate_feature_digest"))
+        writer.writeheader()
+        writer.writerow({"query_file_id": "1", "candidate_file_id": "2",
+                         "query_feature_digest": "query-shape", "candidate_feature_digest": "candidate-shape"})
+    assert review_exclusions([path]) == {"query-shape", "candidate-shape"}
+    with pytest.raises(FileNotFoundError):
+        review_exclusions([tmp_path / "missing.csv"])

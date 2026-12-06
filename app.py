@@ -517,7 +517,7 @@ with t3:
                                                key="offline_ml_reference")
         if st.button("Search saved PCA sample", key="offline_ml_search"):
             try:
-                _, offline_arrays = load_index(Path("experiments/runs/pca32-v2"))
+                _, offline_arrays = load_index(Path("experiments/runs/pca32-v3"))
                 offline_results = HybridIndex(offline_arrays).search(
                     eligible[offline_reference_index], candidates=min(100, len(offline_arrays["file_ids"])),
                     limit=min(10, len(offline_arrays["file_ids"])))

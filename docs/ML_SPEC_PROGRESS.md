@@ -10,7 +10,7 @@ Zmiana na normalizację strumieniem lub wagi komórkowego kąta bryłowego wymag
 
 ## Wykonane moduły
 
-- `photolab.ml_train`: odczyt tylko do czytania z PostgreSQL, deterministyczna próbka, jeden rekord na skrót kształtu, trening PCA offline i podział 80/20.
+- `photolab.ml_train`: odczyt tylko do czytania z PostgreSQL, deterministyczna próbka, jeden rekord na skrót kształtu, wykluczenie wszystkich kształtów z ocenianego pilotażu i próby testowej, trening PCA offline i podział 80/20.
 - `photolab.ml_pipeline`: zapis liczbowego artefaktu NPZ i manifestu JSON bez pickle; kontrola wersji cechy oraz skrótów kodu kontraktu; transformacja nowej oprawy i Nearest Neighbors w PCA, następnie dokładne ponowne uszeregowanie ważonym RMSE z dopasowaniem C. Indeks jest tworzony raz przy załadowaniu, nie przy każdym zapytaniu.
 - `photolab.ml_explore`: KMeans z wyborem spośród k=2,4,8,16 przez Silhouette Score na stałej próbce; HDBSCAN; Isolation Forest i LOF z wynikiem zorientowanym „większy = bardziej nietypowy”. Wyniki eksploracji są zapisywane osobno i nie służą jako etykiety prawdy odniesienia.
 - `photolab.ml_benchmark`: porównuje odzyskanie dokładnego top-10 RMSE przez kandydatów PCA na 20 zapytaniach z części walidacyjnej. Nie używa ręcznych etykiet podobieństwa.
@@ -20,15 +20,15 @@ Archiwa w `experiments/runs/` zawierają dane producentów i są ignorowane prze
 
 ## Pierwsze pomiary na lokalnej bazie
 
-Zbiór: 2000 różnych skrótów kształtu zakwalifikowanych rekordów, 1600 do dopasowania PCA i 400 do walidacji. `random_state=42`. Dane i wyniki są zapisane lokalnie w `experiments/runs/`. PCA-32: walidacyjny błąd rekonstrukcji wektora ważonego 0,00126123. KMeans na 1600 wektorach PCA-32 wybrał k=2 spośród badanych wartości, z Silhouette Score 0,3569 na 500-punktowej próbce. HDBSCAN dał 3 klastry i 44,56% punktów nieprzypisanych. To nie jest ocena sensu fotometrycznego tych grup ani detekcji anomalii.
+Zbiór: 2000 różnych skrótów kształtu zakwalifikowanych rekordów, 1600 do dopasowania PCA i 400 do walidacji. `random_state=42`. Z próbki wykluczono skróty wszystkich zapytań i kandydatów z dwóch ręcznie ocenionych zbiorów; kontrola wykazała 0 wspólnych skrótów. Dane i wyniki są zapisane lokalnie w `experiments/runs/pca32-v3` oraz odpowiednich wariantach PCA-15/PCA-46. PCA-32: walidacyjny błąd rekonstrukcji wektora ważonego 0,00133409. KMeans na 1600 wektorach PCA-32 wybrał k=2 spośród badanych wartości, z Silhouette Score 0,3607 na 500-punktowej próbce. HDBSCAN dał 2 klastry i 16,0% punktów nieprzypisanych. To nie jest ocena sensu fotometrycznego tych grup ani detekcji anomalii. Wcześniejszy techniczny artefakt `pca32-v2` obejmował 13 kształtów z ocenianej próby i został zastąpiony; nie należy go używać do oceny.
 
-Warianty PCA wybrano jako przybliżenia 95% i 99% wariancji oraz punkt startowy 32 składowych. Sonda 128 składowych na tej próbie wskazała progi: 90% — 8, 95% — 15, 99% — 46 składowych. Trzeba jeszcze zweryfikować te progi na większym zbiorze.
+Warianty PCA-15/PCA-46 stanowią bliskie punkty odniesienia dla progów 95% i 99% wariancji oraz 32 składowe jako punkt startowy. Sonda 128 składowych na poprawionej próbie wskazała progi: 90% — 8, 95% — 14, 99% — 45 składowych. Trzeba jeszcze zweryfikować te progi na większym zbiorze.
 
 | Składowe PCA | Walidacyjny błąd rekonstrukcji | Recall dokładnego top-10 przy M=25 | M=100 | M=200 |
 |---|---:|---:|---:|---:|
-| 15 | 0,00199320 | 0,715 | 0,775 | 0,865 |
-| 32 | 0,00126123 | 0,675 | 0,755 | 0,820 |
-| 46 | 0,00099373 | 0,670 | 0,760 | 0,820 |
+| 15 | 0,00210276 | 0,715 | 0,780 | 0,865 |
+| 32 | 0,00133409 | 0,680 | 0,755 | 0,820 |
+| 46 | 0,00103675 | 0,670 | 0,760 | 0,825 |
 
 Recall w tej tabeli oznacza udział elementów **dokładnego rankingu RMSE** znalezionych w puli PCA. Nie oznacza zgodności z ocenami człowieka ani trafności zamienników. Niższy błąd rekonstrukcji nie przełożył się tu na lepsze odzyskanie sąsiadów. Pomiar dotyczy małej próby 2000 kształtów i 20 zapytań; czasy na tej skali nie pozwalają prognozować wydajności dla 1,5 mln plików. Ponowny ranking i przygotowanie pliku wejściowego nie są wliczone do czasu samego wyszukania PCA.
 

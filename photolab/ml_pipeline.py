@@ -24,7 +24,7 @@ ARTIFACT_VERSION = 1
 
 def _contract_hashes():
     root = Path(__file__).parent
-    return {name: sha256((root / name).read_bytes()).hexdigest()
+    return {name: sha256((root / name).read_text(encoding="utf-8").replace("\r\n", "\n").encode("utf-8")).hexdigest()
             for name in ("analysis.py", "features.py")}
 
 
