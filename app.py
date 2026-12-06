@@ -625,8 +625,19 @@ with t3:
             offline_results = HybridIndex(offline_arrays).search(
                 ref, candidates=min(100, len(offline_arrays["file_ids"])),
                 limit=min(10, len(offline_arrays["file_ids"])))
-            st.dataframe(pd.DataFrame(offline_results), width="stretch", hide_index=True)
-        except (OSError, ValueError, KeyError) as error:
+            result_ids = [row["file_id"] for row in offline_results]
+            result_items = load_stored_photometries(database_url(), result_ids)
+            result_table = pd.DataFrame(offline_results)
+            result_table.insert(1, "file", [product_label(result_items[file_id])
+                                            if file_id in result_items else "unavailable"
+                                            for file_id in result_ids])
+            st.caption("RMSE compares distribution shape; zero means identical only at the shown precision. "
+                       "These results are candidates for review, not confirmed replacements.")
+            st.dataframe(result_table, width="stretch", hide_index=True, column_config={
+                "rmse": st.column_config.NumberColumn(format="%.8f"),
+                "cosine": st.column_config.NumberColumn(format="%.8f"),
+            })
+        except (OSError, ValueError, KeyError, DatabaseError) as error:
             st.warning(f"Offline ML index is unavailable or incompatible: {error}")
 
 st.divider()

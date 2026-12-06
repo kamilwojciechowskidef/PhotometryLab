@@ -10,6 +10,7 @@ from photolab.ml_pipeline import HybridIndex, fit_index, load_index, save_index
 from photolab.parsers import load_photometry
 from photolab.ml_train import review_exclusions
 from photolab.ml_groups import shape_groups
+from photolab.ml_test_sample import _scores
 
 
 def _sample():
@@ -78,3 +79,13 @@ def test_group_split_keeps_near_duplicates_and_product_variants_together():
     assert (1 in train) == (2 in train)
     assert (3 in train) == (4 in train)
     assert str(arrays["split_method"]) == "group_shuffle"
+
+
+def test_near_identical_shapes_keep_nonzero_distance_and_bounded_cosine():
+    query = np.zeros(684, dtype=np.float32)
+    query[19] = 1.0
+    candidate = query.copy()
+    candidate[20] = 1e-5
+    rmse, cosine = _scores(query, [(2, "different", candidate, None, None)])
+    assert float(rmse[0]) == pytest.approx(1e-5, rel=1e-5)
+    assert -1 <= float(cosine[0]) <= 1

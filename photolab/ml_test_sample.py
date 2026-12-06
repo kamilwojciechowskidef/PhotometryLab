@@ -28,7 +28,12 @@ def _scores(query_vector, rows):
     query_sq = float(np.sum(query * query))
     candidate_sq = np.sum(vectors * vectors, axis=1)
     rmse = np.sqrt(np.maximum(0, query_sq + candidate_sq - 2 * best_dot))
-    cosine = best_dot / np.sqrt(query_sq * candidate_sq)
+    # Subtracting nearly equal squared norms loses precision for near duplicates.
+    # Recalculate only these candidates from their residuals to keep large pools cheap.
+    for index in np.flatnonzero(rmse < 1e-3):
+        delta = rotations - vectors[index]
+        rmse[index] = float(np.sqrt(np.min(np.sum(delta.astype(np.float64) ** 2, axis=1))))
+    cosine = np.clip(best_dot / np.sqrt(query_sq * candidate_sq), -1.0, 1.0)
     return rmse, cosine
 
 
