@@ -55,7 +55,7 @@ def benchmark(arrays: dict, *, query_count: int = 20, top_k: int = 10,
 
 def main():
     parser = argparse.ArgumentParser(description="Benchmark exact vs PCA retrieval on saved sample")
-    parser.add_argument("--artifact", type=Path, default=Path("experiments/runs/pca32-v4"))
+    parser.add_argument("--artifact", type=Path, default=Path("experiments/runs/pca32-v5"))
     args = parser.parse_args()
     output = args.artifact / "benchmark.json"
     if output.exists():

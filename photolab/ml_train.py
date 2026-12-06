@@ -11,6 +11,7 @@ import psycopg
 from .database import database_url
 from .features import FEATURE_VERSION
 from .ml_pipeline import fit_index, save_index
+from .ml_groups import load_product_keys, shape_groups, NEAR_DUPLICATE_RADIUS
 from .ml_review import load_pairs
 
 
@@ -57,7 +58,7 @@ def main():
     parser = argparse.ArgumentParser(description="Train a versioned PCA hybrid index offline")
     parser.add_argument("--sample-size", type=int, default=2000)
     parser.add_argument("--components", type=int, default=32)
-    parser.add_argument("--output", type=Path, default=Path("experiments/runs/pca32-v4"))
+    parser.add_argument("--output", type=Path, default=Path("experiments/runs/pca32-v5"))
     parser.add_argument("--exclude-pairs", type=Path, nargs="*", default=[
         Path("benchmark/ml_candidate_pairs.csv"), Path("benchmark/ml_holdout_pairs.csv")])
     args = parser.parse_args()
@@ -67,11 +68,16 @@ def main():
     with psycopg.connect(database_url(), connect_timeout=5,
                          options="-c default_transaction_read_only=on -c statement_timeout=120000") as connection:
         ids, digests, vectors = load_training_sample(connection, args.sample_size, excluded)
+        product_keys = load_product_keys(connection, ids)
     if excluded.intersection(digests):
         raise ValueError("Training sample overlaps excluded review shapes")
-    arrays = fit_index(ids, digests, vectors, components=args.components)
-    save_index(args.output, arrays, source="local PostgreSQL feature_sets; ml-train-v1 sample; review shapes excluded")
+    groups = shape_groups(vectors, product_keys)
+    arrays = fit_index(ids, digests, vectors, components=args.components, split_groups=groups)
+    save_index(args.output, arrays, source=("local PostgreSQL feature_sets; ml-train-v1 sample; "
+                                            f"review shapes excluded; group radius {NEAR_DUPLICATE_RADIUS:g}"))
     print(f"Saved {len(ids)} unique shapes and PCA-{args.components} to {args.output}")
+    print(f"Split by {len(set(groups))} near-duplicate/product groups; "
+          f"training {len(arrays['training_ids'])}, validation {len(arrays['validation_ids'])}")
     print(f"Validation reconstruction RMSE: {float(arrays['validation_reconstruction_rmse']):.6g}")
 
 

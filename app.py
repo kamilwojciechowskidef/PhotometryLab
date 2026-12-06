@@ -621,7 +621,7 @@ with t3:
     st.caption("Uses a previously trained local artifact. Results cover its saved sample, not the full catalogue.")
     if ref is not None and st.button("Search saved PCA sample", key="offline_ml_search"):
         try:
-            _, offline_arrays = load_index(Path("experiments/runs/pca32-v4"))
+            _, offline_arrays = load_index(Path("experiments/runs/pca32-v5"))
             offline_results = HybridIndex(offline_arrays).search(
                 ref, candidates=min(100, len(offline_arrays["file_ids"])),
                 limit=min(10, len(offline_arrays["file_ids"])))

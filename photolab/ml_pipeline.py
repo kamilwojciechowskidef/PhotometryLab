@@ -13,6 +13,7 @@ import numpy as np
 import sklearn
 from sklearn.decomposition import PCA
 from sklearn.neighbors import NearestNeighbors
+from sklearn.model_selection import GroupShuffleSplit
 
 from .features import FEATURE_DIMENSIONS, FEATURE_VERSION, build_feature
 from .ml_test_sample import _scores
@@ -29,7 +30,8 @@ def _contract_hashes():
 
 
 def fit_index(file_ids: np.ndarray, digests: list[str], vectors: np.ndarray,
-              *, components: int = 32, seed: int = 42, train_fraction: float = 0.8):
+              *, components: int = 32, seed: int = 42, train_fraction: float = 0.8,
+              split_groups: np.ndarray | None = None):
     """Fit PCA once and embed one representative per unique shape digest."""
     x = np.asarray(vectors, dtype=np.float32)
     ids = np.asarray(file_ids, dtype=np.int64)
@@ -39,8 +41,17 @@ def fit_index(file_ids: np.ndarray, digests: list[str], vectors: np.ndarray,
         raise ValueError("Shape digests must be unique")
     if not np.isfinite(x).all() or not (1 <= components < len(x)) or not 0 < train_fraction < 1:
         raise ValueError("Invalid vectors or PCA component count")
-    permutation = np.random.default_rng(seed).permutation(len(x))
-    training_count = int(len(x) * train_fraction)
+    if split_groups is None:
+        permutation = np.random.default_rng(seed).permutation(len(x))
+        training_count = int(len(x) * train_fraction)
+    else:
+        groups = np.asarray(split_groups)
+        if groups.shape != (len(x),):
+            raise ValueError("Split groups must match sample size")
+        training, validation = next(GroupShuffleSplit(n_splits=1, train_size=train_fraction,
+                                                        random_state=seed).split(x, groups=groups))
+        permutation = np.concatenate((training, validation))
+        training_count = len(training)
     if training_count <= components or training_count == len(x):
         raise ValueError("Training split is too small")
     model = PCA(n_components=components, svd_solver="randomized", random_state=seed)
@@ -58,6 +69,7 @@ def fit_index(file_ids: np.ndarray, digests: list[str], vectors: np.ndarray,
         "training_ids": ids[permutation[:training_count]],
         "validation_ids": ids[permutation[training_count:]],
         "validation_reconstruction_rmse": np.asarray(validation_rmse, dtype=np.float32),
+        "split_method": np.asarray("group_shuffle" if split_groups is not None else "record_shuffle"),
     }
 
 
@@ -80,6 +92,7 @@ def save_index(directory: Path, arrays: dict, *, source: str, seed: int = 42) ->
         "numpy_version": np.__version__, "sklearn_version": sklearn.__version__,
         "contract_hashes": _contract_hashes(),
         "sample_digest_sha256": sha256("\n".join(arrays["digests"]).encode("ascii")).hexdigest(),
+        "split_method": str(arrays.get("split_method", "record_shuffle")),
     }
     (directory / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 

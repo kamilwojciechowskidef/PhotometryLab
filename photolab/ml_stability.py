@@ -66,7 +66,7 @@ def assess_stability(arrays: dict, *, k: int, seed: int = 42,
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Assess clustering stability on a saved PCA sample")
-    parser.add_argument("--artifact", type=Path, default=Path("experiments/runs/pca32-v4"))
+    parser.add_argument("--artifact", type=Path, default=Path("experiments/runs/pca32-v5"))
     args = parser.parse_args()
     output = args.artifact / "stability.json"
     if output.exists():

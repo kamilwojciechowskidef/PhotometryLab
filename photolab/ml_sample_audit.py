@@ -65,7 +65,7 @@ def summarize(arrays: dict, rows: list[tuple]) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Audit a frozen PCA sample without modifying the database")
-    parser.add_argument("--artifact", type=Path, default=Path("experiments/runs/pca32-v4"))
+    parser.add_argument("--artifact", type=Path, default=Path("experiments/runs/pca32-v5"))
     parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args()
     _, arrays = load_index(args.artifact)

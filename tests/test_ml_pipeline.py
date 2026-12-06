@@ -9,6 +9,7 @@ from photolab.features import build_feature
 from photolab.ml_pipeline import HybridIndex, fit_index, load_index, save_index
 from photolab.parsers import load_photometry
 from photolab.ml_train import review_exclusions
+from photolab.ml_groups import shape_groups
 
 
 def _sample():
@@ -60,3 +61,20 @@ def test_training_excludes_all_review_query_and_candidate_shapes(tmp_path):
     assert review_exclusions([path]) == {"query-shape", "candidate-shape"}
     with pytest.raises(FileNotFoundError):
         review_exclusions([tmp_path / "missing.csv"])
+
+
+def test_group_split_keeps_near_duplicates_and_product_variants_together():
+    _, ids, features = _sample()
+    vectors = np.stack([feature.vector for feature in features])
+    vectors[1] = vectors[0] + np.float32(1e-7)
+    keys = [("Maker", "A"), (None, None), ("Maker", "B"),
+            ("Maker", "B"), (None, None), (None, None)]
+    groups = shape_groups(vectors, keys)
+    assert groups[0] == groups[1]
+    assert groups[2] == groups[3]
+    arrays = fit_index(ids, [f.digest for f in features], vectors,
+                       components=2, split_groups=groups)
+    train = set(arrays["training_ids"])
+    assert (1 in train) == (2 in train)
+    assert (3 in train) == (4 in train)
+    assert str(arrays["split_method"]) == "group_shuffle"

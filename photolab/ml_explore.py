@@ -61,7 +61,7 @@ def explore(arrays: dict, *, seed: int = 42):
 
 def main():
     parser = argparse.ArgumentParser(description="Explore clusters and anomalies offline")
-    parser.add_argument("--artifact", type=Path, default=Path("experiments/runs/pca32-v4"))
+    parser.add_argument("--artifact", type=Path, default=Path("experiments/runs/pca32-v5"))
     args = parser.parse_args()
     report_path = args.artifact / "exploration.json"
     arrays_path = args.artifact / "exploration.npz"
