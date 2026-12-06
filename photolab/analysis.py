@@ -124,6 +124,28 @@ def estimated_downward_lumens(item: Photometry) -> float | None:
     return float(np.trapezoid(np.trapezoid(integrand, theta, axis=1), az, axis=0))
 
 
+def estimated_zonal_lumens(item: Photometry, gamma_edges: Sequence[float]) -> np.ndarray:
+    """Integrate Type-C intensity over complete C circles in measured gamma zones."""
+    edges = np.asarray(gamma_edges, dtype=float)
+    if (edges.ndim != 1 or len(edges) < 2 or not np.isfinite(edges).all()
+            or np.any(np.diff(edges) <= 0) or edges[0] < 0 or edges[-1] > 180):
+        raise ValueError('Provide increasing gamma zone edges from 0 to 180 degrees.')
+    if item.to_cd is None:
+        raise ValueError('Zonal flux requires a reliable conversion to cd.')
+    if edges[0] < item.gamma_angles[0] - 1e-6 or edges[-1] > item.gamma_angles[-1] + 1e-6:
+        raise ValueError('Zonal flux requires measured coverage of every requested zone.')
+    cs = np.arange(0, 361, 5.0)
+    az = np.deg2rad(cs)
+    result = []
+    for lower, upper in zip(edges[:-1], edges[1:]):
+        gs = np.linspace(lower, upper, max(2, int(np.ceil((upper - lower) / 2.5)) + 1))
+        theta = np.deg2rad(gs)
+        intensity_cd = sample(item, cs, gs, absolute=True)
+        integrand = intensity_cd * np.sin(theta)[None, :]
+        result.append(float(np.trapezoid(np.trapezoid(integrand, theta, axis=1), az)))
+    return np.asarray(result)
+
+
 def embedding(items: Sequence[Photometry], clusters: int = 3) -> tuple[np.ndarray, np.ndarray, np.ndarray | None, np.ndarray]:
     """PCA + KMeans on photometry shapes. Optional IsolationForest at n>=8.
 

@@ -4,7 +4,7 @@ import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from .analysis import C_GRID, GAMMA_GRID, sample, shape_matrix
+from .analysis import C_GRID, GAMMA_GRID, estimated_zonal_lumens, sample, shape_matrix
 from .diagnostics import half_maximum_width
 
 
@@ -95,5 +95,24 @@ def angular_error_profile(reference, candidate, rotation_deg: int):
         xaxis_title='γ [°]', yaxis_title='RMS of normalized intensity [-]',
         margin=dict(l=65, r=20, t=55, b=55),
     )
+    figure.update_yaxes(rangemode='tozero')
+    return figure
+
+
+def zonal_flux_comparison(reference, candidate):
+    """Compare estimated zonal flux, using upper zones only with full coverage."""
+    full_sphere = reference.gamma_angles[-1] >= 180 - 1e-6 and candidate.gamma_angles[-1] >= 180 - 1e-6
+    edges = [0, 30, 60, 90, 120, 150, 180] if full_sphere else [0, 30, 60, 90]
+    labels = [f'{lower}–{upper}°' for lower, upper in zip(edges[:-1], edges[1:])]
+    figure = go.Figure()
+    for label, item, color in (('Reference', reference, '#38bdf8'),
+                               ('Candidate', candidate, '#fb923c')):
+        values = estimated_zonal_lumens(item, edges)
+        figure.add_trace(go.Bar(x=labels, y=values, name=label, marker_color=color,
+                                hovertemplate='γ=%{x}<br>Estimated flux=%{y:.1f} lm<extra>%{fullData.name}</extra>'))
+    figure.update_layout(title='Estimated luminous flux by gamma zone', height=420,
+                         barmode='group', xaxis_title='Gamma zone γ [°]',
+                         yaxis_title='Estimated luminous flux [lm]',
+                         margin=dict(l=65, r=20, t=55, b=55))
     figure.update_yaxes(rangemode='tozero')
     return figure

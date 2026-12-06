@@ -24,6 +24,10 @@ wyliczanej na natywnych kątach pliku.
 Profil błędu względem γ pokazuje RMS różnic znormalizowanego natężenia ze wszystkich
 36 płaszczyzn C dla każdego kąta po wyrównaniu obrotu. Używa równych wag płaszczyzn
 C; w odróżnieniu od ogólnego RMSE rankingu nie stosuje wagi sin(γ).
+Wykres strumienia strefowego porównuje obliczony strumień w przedziałach γ co 30°.
+Wymaga przeliczenia obu plików na cd; strefy górnej półprzestrzeni pojawiają się
+tylko przy pokryciu 0–180° przez oba pliki. To wynik numerycznej całki rozsyłu,
+nie deklarowany przez producenta strumień oprawy.
 
 Przygotowany worker importu ZIP z podfolderów i punktem wznowienia opisano w
 [dokumentacji importu](docs/BULK_IMPORT.md); wymaga migracji `006`.

@@ -1,9 +1,11 @@
 import numpy as np
 import pytest
 
-from photolab.analysis import C_GRID, GAMMA_GRID, sample, shape_matrix
-from photolab.comparison_ui import angular_error_profile, difference_map, section_comparison
+from photolab.analysis import C_GRID, GAMMA_GRID, estimated_zonal_lumens, sample, shape_matrix
+from photolab.comparison_ui import (angular_error_profile, difference_map,
+                                    section_comparison, zonal_flux_comparison)
 from photolab.demo import make_ies
+from photolab.models import Photometry
 from photolab.parsers import load_photometry
 
 
@@ -60,3 +62,31 @@ def test_angular_error_profile_known_values_and_rotation(monkeypatch):
     np.testing.assert_array_equal(figure.data[0].x, GAMMA_GRID)
     np.testing.assert_allclose(figure.data[0].y, expected)
     assert figure.layout.yaxis.rangemode == 'tozero'
+
+
+def _uniform_photometry(name, gamma_end=180, to_cd=1.0):
+    gammas = np.arange(0, gamma_end + 1, 10.0)
+    return Photometry(name, 'IES', 'Test', name, np.array([0.0]), gammas,
+                      np.full((1, len(gammas)), 100.0), 'radial', 'cd', to_cd).validate()
+
+
+def test_zonal_flux_uniform_intensity_matches_solid_angle():
+    item = _uniform_photometry('uniform.ies')
+    edges = [0, 30, 60, 90, 120, 150, 180]
+    values = estimated_zonal_lumens(item, edges)
+    expected = 200 * np.pi * (np.cos(np.deg2rad(edges[:-1])) - np.cos(np.deg2rad(edges[1:])))
+    np.testing.assert_allclose(values, expected, rtol=0.001)
+    assert values.sum() == pytest.approx(400 * np.pi, rel=0.001)
+
+
+def test_zonal_chart_omits_unmeasured_upper_hemisphere():
+    reference = _uniform_photometry('reference.ies')
+    candidate = _uniform_photometry('candidate.ies', gamma_end=90)
+    figure = zonal_flux_comparison(reference, candidate)
+    assert list(figure.data[0].x) == ['0–30°', '30–60°', '60–90°']
+    assert len(figure.data[0].y) == len(figure.data[1].y) == 3
+    with pytest.raises(ValueError, match='measured coverage'):
+        estimated_zonal_lumens(candidate, [0, 90, 180])
+    candidate.to_cd = None
+    with pytest.raises(ValueError, match='conversion to cd'):
+        zonal_flux_comparison(reference, candidate)

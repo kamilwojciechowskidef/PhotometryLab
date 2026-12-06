@@ -366,7 +366,8 @@ with t1:
         col_b.metric("Weighted RMSE", f"{score.rmse:.4f}")
         col_c.metric("Aligned rotation", f"{score.rotation_deg}°")
         ref_a = shape_matrix(ref)
-        from photolab.comparison_ui import section_comparison, difference_map, angular_error_profile
+        from photolab.comparison_ui import (section_comparison, difference_map,
+                                            angular_error_profile, zonal_flux_comparison)
         st.plotly_chart(section_comparison(ref, cand, score.rotation_deg), width='stretch')
         st.caption('Reference (blue) and candidate (orange) after C rotation alignment. Negative γ denotes '
                    'the opposite C direction. Diamonds mark section maxima; crosses mark half-maximum '
@@ -394,6 +395,14 @@ with t1:
         st.caption('At each γ angle, RMS summarizes the normalized intensity differences across all 36 C planes '
                    'after rotation alignment. This profile uses equal C-plane weights and does not apply the '
                    'sin(γ) weighting used by the overall ranking RMSE. The angular grid is interpolated.')
+        if ref.to_cd is not None and cand.to_cd is not None:
+            st.plotly_chart(zonal_flux_comparison(ref, cand), width='stretch')
+            st.caption('Estimated flux in 30° gamma zones, integrated from intensity in cd over the full C circle. '
+                       'Upper-hemisphere zones appear only when both files cover γ = 0–180°. Values are numerical '
+                       'estimates from interpolated photometry, not manufacturer-declared luminaire flux. '
+                       'C rotation does not change a full-circle zonal integral.')
+        else:
+            st.info('Zonal flux comparison is unavailable: both files need reliable conversion to cd.')
 
 with tquality:
     st.caption('This report describes the selected luminaire.')
