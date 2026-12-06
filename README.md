@@ -16,6 +16,8 @@ Porównanie PCA-8/16/32/64/128 na tym samym podziale: `.venv\Scripts\python.exe 
 
 Opcja `--query-count 100` wybiera zapytania równomiernie z uporządkowanej listy walidacyjnej, co pozwala objąć pełny zakres ID większej próby.
 
+Porównanie pełnego rankingu RMSE, PCA i LSH na identycznym lokalnym katalogu: `.venv\Scripts\python.exe -m photolab.ml_compare_retrieval --artifact experiments\runs\pca-comparison\pca-16 --output experiments\runs\retrieval-comparison --query-count 100`. Wyniki CSV/JSON mierzą odzyskanie dokładnego top-10 i czas lokalnych operacji; nie obejmują latencji PostgreSQL ani oceny eksperckiej. Wyniki pilota: [dziennik eksperymentów](docs/ML_EXPERIMENTS.md).
+
 Po zamrożeniu ocen próby testowej `.venv\Scripts\python.exe -m photolab.ml_evaluate` porównuje RMSE, cosinus i PCA w obrębie ocenionych kandydatów. Zakres interpretacji i wyniki opisuje [raport](docs/ML_HOLDOUT_RESULTS.md).
 
 Pierwszy offline moduł PCA i eksploracji metod bez nadzoru: `.venv\Scripts\python.exe -m photolab.ml_train --sample-size 2000 --components 32 --output experiments\runs\pca32-v5`, następnie `python -m photolab.ml_explore --artifact experiments\runs\pca32-v5`, `python -m photolab.ml_stability --artifact experiments\runs\pca32-v5` oraz `python -m photolab.ml_benchmark --artifact experiments\runs\pca32-v5`. Trening wymaga lokalnych plików par do wykluczenia ręcznie ocenionych kształtów. Artefakty nie są dodawane do Git. Kontrakt, wyniki i ograniczenia: [docs/ML_SPEC_PROGRESS.md](docs/ML_SPEC_PROGRESS.md).
