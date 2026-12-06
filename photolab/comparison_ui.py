@@ -6,6 +6,21 @@ from plotly.subplots import make_subplots
 
 from .analysis import C_GRID, GAMMA_GRID, estimated_zonal_lumens, sample, shape_matrix
 from .diagnostics import half_maximum_width
+from .diagnostics import diagnose
+from .diagnostics_ui import polar_figure
+
+
+def polar_comparison(reference, candidate):
+    """Native polar views with a common intensity scale for both luminaires."""
+    scale = 'absolute' if reference.to_cd is not None and candidate.to_cd is not None else 'normalized'
+    results = (diagnose(reference, scale), diagnose(candidate, scale))
+    radial_max = max(result.peak for result in results)
+    figures = []
+    for result in results:
+        figure = polar_figure(result)
+        figure.update_layout(height=470, polar_radialaxis_range=[0, radial_max * 1.05])
+        figures.append(figure)
+    return results, figures
 
 
 def section_comparison(reference, candidate, rotation_deg: int):

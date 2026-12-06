@@ -19,6 +19,10 @@ bezwzględna w cd jest dostępna tylko przy wiarygodnym przeliczeniu obu plików
 Mapa korzysta z interpolowanej siatki porównawczej C co 10° i γ od 0° do 90° co 5°.
 Nałożone przekroje C0–C180 i C90–C270 pokazują oba rozsyły po wyrównaniu obrotu,
 z maksimum i granicami FWHM tam, gdzie można wyznaczyć jedną spójną wiązkę.
+Nad wykresami wyrównanymi są dwa wykresy biegunowe obok siebie z maksimum,
+kierunkiem maksimum i światłością na osi. Zachowują natywne orientacje C obu
+plików i używają wspólnej skali promieniowej: cd, jeśli oba pliki na to
+pozwalają, albo normalizacji do natywnego maksimum.
 FWHM na tym wykresie pochodzi z siatki porównawczej i może różnić się od diagnostyki
 wyliczanej na natywnych kątach pliku.
 Profil błędu względem γ pokazuje RMS różnic znormalizowanego natężenia ze wszystkich

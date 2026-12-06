@@ -365,6 +365,20 @@ with t1:
         col_a.metric("Cosine similarity", f"{score.cosine:.4f}")
         col_b.metric("Weighted RMSE", f"{score.rmse:.4f}")
         col_c.metric("Aligned rotation", f"{score.rotation_deg}°")
+        from photolab.comparison_ui import polar_comparison
+        polar_results, polar_figures = polar_comparison(ref, cand)
+        for column, label, result, figure in zip(st.columns(2), ('Reference', 'Candidate'),
+                                                  polar_results, polar_figures):
+            column.subheader(label)
+            column.metric('Sampled maximum', f'{result.peak:.4g} {result.unit}')
+            column.metric('Peak direction C / γ', f'{result.peak_c:g}° / {result.peak_gamma:g}°')
+            column.metric('On-axis [cd]', '—' if result.axis_cd is None else f'{result.axis_cd:.4g}')
+            column.plotly_chart(figure, width='stretch', theme=None,
+                                key=f'comparison_polar_{label.lower()}')
+        st.caption('Two native C0–C180 and C90–C270 polar views with the same radial scale. '
+                   'They show each file in its original C orientation; the ranking alignment is shown below. '
+                   'Both plots use cd when both files support it, otherwise each uses its native-maximum '
+                   'normalization. Peak direction is C / γ; on-axis intensity always uses cd when available.')
         ref_a = shape_matrix(ref)
         from photolab.comparison_ui import (section_comparison, difference_map,
                                             angular_error_profile, zonal_flux_comparison)

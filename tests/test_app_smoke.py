@@ -39,7 +39,7 @@ def test_catalogue_comparison_with_same_filenames(monkeypatch, unavailable):
     stub.expander = lambda *a, **k: nullcontext()
     stub.container = lambda *a, **k: nullcontext()
     stub.tabs = lambda labels: [nullcontext() for _ in labels]
-    stub.columns = lambda count: [SimpleNamespace(metric=noop) for _ in range(count)]
+    stub.columns = lambda count: [SimpleNamespace(metric=noop, subheader=noop, plotly_chart=noop) for _ in range(count)]
     stub.selectbox = lambda label, options, **k: list(options)[0]
     stub.slider = lambda *a, **k: k['value']
     monkeypatch.setitem(sys.modules, 'streamlit', stub)
@@ -92,7 +92,7 @@ def test_app_uploaded_files_flow(monkeypatch, include_rejected):
     stub.button = lambda *a, **k: False
     stub.expander = lambda *a, **k: nullcontext()
     stub.container = lambda *a, **k: nullcontext()
-    stub.columns = lambda count: [SimpleNamespace(metric=noop) for _ in range(count)]
+    stub.columns = lambda count: [SimpleNamespace(metric=noop, subheader=noop, plotly_chart=noop) for _ in range(count)]
     stub.metric = noop
     stub.selectbox = lambda label, options, **k: ('damaged.ies' if include_rejected and k.get('key') == 'ref_file'
                                                    else list(options)[0])
@@ -121,7 +121,7 @@ def test_app_exports_quality_report_for_rejected_file(monkeypatch):
     stub.expander = lambda *a, **k: nullcontext()
     stub.container = lambda *a, **k: nullcontext()
     stub.tabs = lambda labels: [nullcontext() for _ in labels]
-    stub.columns = lambda count: [SimpleNamespace(metric=noop) for _ in range(count)]
+    stub.columns = lambda count: [SimpleNamespace(metric=noop, subheader=noop, plotly_chart=noop) for _ in range(count)]
     stub.metric = noop
     stub.selectbox = lambda label, options, **k: list(options)[0]
     stub.slider = lambda *args, **kwargs: kwargs['value']
@@ -154,7 +154,7 @@ def test_app_saves_uploaded_file_to_catalogue(monkeypatch):
     stub.expander = lambda *a, **k: nullcontext()
     stub.container = lambda *a, **k: nullcontext()
     stub.tabs = lambda labels: [nullcontext() for _ in labels]
-    stub.columns = lambda count: [SimpleNamespace(metric=noop) for _ in range(count)]
+    stub.columns = lambda count: [SimpleNamespace(metric=noop, subheader=noop, plotly_chart=noop) for _ in range(count)]
     stub.metric = noop
     stub.selectbox = lambda label, options, **k: list(options)[0]
     stub.slider = lambda *args, **kwargs: kwargs['value']
@@ -196,7 +196,7 @@ def test_app_searches_indexed_catalogue_with_one_uploaded_reference(monkeypatch)
     stub.expander = lambda *a, **k: nullcontext()
     stub.container = lambda *a, **k: nullcontext()
     stub.tabs = lambda labels: [nullcontext() for _ in labels]
-    stub.columns = lambda count: [SimpleNamespace(metric=noop) for _ in range(count)]
+    stub.columns = lambda count: [SimpleNamespace(metric=noop, subheader=noop, plotly_chart=noop) for _ in range(count)]
     stub.metric = noop
     stub.selectbox = lambda label, options, **k: list(options)[0]
     stub.slider = lambda *args, **kwargs: kwargs['value']

@@ -3,7 +3,7 @@ import pytest
 
 from photolab.analysis import C_GRID, GAMMA_GRID, estimated_zonal_lumens, sample, shape_matrix
 from photolab.comparison_ui import (angular_error_profile, difference_map,
-                                    section_comparison, zonal_flux_comparison)
+                                    polar_comparison, section_comparison, zonal_flux_comparison)
 from photolab.demo import make_ies
 from photolab.models import Photometry
 from photolab.parsers import load_photometry
@@ -90,3 +90,18 @@ def test_zonal_chart_omits_unmeasured_upper_hemisphere():
     candidate.to_cd = None
     with pytest.raises(ValueError, match='conversion to cd'):
         zonal_flux_comparison(reference, candidate)
+
+
+def test_polar_comparison_uses_common_cd_scale_and_native_directions():
+    reference = _uniform_photometry('reference.ies')
+    candidate = _uniform_photometry('candidate.ies', to_cd=2.0)
+    results, figures = polar_comparison(reference, candidate)
+    assert [result.peak for result in results] == [100, 200]
+    assert [result.unit for result in results] == ['cd', 'cd']
+    assert figures[0].layout.polar.radialaxis.range == figures[1].layout.polar.radialaxis.range == (0, 210)
+    assert all(len(figure.data) == 4 for figure in figures)
+    candidate.to_cd = None
+    results, figures = polar_comparison(reference, candidate)
+    assert [result.peak for result in results] == [1, 1]
+    assert [result.unit for result in results] == ['I / native Imax [-]'] * 2
+    assert results[1].axis_cd is None
