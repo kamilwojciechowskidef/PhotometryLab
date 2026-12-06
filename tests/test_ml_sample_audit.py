@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from photolab.ml_sample_audit import summarize
+from photolab.ml_sample_audit import summarize, population_comparison
 
 
 def test_audit_reports_cross_split_neighbours_and_metadata():
@@ -25,3 +25,15 @@ def test_audit_rejects_missing_database_rows():
               "validation_ids": np.array([]), "vectors": np.zeros((1, 2))}
     with pytest.raises(ValueError, match="metadata"):
         summarize(arrays, [])
+
+
+def test_population_comparison_reports_percentage_point_gap():
+    sample = {"size": 4, "format": {"IES": 3, "LDT": 1},
+              "quality_status": {"valid": 4}}
+    population = {"file_rows": 20, "format": {"IES": 10, "LDT": 10},
+                  "quality_status": {"valid": 15, "valid with limitations": 5}}
+    result = population_comparison(sample, population)
+    assert result["format"]["IES"]["sample_percent"] == 75
+    assert result["format"]["IES"]["catalogue_file_percent"] == 50
+    assert result["format"]["IES"]["difference_percentage_points"] == 25
+    assert result["quality_status"]["valid with limitations"]["difference_percentage_points"] == -25

@@ -12,7 +12,46 @@ import psycopg
 from sklearn.neighbors import NearestNeighbors
 
 from .database import database_url
+from .features import FEATURE_VERSION
 from .ml_pipeline import load_index
+
+
+def catalogue_population(connection) -> dict:
+    """Count qualified, feature-bearing file rows without loading their vectors."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT f.format, f.quality_status, count(*)
+            FROM photolab.feature_sets s
+            JOIN photolab.photometry_files f ON f.id = s.file_id
+            WHERE s.algorithm_version = %s
+              AND f.quality_status IN ('valid', 'valid with limitations')
+            GROUP BY f.format, f.quality_status
+        """, (FEATURE_VERSION,))
+        rows = cursor.fetchall()
+    by_format = Counter()
+    by_quality = Counter()
+    for file_format, quality, count in rows:
+        by_format[file_format or "unknown"] += int(count)
+        by_quality[quality] += int(count)
+    return {"file_rows": sum(by_format.values()), "format": dict(by_format),
+            "quality_status": dict(by_quality)}
+
+
+def population_comparison(sample: dict, population: dict) -> dict:
+    """Show percentage-point gaps; distinguish sampled shapes from file rows."""
+    total = int(population["file_rows"])
+    sampled = int(sample["size"])
+    if total <= 0 or sampled <= 0:
+        raise ValueError("Population and sample must be nonempty")
+    return {
+        field: {key: {
+            "sample_percent": 100 * sample[field].get(key, 0) / sampled,
+            "catalogue_file_percent": 100 * population[field].get(key, 0) / total,
+            "difference_percentage_points": 100 * (sample[field].get(key, 0) / sampled
+                                                    - population[field].get(key, 0) / total),
+        } for key in sorted(set(sample[field]) | set(population[field]))}
+        for field in ("format", "quality_status")
+    }
 
 
 def summarize(arrays: dict, rows: list[tuple]) -> dict:
@@ -72,6 +111,7 @@ def main() -> None:
     ids = [int(value) for value in arrays["file_ids"]]
     with psycopg.connect(database_url(), connect_timeout=5,
                          options="-c default_transaction_read_only=on -c statement_timeout=120000") as connection:
+        population = catalogue_population(connection)
         with connection.cursor() as cursor:
             cursor.execute("""
                 SELECT f.id, f.format, f.quality_status,
@@ -86,6 +126,12 @@ def main() -> None:
             """, (ids,))
             rows = cursor.fetchall()
     report = summarize(arrays, rows)
+    report["qualified_catalogue_file_rows"] = population
+    report["sample_vs_catalogue_file_rows"] = population_comparison(report["sample"]["all"], population)
+    report["population_comparison_note"] = ("Sample counts one representative per selected shape digest "
+                                             "and excludes reviewed shapes; catalogue counts every qualified "
+                                             "feature-bearing file. Gaps describe this difference in units, "
+                                             "not a shape-level sampling bias estimate.")
     content = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
     if args.output is None:
         print(content, end="")
