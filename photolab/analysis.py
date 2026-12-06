@@ -12,6 +12,9 @@ from .models import Photometry
 C_GRID = np.arange(0.0, 360.0, 10.0)  # 36 planes
 GAMMA_GRID = np.arange(0.0, 90.01, 5.0)  # 19 values
 
+# NumPy 1.24 supports trapz; trapezoid was added in NumPy 2.0.
+_trapezoid = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
+
 
 def sample(item: Photometry, c_angles: np.ndarray, gamma_angles: np.ndarray,
            absolute: bool = False) -> np.ndarray:
@@ -121,7 +124,7 @@ def estimated_downward_lumens(item: Photometry) -> float | None:
     theta = np.deg2rad(gs)
     az = np.deg2rad(cs)
     integrand = intensity_cd * np.sin(theta)[None, :]
-    return float(np.trapezoid(np.trapezoid(integrand, theta, axis=1), az, axis=0))
+    return float(_trapezoid(_trapezoid(integrand, theta, axis=1), az, axis=0))
 
 
 def estimated_zonal_lumens(item: Photometry, gamma_edges: Sequence[float]) -> np.ndarray:
@@ -142,7 +145,7 @@ def estimated_zonal_lumens(item: Photometry, gamma_edges: Sequence[float]) -> np
         theta = np.deg2rad(gs)
         intensity_cd = sample(item, cs, gs, absolute=True)
         integrand = intensity_cd * np.sin(theta)[None, :]
-        result.append(float(np.trapezoid(np.trapezoid(integrand, theta, axis=1), az)))
+        result.append(float(_trapezoid(_trapezoid(integrand, theta, axis=1), az)))
     return np.asarray(result)
 
 
