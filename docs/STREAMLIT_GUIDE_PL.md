@@ -1,6 +1,16 @@
 # PhotometryLab — szczegółowa instrukcja interfejsu Streamlit
 
-W zakładce **Saved catalogue** opcja **Show folder import progress** otwiera
+## Układ jednej strony
+
+Aplikacja prowadzi kolejno przez wybór pliku z katalogu lub upload, ocenę
+jakości wybranej oprawy, jej diagnostykę, porównanie z innymi plikami w zestawie
+i eksperymentalną eksplorację ML. Lista wybranej oprawy po katalogu steruje
+jakością, diagnostyką oraz wzorcem porównania. Dodatkowe oprawy można dodać
+z bazy lub przez uploader. Raport jakości dotyczy wybranej oprawy; ML korzysta
+z całego kwalifikującego się zestawu. Opisy dawnych zakładek poniżej odnoszą
+się obecnie do sekcji strony.
+
+W zakładce **Catalogue and data quality** opcja **Show folder import progress** otwiera
 odczyt statusów importu folderowego. Przycisk **Refresh import progress**
 odświeża panel ręcznie. To podgląd domyślnego checkpointu bieżącej bazy, a nie
 sterowanie workerem; nie pokazuje całkowitej liczby ZIP-ów ani czasu pozostałego.
@@ -11,7 +21,7 @@ Aktualizacja nawigacji: import ZIP znajduje się teraz w panelu bocznym pod
 Przeglądarka używa listy producentów i stron. Starsze wpisy mogą pokazywać opis
 zamiast numeru katalogowego.
 
-Aktualizacja importu ZIP: pierwsza zakładka **Saved catalogue** pokazuje trwale
+Aktualizacja importu ZIP: pierwsza zakładka **Catalogue and data quality** pokazuje trwale
 zapisane fotometrie bez zaznaczania opcji w panelu bocznym. Po wybraniu pozycji
 **Show associated ZIP assets** pokazuje jej zestawy z nowych importów, JSON
 i dostępne zdjęcie. Wymaga migracji `006`; starsze importy nie otrzymują
@@ -70,7 +80,7 @@ ostrzeżenie interpretacyjne i pięć zakładek.
 
 | Zbiór | Co zawiera | Gdzie go widać |
 |---|---|---|
-| Bieżący zestaw porównawczy | Wgrane pojedyncze IES/LDT, opcjonalne próbki demo i wybrane rekordy z bazy | Liczniki, ranking lokalny, wykresy, tabela jakości, ML |
+| Bieżący zestaw porównawczy | Wgrane pojedyncze IES/LDT i wybrane rekordy z bazy | Liczniki, ranking lokalny, wykresy, tabela jakości, ML |
 | Trwały katalog PostgreSQL | Zapisane pliki, fotometria, jakość, aliasy i cechy indeksu | `Browse saved catalogue`, wyszukiwanie indeksowe, historia importów |
 | Archiwum źródeł | Oryginalne bajty plików w lokalnym magazynie | `Browse source archive` |
 
@@ -89,12 +99,8 @@ Parser może odrzucić plik mimo prawidłowego rozszerzenia.
 Pliki o jednakowych nazwach otrzymują w sesji rozróżniający dopisek, np.
 `lampa (2).ies`. Nie oznacza to zmiany oryginalnej nazwy na dysku.
 
-### Include synthetic demonstration files
-
-Dołącza syntetyczne przykłady rozsyłów. Domyślnie opcja jest proponowana jako
-włączona, kiedy nie przesłano własnych plików. Stan checkboxa można zmienić.
-Przykłady nie są danymi producentów ani podstawą oceny skuteczności naukowej.
-Automatycznie dołączone demo są wyłączone z przycisku zapisu uploadów do bazy.
+Próbki syntetyczne pozostają dostępne w testach projektu, ale aplikacja nie
+dołącza ich do zestawu porównawczego.
 
 ### Align C rotation (10° steps)
 
@@ -109,15 +115,20 @@ Rozwija przeglądarkę zapisanej fotometrii. `Find manufacturer` zawęża listę
 marek, `Manufacturer` wybiera dokładną markę, a `Catalogue number or model
 contains` szuka fragmentu numeru lub opisu. `Catalogue page` jest listą
 rozwijaną istniejących stron, po maksymalnie 50 rekordów. Przy więcej niż
-1000 stron pojawia się dodatkowa lista zakresów stron.
+100 stron pojawia się lista zakresów po 100 stron, a przy więcej niż 1000
+także lista zakresów po 1000 stron.
 
 Tabela pokazuje ID, markę i numer katalogowy albo dostępny opis. Pole
 `Choose saved luminaires on this page` wybiera rekordy, a przycisk
 `Add selected to comparison` dodaje je do bieżącego zestawu. Maksymalnie 20
 zapisanych fotometrii pozostaje wybranych podczas zmiany strony i filtrów;
 `Clear saved comparison set` czyści wybór. Pierwsza dodana oprawa staje się
-wzorcem zamiast przykładu demo. Nazwy otrzymują prefiks
+wzorcem porównania. Nazwy otrzymują prefiks
 `[DB id]`, aby odróżnić identyczne nazwy różnych rekordów.
+
+Można także wybrać pojedynczą oprawę w `Saved photometry details` i kliknąć
+`Add this luminaire to analysis`. Plik z katalogu jest wtedy dostępny w raporcie
+jakości, porównaniu i diagnostyce bez przesyłania własnego pliku.
 
 Po imporcie z osobnego procesu użyj `Refresh catalogue`, aby od razu odświeżyć
 bufor liczby wyników i producentów (w przeciwnym razie wygaśnie po maksymalnie
@@ -202,7 +213,11 @@ Mapa cieplna przedstawia wyłącznie wzorzec. Oś X to γ, oś Y to C. Kolor
 oznaczają wyższe wartości. Nie jest to mapa natężenia oświetlenia na podłożu
 ani widok 3D. W aktualnym układzie pojawia się razem z porównaniem pary.
 
-## 6. Catalogue and data quality — dane i kontrola jakości
+## 6. Catalogue and data quality — katalog i kontrola jakości
+
+Wspólna zakładka łączy przeglądanie zapisanego katalogu z raportem jakości
+bieżącego zestawu opraw. Raport dotyczy wczytanych lub wybranych plików,
+nie całej zawartości bazy danych.
 
 Główna tabela opisuje bieżący zestaw, a nie cały katalog PostgreSQL.
 
@@ -243,8 +258,8 @@ Porównanie kształtu może być możliwe przy braku wiarygodnego strumienia.
 ### Local PostgreSQL catalogue
 
 `Save uploaded files to PostgreSQL` zapisuje wyłącznie pliki przesłane
-uploaderem bocznym. Nie zapisuje ponownie wybranych rekordów DB ani automatycznie
-dołączonych demonstracji. Zapis zachowuje oryginalne bajty w archiwum, hash,
+uploaderem bocznym. Nie zapisuje ponownie wybranych rekordów DB. Zapis zachowuje
+oryginalne bajty w archiwum, hash,
 alias, raport jakości i dostępną fotometrię w bazie. Gotowa fotometria otrzymuje
 cechy aktualnego indeksu.
 

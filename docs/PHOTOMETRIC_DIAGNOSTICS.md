@@ -1,6 +1,24 @@
 # Diagnostyka fotometryczna pojedynczej oprawy
 
+W sekcji diagnostyki dostępne są również wykres przekrojów C0 i C90 oraz mapa
+wartości na oryginalnej siatce C i γ. Przekroje używają natywnych kątów γ;
+płaszczyzny C0 i C90 mogą wymagać interpolacji C lub rozwinięcia symetrii.
+Mapa przedstawia tylko oryginalnie zapisane płaszczyzny C, bez rozwijania
+symetrii. Mapa pokrycia pomiarów pokazuje każdą natywną parę C/γ jako punkt:
+niebieski dla wartości dodatniej i pomarańczowy krzyżyk dla zmierzonego zera.
+Puste miejsca nie zawierają natywnej próbki; mogą jednak być obliczalne przez
+interpolację lub rozwinięcie symetrii. Mapa nie dopisuje takich wartości.
+Wykresy pokazują jedną oprawę bez wyrównania obrotu i przyjmują
+wybraną skalę diagnostyczną: cd, jednostkę źródłową albo wartość znormalizowaną
+do maksimum w danych źródłowych. Nie dopisują brakujących kątów γ.
+
 ## Schemat wiązki w kolejnych odległościach
+
+Schemat stożka wiązki jest dostępny także w porównaniu dwóch opraw. Oba widoki
+używają tych samych pięciu odległości, przekroju C i skali poprzecznej. Są to
+projekcje granic FWHM i oszacowania luksów na osi, a nie symulacja powierzchni
+oświetlanej ani pomiar średnicy plamy. Przy braku FWHM lub przeliczenia na cd
+odpowiednie wartości są jawnie niedostępne.
 
 W sekcji **Beam projection and axial illuminance** schemat pokazuje pięć
 odległości wyznaczonych przez suwak, szerokość wybranego przekroju oraz

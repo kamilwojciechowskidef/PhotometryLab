@@ -6,18 +6,64 @@ import plotly.graph_objects as go
 from .diagnostics import DIAGNOSTICS_VERSION, diagnose, distance_rows
 from .product_labels import product_label
 
-COLORS = ('#0284c7', '#ea580c')
+COLORS = ('#38bdf8', '#fb923c')
+BACKGROUND = '#0e1117'
+TEXT = '#f8fafc'
+GRID = '#475569'
+
+
+def distribution_figures(item, result):
+    """Show one file's native gamma samples and native C-plane matrix."""
+    matrix = item.intensity * (result.peak / float(item.intensity.max()))
+    sections = go.Figure()
+    for section, color in zip(result.sections, COLORS):
+        sections.add_trace(go.Scatter(x=section.gamma, y=section.positive, mode='lines+markers',
+                                      name=f'C{section.plane}', line=dict(color=color, width=2)))
+    _readable_layout(sections)
+    sections.update_layout(title='Single luminaire: C0 and C90 intensity', height=400,
+                           xaxis_title='Gamma angle γ [°]', yaxis_title=f'Intensity [{result.unit}]')
+    heatmap = go.Figure(data=go.Heatmap(x=item.gamma_angles, y=item.c_angles, z=matrix,
+                                        colorbar=dict(title=result.unit), colorscale='Viridis', zmin=0))
+    _readable_layout(heatmap)
+    heatmap.update_layout(title='Single luminaire: native measurement grid', height=390,
+                          xaxis_title='Gamma angle γ [°]', yaxis_title='C [°]')
+    return sections, heatmap
+
+
+def measurement_coverage_figure(item):
+    """Show native C/gamma samples, distinguishing measured zeros from gaps."""
+    c, gamma = np.meshgrid(item.c_angles, item.gamma_angles, indexing='ij')
+    zero = item.intensity == 0
+    figure = go.Figure()
+    for mask, label, color, symbol in (
+        (~zero, 'Measured, nonzero', '#38bdf8', 'circle'),
+        (zero, 'Measured zero', '#fb923c', 'x'),
+    ):
+        if np.any(mask):
+            figure.add_trace(go.Scattergl(
+                x=gamma[mask], y=c[mask], mode='markers', name=label,
+                marker=dict(color=color, symbol=symbol, size=6),
+                hovertemplate='C=%{y:g}°<br>γ=%{x:g}°<extra>%{fullData.name}</extra>',
+            ))
+    _readable_layout(figure)
+    figure.update_layout(title='Native measurement coverage', height=420,
+                         xaxis_title='γ [°]', yaxis_title='C [°]')
+    figure.update_xaxes(range=[0, 180], dtick=30)
+    figure.update_yaxes(range=[0, 360], dtick=45)
+    return figure
 
 
 def _readable_layout(figure):
-    """Keep chart text legible in either application theme."""
+    """Use a dark background and light labels for diagnostic charts."""
     figure.update_layout(
-        template='plotly_white', paper_bgcolor='#ffffff', plot_bgcolor='#ffffff',
-        font=dict(color='#172b4d', size=13),
+        template='plotly_dark', paper_bgcolor=BACKGROUND, plot_bgcolor=BACKGROUND,
+        font=dict(color=TEXT, size=13),
         legend=dict(orientation='h', x=0.5, xanchor='center', y=-0.15,
-                    yanchor='top', font=dict(size=13, color='#172b4d')),
+                    yanchor='top', font=dict(size=13, color=TEXT)),
         margin=dict(t=65, b=95, l=65, r=45),
     )
+    figure.update_xaxes(gridcolor=GRID, zerolinecolor=GRID)
+    figure.update_yaxes(gridcolor=GRID, zerolinecolor=GRID)
 
 
 def _display_table(rows, numeric_columns):
@@ -44,13 +90,13 @@ def polar_figure(result):
             ))
     figure.update_layout(
         title=f'Polar luminous intensity · {result.unit}', height=540,
-        polar=dict(bgcolor='#ffffff',
+        polar=dict(bgcolor=BACKGROUND,
                    radialaxis=dict(rangemode='tozero', angle=90, nticks=6,
-                                   tickformat='.3~g', color='#334155',
-                                   gridcolor='#cbd5e1', tickfont=dict(size=12, color='#334155')),
+                                   tickformat='.3~g', color=TEXT,
+                                   gridcolor=GRID, tickfont=dict(size=12, color=TEXT)),
                    angularaxis=dict(rotation=270, direction='counterclockwise',
-                                    color='#334155', gridcolor='#cbd5e1',
-                                    tickfont=dict(size=12, color='#334155'),
+                                    color=TEXT, gridcolor=GRID,
+                                    tickfont=dict(size=12, color=TEXT),
                                     tickmode='array', tickvals=list(range(0, 360, 30)),
                                     ticktext=[f'{min(a, 360-a)}°' for a in range(0, 360, 30)])),
         legend=dict(orientation='h'), margin=dict(t=60, b=40, l=55, r=55),
@@ -104,7 +150,7 @@ def beam_schematic_figure(rows, plane, radial=False):
         figure.add_trace(go.Scatter(
             x=[0] + distances + distances[::-1] + [0],
             y=[0] + right + left[::-1] + [0], mode='lines',
-            line=dict(color='#0284c7', width=2), fill='toself',
+            line=dict(color=COLORS[0], width=2), fill='toself',
             fillcolor='rgba(125, 190, 220, 0.30)', name=label,
             hoverinfo='skip'))
         centered = radial and all(np.isclose(a, -b, rtol=1e-6, atol=1e-9)
@@ -113,18 +159,18 @@ def beam_schematic_figure(rows, plane, radial=False):
             if centered:
                 radius = distances[0] * 0.13
                 figure.add_shape(type='circle', x0=distance-radius, x1=distance+radius,
-                                 y0=lo, y1=hi, line=dict(color='#0284c7', width=1),
-                                 fillcolor='rgba(255,255,255,0.3)')
+                                 y0=lo, y1=hi, line=dict(color=COLORS[0], width=1),
+                                 fillcolor='rgba(255,255,255,0.1)')
             else:
                 figure.add_shape(type='line', x0=distance, x1=distance, y0=lo, y1=hi,
-                                 line=dict(color='#0284c7', width=2))
+                                 line=dict(color=COLORS[0], width=2))
             description = 'Diameter' if centered else 'Section width'
             figure.add_annotation(x=distance, y=hi + extent * .12, showarrow=False,
                                   text=f"{description}<br>{row[f'{label} width [m]']:.2f} m",
-                                  font=dict(size=11, color='#172b4d'))
+                                  font=dict(size=11, color=TEXT))
     figure.add_trace(go.Scatter(
         x=distances, y=[0] * len(rows), mode='lines+markers', name='Optical axis',
-        line=dict(color='#475569', dash='dot'), marker=dict(size=6),
+        line=dict(color='#cbd5e1', dash='dot'), marker=dict(size=6),
         customdata=[[row['Axial illuminance [lx]']] for row in rows],
         hovertemplate='Distance: %{x:.2f} m<extra>Optical axis</extra>'))
     for row in rows:
@@ -132,7 +178,7 @@ def beam_schematic_figure(rows, plane, radial=False):
         value = 'unavailable' if lux is None else f'{lux:.2f} lx'
         figure.add_annotation(x=row['Distance [m]'], y=-extent * 1.25,
                               text=f'On axis<br>{value}', showarrow=False,
-                              font=dict(size=11, color='#172b4d'))
+                              font=dict(size=11, color=TEXT))
     _readable_layout(figure)
     figure.update_layout(title='Beam at selected distances', height=440, showlegend=False,
                          xaxis=dict(title='Axial distance [m]', tickvals=distances,
@@ -141,14 +187,66 @@ def beam_schematic_figure(rows, plane, radial=False):
     return figure
 
 
-def render_diagnostics(st, items):
+def beam_cone_figure(rows, plane, radial=False, transverse_limit=None):
+    """Draw a section beam cone with widths and on-axis lux at selected distances."""
+    label = f'C{plane}-C{plane + 180}' if plane is not None else None
+    available = label is not None and all(row[f'{label} width [m]'] is not None for row in rows)
+    distances = [row['Distance [m]'] for row in rows]
+    figure = go.Figure()
+    extent = 1.0
+    if available:
+        left = [row[f'{label} left [m]'] for row in rows]
+        right = [row[f'{label} right [m]'] for row in rows]
+        extent = max(max(abs(value) for value in left + right), 0.01)
+        figure.add_trace(go.Scatter(
+            x=[0] + distances + distances[::-1] + [0],
+            y=[0] + right + left[::-1] + [0], mode='lines',
+            line=dict(color='#d1d5db', width=2), fill='toself',
+            fillcolor='rgba(220,225,230,0.27)', hoverinfo='skip', showlegend=False))
+        centered = radial and all(np.isclose(lo, -hi, rtol=1e-6, atol=1e-9)
+                                  for lo, hi in zip(left, right))
+        ellipse_radius = min(np.diff([0] + distances)) * 0.13
+        for distance, lo, hi, row in zip(distances, left, right, rows):
+            if centered:
+                figure.add_shape(type='circle', x0=distance-ellipse_radius,
+                                 x1=distance+ellipse_radius, y0=lo, y1=hi,
+                                 line=dict(color='#f8fafc', width=1.5),
+                                 fillcolor='rgba(255,255,255,0.07)')
+            else:
+                figure.add_shape(type='line', x0=distance, x1=distance,
+                                 y0=lo, y1=hi, line=dict(color='#f8fafc', width=1.5))
+            width_label = 'Diameter' if centered else 'Section width'
+            figure.add_annotation(x=distance, y=hi + extent * 0.13,
+                                  text=f"{width_label}<br>{row[f'{label} width [m]']:.2f} m",
+                                  showarrow=False, font=dict(color=TEXT, size=11))
+    limit = max(extent, transverse_limit or 0.0, 0.01)
+    figure.add_trace(go.Scatter(x=distances, y=[0] * len(distances),
+                                mode='lines+markers', showlegend=False,
+                                line=dict(color='#e2e8f0', dash='dot'),
+                                marker=dict(color='#f8fafc', size=5),
+                                hoverinfo='skip'))
+    for row in rows:
+        lux = row['Axial illuminance [lx]']
+        figure.add_annotation(x=row['Distance [m]'], y=-limit * 1.27,
+                              text='On axis<br>' + ('unavailable' if lux is None else f'{lux:.1f} lx'),
+                              showarrow=False, font=dict(color=TEXT, size=11))
+    _readable_layout(figure)
+    figure.update_layout(title='Beam projection and axial illuminance', height=470,
+                         showlegend=False, xaxis=dict(title='Axial distance [m]',
+                         tickvals=distances, range=[-distances[0] * .2, distances[-1] + distances[0] * .35]),
+                         yaxis=dict(title='Transverse position [m]', range=[-limit * 1.65, limit * 1.65]))
+    return figure
+
+
+def render_diagnostics(st, items, selected=None):
     st.subheader('Single-luminaire photometric diagnostics')
     if not items:
         st.info('Upload one readable IES/LDT file or select a saved luminaire in the sidebar.')
         return
     by_filename = {item.filename: item for item in items}
-    selected = st.selectbox('Diagnostic luminaire', list(by_filename), key='diagnostic_file',
-                            format_func=lambda name: product_label(by_filename[name]))
+    if selected is None:
+        selected = st.selectbox('Diagnostic luminaire', list(by_filename), key='diagnostic_file',
+                                format_func=lambda name: product_label(by_filename[name]))
     item = next(item for item in items if item.filename == selected)
     st.caption(f"Brand: {item.manufacturer or 'unavailable'} · Catalogue number: {item.catalogue_number or 'unavailable'}")
     labels = {'Absolute intensity [cd]': 'absolute', 'Source units': 'source',
@@ -176,6 +274,17 @@ def render_diagnostics(st, items):
                'are C180/C270. Only the measured gamma range is drawn. '
                'Both cuts use the same scale; no rotation alignment is applied. '
                'The peak is a native sample, not a claim about unmeasured directions.')
+    sections_figure, map_figure = distribution_figures(item, result)
+    st.plotly_chart(sections_figure, width='stretch', theme=None)
+    st.plotly_chart(map_figure, width='stretch', theme=None)
+    st.caption('One selected luminaire; no candidate or rotation alignment. The sections use '
+               'native gamma angles and symmetry or C interpolation when needed. The map shows '
+               'only the native C and gamma grid, without expanding symmetry. Both plots use '
+               'the diagnostic intensity scale selected above.')
+    st.plotly_chart(measurement_coverage_figure(item), width='stretch', theme=None)
+    st.caption('Each marker is one C/γ sample stored in the file. Orange crosses are measured zeros; '
+               'empty positions have no native sample. Symmetry expansion and interpolation are not shown, '
+               'so an empty position can still be computable from other measured directions.')
     st.subheader('Lower-hemisphere beam width (FWHM)')
     widths = []
     for section in result.sections:
@@ -203,7 +312,7 @@ def render_diagnostics(st, items):
         if available_planes:
             plane = st.selectbox('Section for beam diagram', available_planes,
                                  format_func=lambda p: f'C{p}-C{p + 180}', key='diagnostic_diagram_plane')
-        st.plotly_chart(beam_schematic_figure(rows, plane, item.symmetry == 'radial'),
+        st.plotly_chart(beam_cone_figure(rows, plane, item.symmetry == 'radial'),
                         width='stretch', theme=None)
         st.caption('The diagram is schematic; axis scales are independent. Widths project the '
                    'half-intensity boundaries in the selected section, not a half-illuminance '

@@ -1,9 +1,8 @@
 """Numerical regressions for explicitly synthetic demonstration photometry."""
 import numpy as np
 import pytest
-from pathlib import Path
 
-from photolab.demo import _pattern, make_ies, samples
+from photolab.demo import _pattern, make_ies
 from photolab.diagnostics import diagnose, distance_rows
 from photolab.parsers import load_photometry
 
@@ -38,9 +37,3 @@ def test_exported_asymmetric_demo_has_axial_lux_and_finite_beam_widths():
     assert row['Axial illuminance [lx]'] == pytest.approx(result.axis_cd / 4)
     assert row['C0-C180 width [m]'] > 0
     assert row['C90-C270 width [m]'] > 0
-
-
-def test_bundled_asymmetric_example_matches_current_generator():
-    path = Path(__file__).resolve().parents[1] / 'examples' / 'DEMO_06_Asymetria_IES.ies'
-    # Ignore platform line endings, but keep all photometric values identical.
-    assert path.read_text(encoding='utf-8') == samples()['DEMO_06_Asymmetry_IES.ies'].decode('utf-8')

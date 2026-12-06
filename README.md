@@ -10,15 +10,47 @@ The application has a Polish interface and runs **locally**. It requires no acco
 
 ## Project documentation
 
+Interfejs prowadzi przez jedną stronę: katalog lub upload, jakość wybranej
+oprawy, diagnostykę, porównanie oraz eksperymentalną eksplorację ML. Wybrana
+oprawa jest wybierana w sekcji 2 dla jakości danych i diagnostyki w sekcji 3;
+ten sam wybór wyznacza również wzorzec porównania w sekcji 4.
+Na początku strony znajduje się krótki opis celu aplikacji i pięć kroków
+prowadzących przez kolejne sekcje.
+
+Porównanie dwóch opraw zawiera mapę różnic kandydata względem wzorca po wyrównaniu
+obrotu C. Skala kształtu normalizuje każdą oprawę do własnego maksimum; skala
+bezwzględna w cd jest dostępna tylko przy wiarygodnym przeliczeniu obu plików.
+Mapa korzysta z interpolowanej siatki porównawczej C co 10° i γ od 0° do 90° co 5°.
+Nałożone przekroje C0–C180 i C90–C270 pokazują oba rozsyły po wyrównaniu obrotu,
+z maksimum i granicami FWHM tam, gdzie można wyznaczyć jedną spójną wiązkę.
+Nad wykresami wyrównanymi są dwa wykresy biegunowe obok siebie z maksimum,
+kierunkiem maksimum i światłością na osi. Zachowują natywne orientacje C obu
+plików i używają wspólnej skali promieniowej: cd, jeśli oba pliki na to
+pozwalają, albo normalizacji do natywnego maksimum.
+Schemat stożka wiązki jest dostępny dla pojedynczej oprawy i dwóch opraw
+obok siebie w porównaniu. Pokazuje wybrane odległości, projekcję szerokości
+FWHM przekroju C oraz przybliżony luks na osi. Elipsy oznaczają średnicę
+tylko przy symetrii obrotowej; w pozostałych przypadkach podpisana jest
+szerokość przekroju, bez sugerowania okrągłej plamy światła.
+FWHM na tym wykresie pochodzi z siatki porównawczej i może różnić się od diagnostyki
+wyliczanej na natywnych kątach pliku.
+Profil błędu względem γ pokazuje RMS różnic znormalizowanego natężenia ze wszystkich
+36 płaszczyzn C dla każdego kąta po wyrównaniu obrotu. Używa równych wag płaszczyzn
+C; w odróżnieniu od ogólnego RMSE rankingu nie stosuje wagi sin(γ).
+Wykres strumienia strefowego porównuje obliczony strumień w przedziałach γ co 30°.
+Wymaga przeliczenia obu plików na cd; strefy górnej półprzestrzeni pojawiają się
+tylko przy pokryciu 0–180° przez oba pliki. To wynik numerycznej całki rozsyłu,
+nie deklarowany przez producenta strumień oprawy.
+
 Przygotowany worker importu ZIP z podfolderów i punktem wznowienia opisano w
 [dokumentacji importu](docs/BULK_IMPORT.md); wymaga migracji `006`.
 Ponowny import może uzupełnić wynik dla wcześniej odrzuconego pliku, który
 odczytuje nowszy parser; nie nadpisuje istniejącej zapisanej fotometrii.
 
-`Saved catalogue` zawiera read-only podgląd domyślnego checkpointu workera ZIP;
+`Catalogue and data quality` zawiera read-only podgląd domyślnego checkpointu workera ZIP;
 znaczenie liczników i ograniczenia opisuje [import wsadowy](docs/BULK_IMPORT.md).
 
-W głównym `Saved catalogue` można wybrać producenta z listy, filtrować numer
+W zakładce `Catalogue and data quality` można wybrać producenta z listy, filtrować numer
 katalogowy, odświeżyć dane po imporcie z osobnego procesu oraz dodawać i usuwać
 pojedyncze oprawy w zestawie porównawczym sesji.
 
@@ -30,7 +62,8 @@ pojedyncze oprawy w zestawie porównawczym sesji.
 
 - [Diagnostyka fotometryczna](docs/PHOTOMETRIC_DIAGNOSTICS.md) — nowa zakładka
   `Photometric diagnostics`: wykres biegunowy, FWHM, projekcja wiązki, schemat
-  szerokości w kolejnych odległościach i luks na osi.
+  szerokości w kolejnych odległościach, luks na osi, przekroje C0/C90, mapa
+  rozsyłu i mapa natywnego pokrycia pomiarów dla pojedynczej oprawy.
 
 Multiple ZIP uploads and sequential directory import are described in
 [Import wsadowy](docs/BULK_IMPORT.md).
@@ -89,7 +122,7 @@ próbek nie oznaczają FWHM. Opis i wpływ na odtwarzalność benchmarków:
 5. Luminaire rankings, C0/C90 curve plots, distribution heatmaps, and ranking export to CSV.
 6. Exploratory PCA (2D), KMeans clustering, and optional anomaly flags using Isolation Forest (with at least 8 files).
 7. Numerical estimates of downward luminous flux when intensities can be reliably converted to cd, kept separate from flux metadata.
-8. Synthetic samples, including an LDT example, for checking application behavior and learning the interface.
+8. Synthetic samples, including an LDT example, for automated tests and development.
 9. A quality report that classifies every imported file as correct, limited, incomplete, unsupported, or damaged; it explicitly separates readiness for shape comparison from readiness for an absolute downward-flux estimate and can be exported to CSV.
 
 ## How the ranking works

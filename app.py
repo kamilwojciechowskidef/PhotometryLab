@@ -1,4 +1,4 @@
-"""Local Streamlit UI for reproducible photometric file comparisons."""
+﻿"""Local Streamlit UI for reproducible photometric file comparisons."""
 from __future__ import annotations
 
 import numpy as np
@@ -14,7 +14,6 @@ from photolab.database import list_sources
 from photolab.analysis import (C_GRID, GAMMA_GRID, compare, embedding,
                                estimated_downward_lumens, find_similar,
                                shape_matrix)
-from photolab.demo import samples
 from photolab.database import DatabaseError, database_url, register_file_import
 from photolab.database import list_catalogue, load_stored_photometries
 from photolab.indexing import rank_catalogue
@@ -32,20 +31,27 @@ st.set_page_config(page_title="PhotometryLab | Photometric Analysis", page_icon=
 
 st.title("💡 PhotometryLab")
 st.caption("Research version 0.1 · IES and LDT comparison · All calculations run locally")
-st.write("Upload photometric files, choose a reference luminaire, and compare its distribution with the others.")
+st.write("PhotometryLab is a local research tool for inspecting IES/LDT photometry and comparing "
+         "luminous intensity distributions. It helps identify similar distribution shapes and "
+         "examine where luminaires differ.")
+st.write("**How to use this page**\n\n"
+         "1. **Catalogue and file selection:** upload IES/LDT files or add saved luminaires to the comparison set.\n"
+         "2. **Data quality:** choose one luminaire and check its data and limitations.\n"
+         "3. **Photometric diagnostics:** inspect its distribution, beam width and estimated on-axis illuminance.\n"
+         "4. **Comparison and ranking:** compare the selected luminaire with another and inspect the plots.\n"
+         "5. **ML exploration:** optionally explore clusters and unusual distributions in the selected set.")
+st.header('1. Catalogue and file selection')
+files = st.file_uploader("Upload .ies and .ldt files", type=["ies", "ldt"], accept_multiple_files=True,
+                         help="Maximum size: 5 MB per file. Files are not sent to an external AI API.")
 
 with st.sidebar:
-    st.header("1. Luminaire set")
-    files = st.file_uploader("Upload .ies and .ldt files", type=["ies", "ldt"], accept_multiple_files=True,
-                             help="Maximum size: 5 MB per file. Files are not sent to an external AI API.")
-    with_demo = st.checkbox("Include synthetic demonstration files", value=not bool(files),
-                            help="Samples are for testing the application, not for scientific conclusions.")
+    st.header("Analysis settings")
     allow_rotation = st.checkbox("Align C rotation (10° steps)", value=True,
                                  help="Aligns different manufacturer orientations of photometric coordinate systems.")
     st.divider()
     st.caption("Supported: IES LM-63 Type C with TILT=NONE and selected EULUMDAT LDT variants. Unsupported files are explicitly rejected.")
 
-payload: dict[str, bytes] = samples() if with_demo else {}
+payload: dict[str, bytes] = {}
 uploaded_records: dict[str, tuple[str, bytes]] = {}
 for upload in files or []:
     original_name = upload.name
@@ -177,18 +183,37 @@ if excluded:
 st.warning("**Interpretation:** The ranking compares primarily the **distribution shape**, not full luminaire equivalence. "
            "Selecting a replacement also requires checking flux, power, colour, geometry, protection class, and lighting calculations.")
 
-t0, t1, t2, t3, t4 = st.tabs(["Saved catalogue", "Comparison and ranking", "Catalogue and data quality",
-                             "ML exploration (experimental)", "Photometric diagnostics"])
+t0 = st.container()
+requested_reference = session_state.pop('select_catalogue_reference', None)
+report_names = [report.filename for report in quality_reports]
+if requested_reference is not None:
+    prefix = f'[DB {requested_reference}] '
+    match = next((name for name in report_names if name.startswith(prefix)), None)
+    if match is not None:
+        session_state['ref_file'] = match
+items_by_filename = {item.filename: item for item in parsed}
+tquality, t4, t1, t3 = (st.container() for _ in range(4))
+selected = None
+with tquality:
+    st.divider()
+    st.header('2. Data quality')
+    if report_names:
+        selected = st.selectbox('Selected luminaire for sections 2 and 3', report_names,
+                                key='ref_file', format_func=lambda name: product_label(items_by_filename[name])
+                                if name in items_by_filename else name)
+selected_item = items_by_filename.get(selected)
+selected_report = reports_by_filename.get(selected)
+ref = selected_item if any(item is selected_item for item in eligible) else None
 
 with t0:
     st.subheader('Saved photometry catalogue')
-    st.caption('Persistent catalogue from PostgreSQL. ZIP imports and individually saved files remain available after restarting the app.')
+    st.caption('Choose a saved luminaire and add it to your set to use it in all analyses. No upload is required.')
     if st.checkbox('Show folder import progress', value=False, key='show_import_progress'):
         from photolab.import_monitor_ui import render_import_monitor
         render_import_monitor(st)
     if selected_catalogue:
         st.subheader(f'Saved comparison set ({len(selected_catalogue)} / {MAX_COMPARISON_FILES})')
-        st.caption('Selection belongs to this browser session. Uploaded and demonstration files are managed separately.')
+        st.caption('Selection belongs to this browser session. Uploaded files are managed separately.')
         remove_ids = st.multiselect('Remove saved files from comparison', list(selected_catalogue),
             format_func=lambda file_id: selected_catalogue[file_id]['label'], key='main_remove_selection')
         if st.button('Remove selected from comparison', key='main_remove_catalogue'):
@@ -250,6 +275,17 @@ with t0:
                                         f"{main_choices[key].get('catalogue_number') or main_choices[key]['model'] or 'Unavailable'}",
                 key='catalogue_main_file')
             st.caption(f"Original filename: {main_choices[main_file]['filename']}")
+            if st.button('Add this luminaire to analysis', key='main_add_displayed'):
+                try:
+                    added = add_to_comparison(selected_catalogue, [main_file], main_choices)
+                    session_state['select_catalogue_reference'] = main_file
+                    session_state['main_catalogue_message'] = (
+                        'Luminaire added to your analysis set.' if added else
+                        'Luminaire is already in your analysis set.'
+                    )
+                    st.rerun()
+                except ValueError as error:
+                    st.warning(str(error))
             if st.checkbox('Show associated ZIP assets', key='catalogue_assets'):
                 from photolab.zip_products import list_related_bundles, load_bundle, preview_image
                 try:
@@ -280,21 +316,15 @@ with t0:
         st.info(f'Catalogue unavailable: {error}')
 
 with t4:
+    st.header('3. Photometric diagnostics')
     from photolab.diagnostics_ui import render_diagnostics
-    render_diagnostics(st, parsed)
+    render_diagnostics(st, [selected_item] if selected_item is not None else [], selected=selected)
 
 with t1:
-    if eligible:
+    st.header('4. Comparison and ranking')
+    if ref is not None:
         eligible_by_filename = {i.filename: i for i in eligible}
-        requested_reference = session_state.pop('select_catalogue_reference', None)
-        if requested_reference is not None:
-            prefix = f'[DB {requested_reference}] '
-            match = next((item.filename for item in eligible if item.filename.startswith(prefix)), None)
-            if match is not None:
-                session_state['ref_file'] = match
-        selected = st.selectbox("Reference luminaire", list(eligible_by_filename), key="ref_file",
-                                format_func=lambda name: product_label(eligible_by_filename[name]))
-        ref = next(i for i in eligible if i.filename == selected)
+        st.caption(f'Reference: {product_label(ref)}')
         if st.button("Search indexed catalogue", key="search_indexed_catalogue"):
             try:
                 catalogue_search = rank_catalogue(database_url(), ref, allow_rotation=allow_rotation)
@@ -320,7 +350,7 @@ with t1:
                     )
             except (DatabaseError, ValueError) as error:
                 st.error(str(error))
-    if len(eligible) < 2:
+    if ref is None or len(eligible) < 2:
         st.info("Local ranking requires at least two files with γ = 0–90° data. Indexed catalogue search works with one reference file.")
     else:
         results = find_similar(ref, eligible, allow_rotation)
@@ -343,31 +373,91 @@ with t1:
         col_a.metric("Cosine similarity", f"{score.cosine:.4f}")
         col_b.metric("Weighted RMSE", f"{score.rmse:.4f}")
         col_c.metric("Aligned rotation", f"{score.rotation_deg}°")
+        from photolab.comparison_ui import polar_comparison
+        polar_results, polar_figures = polar_comparison(ref, cand)
+        for column, label, result, figure in zip(st.columns(2), ('Reference', 'Candidate'),
+                                                  polar_results, polar_figures):
+            column.subheader(label)
+            column.metric('Sampled maximum', f'{result.peak:.4g} {result.unit}')
+            column.metric('Peak direction C / γ', f'{result.peak_c:g}° / {result.peak_gamma:g}°')
+            column.metric('On-axis [cd]', '—' if result.axis_cd is None else f'{result.axis_cd:.4g}')
+            column.plotly_chart(figure, width='stretch', theme=None,
+                                key=f'comparison_polar_{label.lower()}')
+        st.caption('Two native C0–C180 and C90–C270 polar views with the same radial scale. '
+                   'They show each file in its original C orientation; the ranking alignment is shown below. '
+                   'Both plots use cd when both files support it, otherwise each uses its native-maximum '
+                   'normalization. Peak direction is C / γ; on-axis intensity always uses cd when available.')
+        from photolab.diagnostics import distance_rows
+        from photolab.diagnostics_ui import beam_cone_figure
+        st.subheader('Beam projection at matching distances')
+        comparison_distance = st.slider('Maximum comparison distance [m]', min_value=1.0,
+                                        max_value=50.0, value=10.0, step=1.0,
+                                        key='comparison_distance')
+        comparison_plane = st.selectbox('Section for comparison beam diagrams', [0, 90],
+                                        format_func=lambda plane: f'C{plane}–C{plane + 180}',
+                                        key='comparison_beam_plane')
+        comparison_rows = [distance_rows(result, np.linspace(comparison_distance / 5,
+                            comparison_distance, 5)) for result in polar_results]
+        beam_label = f'C{comparison_plane}-C{comparison_plane + 180}'
+        transverse_limit = max((abs(row[key]) for rows in comparison_rows for row in rows
+                                for key in (f'{beam_label} left [m]', f'{beam_label} right [m]')
+                                if row[key] is not None), default=1.0)
+        for column, label, rows, item in zip(st.columns(2), ('Reference', 'Candidate'),
+                                             comparison_rows, (ref, cand)):
+            column.subheader(label)
+            column.plotly_chart(beam_cone_figure(rows, comparison_plane,
+                               item.symmetry == 'radial', transverse_limit),
+                               width='stretch', theme=None,
+                               key=f'comparison_beam_{label.lower()}')
+        st.caption('Both diagrams use the same distance and transverse scale. Widths project the '
+                   'half-intensity boundaries of the selected native C section; ellipses are schematic '
+                   'and appear only for radial symmetry. On-axis lux uses a far-field point-source '
+                   'estimate (I at γ=0 divided by distance squared), not average illuminance. '
+                   'Unavailable values are not estimated from missing data.')
         ref_a = shape_matrix(ref)
-        cand_a = np.roll(shape_matrix(cand), score.rotation_deg // 10, axis=0)
-        fig = go.Figure()
-        for idx, plane in ((0, "C0"), (9, "C90")):
-            fig.add_trace(go.Scatter(x=GAMMA_GRID, y=ref_a[idx], mode="lines+markers",
-                                     name=f"Reference · {plane}"))
-            fig.add_trace(go.Scatter(x=GAMMA_GRID, y=cand_a[idx], mode="lines",
-                                     line=dict(dash="dash"), name=f"Candidate · {plane}"))
-        fig.update_layout(title="Cross-section comparison after rotation alignment", height=430,
-                          xaxis_title="Gamma angle γ [°]", yaxis_title="Intensity / maximum [-]",
-                          legend=dict(orientation="h", y=-0.3), margin=dict(l=20,r=20,t=50,b=20))
-        st.plotly_chart(fig, width='stretch')
-        st.caption("Each luminaire matrix is independently scaled to maximum = 1. "
-                   "Comparison: C every 10°, γ = 0–90° every 5°. Angular weights: sin(γ). "
-                   "Rotation is aligned by minimizing RMSE.")
+        from photolab.comparison_ui import (section_comparison, difference_map,
+                                            angular_error_profile, zonal_flux_comparison)
+        st.plotly_chart(section_comparison(ref, cand, score.rotation_deg), width='stretch')
+        st.caption('Reference (blue) and candidate (orange) after C rotation alignment. Negative γ denotes '
+                   'the opposite C direction. Diamonds mark section maxima; crosses mark half-maximum '
+                   'boundaries where a single FWHM exists. Each file is independently normalized to its '
+                   'maximum on the interpolated comparison grid (C every 10°, γ = 0–90° every 5°). '
+                   'FWHM here is computed on that grid, so it may differ from native-grid diagnostics.')
         h = go.Figure(data=go.Heatmap(x=GAMMA_GRID, y=C_GRID, z=ref_a,
                                       colorbar=dict(title="I / Imax"), colorscale="Viridis"))
         h.update_layout(title=f"Distribution map · {ref.filename}", height=360,
                         xaxis_title="γ [°]", yaxis_title="C [°]", margin=dict(l=20,r=20,t=50,b=20))
         st.plotly_chart(h, width='stretch')
+        difference_modes = ['Normalized shape']
+        if ref.to_cd is not None and cand.to_cd is not None:
+            difference_modes.append('Absolute intensity [cd]')
+        difference_mode = st.selectbox('Difference map scale', difference_modes,
+                                       key='difference_map_scale')
+        st.plotly_chart(difference_map(ref, cand, score.rotation_deg,
+                                      absolute=difference_mode == 'Absolute intensity [cd]'),
+                        width='stretch')
+        st.caption('Candidate minus reference after C rotation alignment. Red means higher candidate intensity; '
+                   'blue means higher reference intensity. Both maps use the interpolated C/γ comparison grid '
+                   '(C every 10°, γ = 0–90° every 5°). Normalized shape scales each luminaire independently '
+                   'to its maximum; absolute intensity is available only when both files support cd conversion.')
+        st.plotly_chart(angular_error_profile(ref, cand, score.rotation_deg), width='stretch')
+        st.caption('At each γ angle, RMS summarizes the normalized intensity differences across all 36 C planes '
+                   'after rotation alignment. This profile uses equal C-plane weights and does not apply the '
+                   'sin(γ) weighting used by the overall ranking RMSE. The angular grid is interpolated.')
+        if ref.to_cd is not None and cand.to_cd is not None:
+            st.plotly_chart(zonal_flux_comparison(ref, cand), width='stretch')
+            st.caption('Estimated flux in 30° gamma zones, integrated from intensity in cd over the full C circle. '
+                       'Upper-hemisphere zones appear only when both files cover γ = 0–180°. Values are numerical '
+                       'estimates from interpolated photometry, not manufacturer-declared luminaire flux. '
+                       'C rotation does not change a full-circle zonal integral.')
+        else:
+            st.info('Zonal flux comparison is unavailable: both files need reliable conversion to cd.')
 
-with t2:
+with tquality:
+    st.caption('This report describes the selected luminaire.')
     table_rows = []
     items_by_filename = {item.filename: item for item in parsed}
-    for report in quality_reports:
+    for report in [selected_report] if selected_report is not None else []:
         item = items_by_filename.get(report.filename)
         down = estimated_downward_lumens(item) if item is not None else None
         table_rows.append({
@@ -394,14 +484,18 @@ with t2:
             'Power [W]': 'Float64', 'Header flux [lm]': 'Float64',
             'Calculated downward flux [lm]': 'Float64',
         })
-    st.dataframe(quality_df, width='stretch', hide_index=True)
-    st.caption('Missing numeric values are shown as empty cells and exported as empty CSV fields; they are not zero.')
-    st.download_button("Download quality report CSV", quality_df.to_csv(index=False, sep=";").encode("utf-8-sig"),
-                       file_name="import_quality_report.csv", mime="text/csv")
+    if quality_df.empty:
+        st.info('Your analysis set is empty. Choose a saved luminaire above and click '
+                '“Add this luminaire to analysis”, or upload a photometry file in the sidebar.')
+    else:
+        st.dataframe(quality_df, width='stretch', hide_index=True)
+        st.caption('Missing numeric values are shown as empty cells and exported as empty CSV fields; they are not zero.')
+        st.download_button("Download quality report CSV", quality_df.to_csv(index=False, sep=";").encode("utf-8-sig"),
+                           file_name="import_quality_report.csv", mime="text/csv")
     st.caption("Downward flux is a numerical estimate from the intensity distribution in cd; the header value may have a different meaning. "
                "Neither value is a measurement result or a manufacturer-declared luminaire efficacy.")
     with st.expander("File warnings and limitations"):
-        for report in quality_reports:
+        for report in [selected_report] if selected_report is not None else []:
             if report.issues:
                 st.write(f"**{report.filename}** ({report.status})")
                 for note in report.issues:
@@ -411,7 +505,7 @@ with t2:
 
     st.divider()
     st.subheader("Local PostgreSQL catalogue")
-    st.caption("Only files uploaded in this session can be saved. Synthetic demonstration files are excluded. "
+    st.caption("Only files uploaded in this session can be saved. "
                "Original bytes are archived locally; PostgreSQL stores photometry, quality reports and source references.")
     if not uploaded_records:
         st.info("Upload at least one IES or LDT file to save it to the local catalogue.")
@@ -484,9 +578,10 @@ with t2:
             st.error(str(error))
 
 with t3:
+    st.header('5. ML exploration (experimental)')
     st.write("PCA projection and KMeans clustering are for **dataset exploration**. "
              "Isolation Forest anomaly detection runs with at least 8 files. "
-             "Results on demonstration samples are not an assessment of model performance.")
+             "Exploration results are not an assessment of model performance.")
     if len(eligible) < 3:
         st.info("At least 3 comparable luminaires are required.")
     else:
@@ -509,4 +604,4 @@ with t3:
                            "ml_results.csv", mime="text/csv")
 
 st.divider()
-st.caption("PhotometryLab 0.1 · Research use / prototype · Sample data are synthetic only")
+st.caption("PhotometryLab 0.1 · Research use / prototype")

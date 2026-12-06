@@ -4,13 +4,47 @@ import numpy as np
 import pytest
 
 from photolab.diagnostics import diagnose, distance_rows, half_maximum_width
-from photolab.diagnostics_ui import polar_figure, beam_figure, beam_schematic_figure
+from photolab.diagnostics_ui import (polar_figure, beam_figure, beam_schematic_figure,
+                                     beam_cone_figure, distribution_figures,
+                                     measurement_coverage_figure)
 from photolab.models import Photometry
 
 
 def radial(gamma=(0, 20, 40, 90), values=(1000, 500, 0, 0), unit='cd', to_cd=1):
     return Photometry('synthetic.ies', 'test', 'SYNTHETIC', 'test', np.array([0.]),
                       np.array(gamma), np.array([values]), 'radial', unit, to_cd).validate()
+
+
+def test_single_luminaire_distribution_figures_use_native_values():
+    item = radial()
+    sections, heatmap = distribution_figures(item, diagnose(item, 'source'))
+    assert [trace.name for trace in sections.data] == ['C0', 'C90']
+    np.testing.assert_array_equal(sections.data[0].x, [0, 20, 40, 90])
+    assert sections.data[0].y[1] == pytest.approx(500)
+    np.testing.assert_allclose(sections.data[0].y, sections.data[1].y)
+    assert np.asarray(heatmap.data[0].z).shape == (1, 4)
+    assert heatmap.data[0].z[0][1] == pytest.approx(500)
+    normalized, heatmap = distribution_figures(item, diagnose(item, 'normalized'))
+    assert normalized.data[0].y[1] == pytest.approx(0.5)
+    assert heatmap.data[0].z[0][1] == pytest.approx(0.5)
+
+
+def test_distribution_figures_preserve_partial_gamma_coverage():
+    item = radial((20, 90), (100, 0))
+    sections, heatmap = distribution_figures(item, diagnose(item, 'source'))
+    np.testing.assert_array_equal(sections.data[0].x, [20, 90])
+    np.testing.assert_array_equal(heatmap.data[0].x, [20, 90])
+
+
+def test_native_coverage_distinguishes_measured_zero_from_missing_angles():
+    item = radial((20, 90), (100, 0))
+    figure = measurement_coverage_figure(item)
+    assert [trace.name for trace in figure.data] == ['Measured, nonzero', 'Measured zero']
+    np.testing.assert_array_equal(figure.data[0].x, [20])
+    np.testing.assert_array_equal(figure.data[1].x, [90])
+    np.testing.assert_array_equal(figure.data[0].y, [0])
+    assert figure.layout.xaxis.range == (0, 180)
+    assert figure.layout.yaxis.range == (0, 360)
 
 
 def test_known_symmetric_beam_width_and_inverse_square_lux():
@@ -31,6 +65,24 @@ def test_schematic_uses_calculated_diameter_and_lux():
     assert figure.layout.shapes[0].y1 - figure.layout.shapes[0].y0 == pytest.approx(4 * np.tan(np.deg2rad(20)))
     assert figure.data[-1].customdata[0][0] == 250
     assert '250.00 lx' in figure.layout.annotations[-2].text
+
+
+def test_beam_cone_uses_projected_width_and_on_axis_lux():
+    rows = distance_rows(diagnose(radial()), [2, 4])
+    figure = beam_cone_figure(rows, 0, radial=True)
+    assert figure.layout.shapes[0].type == 'circle'
+    assert figure.layout.shapes[0].y1 - figure.layout.shapes[0].y0 == pytest.approx(rows[0]['C0-C180 width [m]'])
+    assert any('250.0 lx' in annotation.text for annotation in figure.layout.annotations)
+    assert any('Diameter' in annotation.text for annotation in figure.layout.annotations)
+    assert figure.layout.yaxis.range[0] == -figure.layout.yaxis.range[1]
+
+
+def test_beam_cone_preserves_unavailable_lux_and_asymmetric_width():
+    rows = distance_rows(diagnose(radial(unit='cd/klm', to_cd=None), 'source'), [2])
+    figure = beam_cone_figure(rows, 0, radial=False)
+    assert figure.layout.shapes[0].type == 'line'
+    assert any('unavailable' in annotation.text for annotation in figure.layout.annotations)
+    assert any('Section width' in annotation.text for annotation in figure.layout.annotations)
 
 
 def test_schematic_keeps_asymmetric_boundaries_and_missing_values():
@@ -193,7 +245,7 @@ from photolab.diagnostics_ui import render_diagnostics
 render_diagnostics(st, [load_photometry('synthetic.ies', make_ies('Test', 'narrow'))])
 ''').run(timeout=20)
     assert not app.exception
-    assert len(app.get('plotly_chart')) == 3
+    assert len(app.get('plotly_chart')) == 6
     assert len(app.get('download_button')) == 3
     assert app.dataframe[0].value['FWHM [°]'].notna().all()
     app.selectbox[1].select('Normalized to native maximum').run(timeout=20)
