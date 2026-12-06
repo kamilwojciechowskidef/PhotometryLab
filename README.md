@@ -6,6 +6,10 @@ Lokalny ekran oceny par: `.venv\Scripts\python.exe -m streamlit run review_app.p
 
 Po zamrożeniu ocen próby testowej `.venv\Scripts\python.exe -m photolab.ml_evaluate` porównuje RMSE, cosinus i PCA w obrębie ocenionych kandydatów. Zakres interpretacji i wyniki opisuje [raport](docs/ML_HOLDOUT_RESULTS.md).
 
+Pierwszy offline moduł PCA i eksploracji metod bez nadzoru: `.venv\Scripts\python.exe -m photolab.ml_train --sample-size 2000 --components 32 --output experiments\runs\pca32-v2`, następnie `python -m photolab.ml_explore --artifact experiments\runs\pca32-v2` oraz `python -m photolab.ml_benchmark --artifact experiments\runs\pca32-v2`. Artefakty nie są dodawane do Git. Kontrakt, wyniki i ograniczenia: [docs/ML_SPEC_PROGRESS.md](docs/ML_SPEC_PROGRESS.md).
+
+Nowy plik można sprawdzić w zapisanym indeksie bez ponownego treningu: `.venv\Scripts\python.exe -m photolab.ml_search examples\DEMO_01_Spot_IES.ies --artifact experiments\runs\pca32-v2`. Wynik dotyczy tylko podzbioru zapisanego w artefakcie.
+
 The application has a Polish interface and runs **locally**. It requires no account or external API. It imports IES (.ies) and EULUMDAT (.ldt) files, aligns luminous intensity distributions, displays similarity rankings and visualizations, and includes an experimental PCA, KMeans, and Isolation Forest module.
 
 **Similarity in distribution shape does not establish luminaire equivalence.** PhotometryLab is a research prototype. It is not certified lighting design software or an automated replacement selection system.

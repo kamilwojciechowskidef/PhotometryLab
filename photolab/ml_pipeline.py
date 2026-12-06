@@ -1,0 +1,130 @@
+"""Offline PCA index and online hybrid shape search on a bounded catalogue sample.
+
+Artifacts contain numeric arrays and JSON only; no pickle or executable payloads.
+"""
+
+from __future__ import annotations
+
+import json
+from hashlib import sha256
+from pathlib import Path
+
+import numpy as np
+import sklearn
+from sklearn.decomposition import PCA
+from sklearn.neighbors import NearestNeighbors
+
+from .features import FEATURE_DIMENSIONS, FEATURE_VERSION, build_feature
+from .ml_test_sample import _scores
+from .models import Photometry
+
+
+ARTIFACT_VERSION = 1
+
+
+def _contract_hashes():
+    root = Path(__file__).parent
+    return {name: sha256((root / name).read_bytes()).hexdigest()
+            for name in ("analysis.py", "features.py")}
+
+
+def fit_index(file_ids: np.ndarray, digests: list[str], vectors: np.ndarray,
+              *, components: int = 32, seed: int = 42, train_fraction: float = 0.8):
+    """Fit PCA once and embed one representative per unique shape digest."""
+    x = np.asarray(vectors, dtype=np.float32)
+    ids = np.asarray(file_ids, dtype=np.int64)
+    if x.ndim != 2 or x.shape[1] != FEATURE_DIMENSIONS or len(x) != len(ids):
+        raise ValueError("Invalid feature matrix")
+    if len(set(digests)) != len(digests) or len(digests) != len(ids):
+        raise ValueError("Shape digests must be unique")
+    if not np.isfinite(x).all() or not (1 <= components < len(x)) or not 0 < train_fraction < 1:
+        raise ValueError("Invalid vectors or PCA component count")
+    permutation = np.random.default_rng(seed).permutation(len(x))
+    training_count = int(len(x) * train_fraction)
+    if training_count <= components or training_count == len(x):
+        raise ValueError("Training split is too small")
+    model = PCA(n_components=components, svd_solver="randomized", random_state=seed)
+    model.fit(x[permutation[:training_count]])
+    embedding = model.transform(x).astype(np.float32)
+    validation = x[permutation[training_count:]]
+    reconstruction = model.inverse_transform(model.transform(validation))
+    validation_rmse = float(np.sqrt(np.mean((validation - reconstruction) ** 2)))
+    return {
+        "file_ids": ids, "digests": np.asarray(digests, dtype="U64"), "vectors": x,
+        "mean": model.mean_.astype(np.float32),
+        "components": model.components_.astype(np.float32),
+        "embedding": embedding,
+        "explained_variance_ratio": model.explained_variance_ratio_.astype(np.float32),
+        "training_ids": ids[permutation[:training_count]],
+        "validation_ids": ids[permutation[training_count:]],
+        "validation_reconstruction_rmse": np.asarray(validation_rmse, dtype=np.float32),
+    }
+
+
+def save_index(directory: Path, arrays: dict, *, source: str, seed: int = 42) -> None:
+    if directory.exists():
+        raise FileExistsError(f"Artifact directory exists: {directory}")
+    directory.mkdir(parents=True)
+    np.savez_compressed(directory / "index.npz", **arrays)
+    metadata = {
+        "artifact_version": ARTIFACT_VERSION, "feature_version": FEATURE_VERSION,
+        "dimensions": FEATURE_DIMENSIONS, "source": source, "seed": seed,
+        "sample_size": len(arrays["file_ids"]),
+        "training_size": len(arrays["training_ids"]),
+        "validation_size": len(arrays["validation_ids"]),
+        "validation_reconstruction_rmse": float(arrays["validation_reconstruction_rmse"]),
+        "pca_components": len(arrays["components"]),
+        "normalization": "per-file maximum on lower hemisphere; solid-angle weighted",
+        "orientation": "canonical C rotation, 10-degree steps",
+        "distance": "euclidean PCA for retrieval; weighted RMSE for reranking",
+        "numpy_version": np.__version__, "sklearn_version": sklearn.__version__,
+        "contract_hashes": _contract_hashes(),
+        "sample_digest_sha256": sha256("\n".join(arrays["digests"]).encode("ascii")).hexdigest(),
+    }
+    (directory / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+
+
+def load_index(directory: Path):
+    metadata = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
+    if (metadata.get("artifact_version") != ARTIFACT_VERSION or
+            metadata.get("feature_version") != FEATURE_VERSION or
+            metadata.get("dimensions") != FEATURE_DIMENSIONS or
+            metadata.get("contract_hashes") != _contract_hashes()):
+        raise ValueError("Artifact does not match the current feature contract")
+    with np.load(directory / "index.npz", allow_pickle=False) as data:
+        arrays = {key: data[key] for key in data.files}
+    n = metadata["sample_size"]
+    d = metadata["pca_components"]
+    if (arrays["vectors"].shape != (n, FEATURE_DIMENSIONS) or
+            arrays["embedding"].shape != (n, d) or
+            arrays["components"].shape != (d, FEATURE_DIMENSIONS) or
+            arrays["mean"].shape != (FEATURE_DIMENSIONS,) or
+            arrays["file_ids"].shape != (n,) or not np.isfinite(arrays["embedding"]).all()):
+        raise ValueError("Artifact arrays have inconsistent dimensions")
+    return metadata, arrays
+
+
+class HybridIndex:
+    """Load once, query repeatedly without refitting PCA or the neighbour index."""
+
+    def __init__(self, arrays: dict):
+        self.arrays = arrays
+        self.nn = NearestNeighbors(metric="euclidean").fit(arrays["embedding"])
+
+    def search(self, item: Photometry, *, candidates: int = 100,
+               limit: int = 10) -> list[dict[str, float | int]]:
+        """PCA neighbours followed by rotation-aligned weighted RMSE."""
+        arrays = self.arrays
+        if not 1 <= limit <= candidates <= len(arrays["file_ids"]):
+            raise ValueError("Invalid candidate or result limit")
+        feature = build_feature(item)
+        query = feature.vector.astype(np.float32)
+        embedded = (query - arrays["mean"]) @ arrays["components"].T
+        distances, positions = self.nn.kneighbors(embedded.reshape(1, -1), n_neighbors=candidates)
+        rows = [(int(arrays["file_ids"][pos]), str(arrays["digests"][pos]),
+                 arrays["vectors"][pos], None, None) for pos in positions[0]]
+        rmse, cosine = _scores(query, rows)
+        ranked = sorted(range(len(rows)), key=lambda i: (float(rmse[i]), -float(cosine[i]), rows[i][0]))
+        return [{"file_id": rows[i][0], "pca_distance": float(distances[0, i]),
+                 "rmse": float(rmse[i]), "cosine": float(cosine[i])}
+                for i in ranked if rows[i][1] != feature.digest][:limit]

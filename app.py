@@ -7,7 +7,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 from dataclasses import replace
-from pathlib import PureWindowsPath
+from pathlib import Path, PureWindowsPath
 from photolab.artifacts import artifact_root, read_source, ArtifactError
 from photolab.database import list_sources
 
@@ -18,6 +18,7 @@ from photolab.demo import samples
 from photolab.database import DatabaseError, database_url, register_file_import
 from photolab.database import list_catalogue, load_stored_photometries
 from photolab.indexing import rank_catalogue
+from photolab.ml_pipeline import HybridIndex, load_index
 from photolab.identifiers import identify_file
 from photolab.parsers import PhotometryError, load_photometry
 from photolab.quality import assess_quality, rejected_file_report
@@ -507,6 +508,22 @@ with t3:
         st.dataframe(ml_data, width='stretch', hide_index=True)
         st.download_button("Download ML results CSV", ml_data.to_csv(index=False, sep=";").encode("utf-8-sig"),
                            "ml_results.csv", mime="text/csv")
+
+    st.subheader("Offline PCA + exact reranking (sample index)")
+    st.caption("Uses a previously trained local artifact. Results cover its saved sample, not the full catalogue.")
+    if eligible:
+        offline_reference_index = st.selectbox("Reference for offline ML search", range(len(eligible)),
+                                               format_func=lambda index: eligible[index].filename,
+                                               key="offline_ml_reference")
+        if st.button("Search saved PCA sample", key="offline_ml_search"):
+            try:
+                _, offline_arrays = load_index(Path("experiments/runs/pca32-v2"))
+                offline_results = HybridIndex(offline_arrays).search(
+                    eligible[offline_reference_index], candidates=min(100, len(offline_arrays["file_ids"])),
+                    limit=min(10, len(offline_arrays["file_ids"])))
+                st.dataframe(pd.DataFrame(offline_results), width="stretch", hide_index=True)
+            except (OSError, ValueError, KeyError) as error:
+                st.warning(f"Offline ML index is unavailable or incompatible: {error}")
 
 st.divider()
 st.caption("PhotometryLab 0.1 · Research use / prototype · Sample data are synthetic only")

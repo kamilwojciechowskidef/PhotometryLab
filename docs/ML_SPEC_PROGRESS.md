@@ -1,0 +1,41 @@
+# Wdrożenie specyfikacji modułu ML — pierwszy eksperyment offline
+
+Stan: 6 grudnia 2026. Ten dokument zapisuje wykonany przyrost i granice jego interpretacji; nie oznacza ukończenia całej specyfikacji `ML_SPEC_AGENT.md`.
+
+## Kontrakt danych
+
+Źródłem modelu jest istniejąca wersja cechy `shape-v2-c36-g19-maxnorm-weighted-canonical-centered-lsh96`: 684 wartości w kolejności C × γ, C=0–350° co 10°, γ=0–90° co 5°. Parser rozwija zadeklarowaną symetrię, interpoluje bez ekstrapolacji wymaganych kątów γ, dzieli rozsył przez jego maksimum w dolnej półprzestrzeni i mnoży przez pierwiastek z istniejących wag `sin(γ)` znormalizowanych do sumy 1. Jest to **normalizacja maksimum, a nie strumienia**. Strumień i pozostałe wartości bezwzględne pozostają poza modelem kształtu. Biegun γ=0 ma wagę zero; granica C=360° nie jest próbkowana dwukrotnie. Kierunki C są kanonizowane przez obrót co 10°; wpływ tego wyboru na znaczenie asymetrii wymaga osobnego badania.
+
+Zmiana na normalizację strumieniem lub wagi komórkowego kąta bryłowego wymaga nowej wersji cechy i ponownego zbudowania indeksu; nie została wprowadzona ukradkiem do wersji `shape-v2`.
+
+## Wykonane moduły
+
+- `photolab.ml_train`: odczyt tylko do czytania z PostgreSQL, deterministyczna próbka, jeden rekord na skrót kształtu, trening PCA offline i podział 80/20.
+- `photolab.ml_pipeline`: zapis liczbowego artefaktu NPZ i manifestu JSON bez pickle; kontrola wersji cechy oraz skrótów kodu kontraktu; transformacja nowej oprawy i Nearest Neighbors w PCA, następnie dokładne ponowne uszeregowanie ważonym RMSE z dopasowaniem C. Indeks jest tworzony raz przy załadowaniu, nie przy każdym zapytaniu.
+- `photolab.ml_explore`: KMeans z wyborem spośród k=2,4,8,16 przez Silhouette Score na stałej próbce; HDBSCAN; Isolation Forest i LOF z wynikiem zorientowanym „większy = bardziej nietypowy”. Wyniki eksploracji są zapisywane osobno i nie służą jako etykiety prawdy odniesienia.
+- `photolab.ml_benchmark`: porównuje odzyskanie dokładnego top-10 RMSE przez kandydatów PCA na 20 zapytaniach z części walidacyjnej. Nie używa ręcznych etykiet podobieństwa.
+- `photolab.ml_search`: przyjmuje nowy lokalny plik IES/LDT, ładuje zapisany artefakt i zwraca ranking z podzbiorowego indeksu bez treningu. Przykład: `python -m photolab.ml_search examples/DEMO_01_Spot_IES.ies --artifact experiments/runs/pca32-v2`.
+
+Archiwa w `experiments/runs/` zawierają dane producentów i są ignorowane przez Git. Modele nie są jeszcze indeksem całego katalogu ani integralną częścią głównego interfejsu.
+
+## Pierwsze pomiary na lokalnej bazie
+
+Zbiór: 2000 różnych skrótów kształtu zakwalifikowanych rekordów, 1600 do dopasowania PCA i 400 do walidacji. `random_state=42`. Dane i wyniki są zapisane lokalnie w `experiments/runs/`. PCA-32: walidacyjny błąd rekonstrukcji wektora ważonego 0,00126123. KMeans na 1600 wektorach PCA-32 wybrał k=2 spośród badanych wartości, z Silhouette Score 0,3569 na 500-punktowej próbce. HDBSCAN dał 3 klastry i 44,56% punktów nieprzypisanych. To nie jest ocena sensu fotometrycznego tych grup ani detekcji anomalii.
+
+Warianty PCA wybrano jako przybliżenia 95% i 99% wariancji oraz punkt startowy 32 składowych. Sonda 128 składowych na tej próbie wskazała progi: 90% — 8, 95% — 15, 99% — 46 składowych. Trzeba jeszcze zweryfikować te progi na większym zbiorze.
+
+| Składowe PCA | Walidacyjny błąd rekonstrukcji | Recall dokładnego top-10 przy M=25 | M=100 | M=200 |
+|---|---:|---:|---:|---:|
+| 15 | 0,00199320 | 0,715 | 0,775 | 0,865 |
+| 32 | 0,00126123 | 0,675 | 0,755 | 0,820 |
+| 46 | 0,00099373 | 0,670 | 0,760 | 0,820 |
+
+Recall w tej tabeli oznacza udział elementów **dokładnego rankingu RMSE** znalezionych w puli PCA. Nie oznacza zgodności z ocenami człowieka ani trafności zamienników. Niższy błąd rekonstrukcji nie przełożył się tu na lepsze odzyskanie sąsiadów. Pomiar dotyczy małej próby 2000 kształtów i 20 zapytań; czasy na tej skali nie pozwalają prognozować wydajności dla 1,5 mln plików. Ponowny ranking i przygotowanie pliku wejściowego nie są wliczone do czasu samego wyszukania PCA.
+
+## Następne bramki
+
+1. Sprawdzić reprezentatywność próbki: format, producent, rodziny produktów, niemal identyczne rozsyły i jakość. Obecny podział grupuje identyczny skrót, lecz nie gwarantuje rozdzielenia rodzin niemal identycznych produktów.
+2. Porównać warianty reprezentacji A/B/C, w tym deskryptory fotometryczne, bez mieszania jednostek i skali bez jawnej definicji.
+3. Ocenić stabilność KMeans/HDBSCAN i obejrzeć rzeczywiste rozsyły reprezentantów; przygotować niezależne przypadki referencyjne dla anomalii. Wynik HDBSCAN „szum” nie oznacza błędu pliku.
+4. Zmierzyć pełny koszt hybrydy oraz recall na znacznie większym, deduplikowanym katalogu. Dopiero po tych pomiarach zdecydować o indeksie skalowalnym i integracji z aplikacją.
+5. Autoenkoder i FAISS pozostają rozszerzeniami warunkowymi. PyTorch nie jest zainstalowany w obecnym środowisku; nie zakładamy przewagi sieci nad PCA bez eksperymentu.
