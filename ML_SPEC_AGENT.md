@@ -1,361 +1,329 @@
-# Specyfikacja modułu ML – analiza plików fotometrycznych
+# PhotometryLab – dalszy rozwój modułu ML i realizacja badań
 
-## 1. Kontekst i cel projektu
+Kontynuujemy rozwój PhotometryLab na potrzeby pracy magisterskiej. Dotychczasowy kierunek projektu został zaakceptowany. Zachowujemy istniejącą architekturę, bazę PostgreSQL, Python, Streamlit oraz dotychczasowe mechanizmy analizy fotometrycznej.
 
-Praca magisterska: **Analiza porównawcza plików fotometrycznych różnych producentów z wykorzystaniem sztucznej inteligencji i implementacją autorskiego narzędzia informatycznego**.
+Od teraz głównym priorytetem jest **opracowanie docelowego modułu uczenia maszynowego oraz przeprowadzenie rzetelnych, odtwarzalnych badań eksperymentalnych**, a nie dalsza rozbudowa interfejsu.
 
-Celem modułu jest automatyczna analiza rozsyłów światłości opraw oświetleniowych zapisanych w plikach IES i LDT. System ma wspierać projektanta oświetlenia w analizie dużych zbiorów danych i wyszukiwaniu potencjalnych zamienników fotometrycznych.
+## 1. Przygotowanie do pracy
 
-Zaakceptowany kierunek: przede wszystkim uczenie bez nadzoru (unsupervised learning), uzupełnione klasycznymi metodami matematycznymi i fotometrycznymi. Głównym osiągnięciem badawczym ma być porównanie klasycznego wyszukiwania z podejściem hybrydowym, wykorzystującym wyuczoną reprezentację rozsyłu do wyszukania kandydatów i klasyczne miary do ich końcowej oceny.
+Przed rozpoczęciem implementacji:
 
-Moduł powinien realizować cztery zadania:
+- Przeanalizuj aktualny stan repozytorium i istniejące zmiany.
+- Zapoznaj się z `AGENTS.md`, `README.md`, dokumentacją w `docs/`, protokołem ML oraz wynikami pilotażu.
+- Uwzględnij założenia z `ML_SPEC_AGENT.md`, jeżeli dokument znajduje się w projekcie.
+- Sprawdź strukturę lokalnej bazy danych i dostępność przygotowanych cech.
+- Zweryfikuj istniejące testy oraz zależności.
+- Przygotuj szczegółowy plan dalszej implementacji i zapisz go w `docs/ML_ROADMAP.md`.
 
-1. Redukcja wymiarowości i uczenie reprezentacji rozsyłów.
-2. Grupowanie podobnych charakterystyk fotometrycznych.
-3. Wykrywanie nietypowych charakterystyk.
-4. Wyszukiwanie podobnych opraw i potencjalnych zamienników.
+Nie twórz ponownie mechanizmów, które już istnieją i działają prawidłowo. Wykorzystuj obecny kod.
 
-Wizualizacja wyników jest funkcją wspierającą, a nie odrębnym celem predykcyjnym.
+## 2. Główny cel modułu ML
 
-## 2. Instrukcje dla agenta
+System powinien realizować cztery podstawowe zadania:
 
-- Przed implementacją przeanalizuj istniejące repozytorium, pipeline przetwarzania danych, format przechowywania charakterystyk oraz istniejące miary podobieństwa. Wykorzystaj istniejące moduły zamiast je bez potrzeby przepisywać.
-- Rozdziel przetwarzanie danych, trening, inferencję, wyszukiwanie, ewaluację i interfejs użytkownika.
-- Nie trenuj modeli przy każdym zapytaniu użytkownika. Trening wykonuj offline, zapisuj artefakty i wykorzystuj je przy inferencji.
-- Nie zakładaj dostępności etykiet klas, anomalii ani zamienników. Jeżeli są dostępne, najpierw sprawdź ich pochodzenie i wiarygodność.
-- Nie używaj producenta, identyfikatora produktu ani nazwy oprawy jako cech modelu podobieństwa fotometrycznego. Używaj ich jako metadanych i filtrów.
-- Nie wymyślaj wyników badań, parametrów istniejącej bazy ani uzyskanych czasów wykonania. Wszystkie wartości eksperymentalne muszą pochodzić z rzeczywistych uruchomień.
-- Ustalaj hiperparametry na podstawie eksperymentów, a nie arbitralnych założeń. Wartości podane niżej są punktami startowymi, nie wymaganymi wynikami.
-- Utrzymuj powtarzalność eksperymentów, wersjonowanie konfiguracji, zbioru danych i artefaktów oraz testy poprawności.
-- Nie modyfikuj niepowiązanych części projektu i nie dodawaj modeli wyłącznie w celu zwiększenia ich liczby.
+1. Uczenie reprezentacji charakterystyk fotometrycznych.
+2. Automatyczne grupowanie podobnych rozsyłów światłości.
+3. Wykrywanie nietypowych charakterystyk fotometrycznych.
+4. Efektywne wyszukiwanie opraw o podobnych właściwościach fotometrycznych.
 
-## 3. Dane wejściowe
+Głównym eksperymentem badawczym będzie porównanie klasycznych metod wyszukiwania z podejściami wykorzystującymi uczenie maszynowe.
 
-Według aktualnej wersji pracy każda ujednolicona macierz światłości zawiera 684 wartości. Przed implementacją sprawdź rzeczywisty kontrakt danych w repozytorium: układ i kolejność współrzędnych kątowych, jednostki, konwencję orientacji, sposób normalizacji oraz reprezentację brakujących wartości.
+Nie zakładaj z góry, że ML okaże się skuteczniejsze od metod klasycznych. Wyniki mają wynikać z eksperymentów.
 
-W pracy wskazano około 1,5 mln pozyskanych pozycji katalogowych. Nie jest to potwierdzona liczba unikalnych, prawidłowych rozsyłów. Liczebność zbioru do treningu i eksperymentów należy ustalić po walidacji, deduplikacji i kwalifikacji danych.
+## 3. Etap I – audyt i poprawność istniejącego rozwiązania
 
-### 3.1. Przygotowanie charakterystyk
+W pierwszej kolejności:
 
-- Odczyt IES/LDT i sprawdzenie poprawności danych.
-- Ujednolicenie układu współrzędnych, orientacji, jednostek i siatki kątowej; rozwinięcie zadeklarowanych symetrii.
-- Interpolacja zgodna z przyjętą metodyką; nie zastępuj nieznanych obszarów zerami bez uzasadnienia fizycznego.
-- Rozdzielenie bezwzględnych wartości światłości od reprezentacji opisującej sam kształt rozsyłu.
-- Normalizacja kształtu względem strumienia świetlnego, jeżeli jest poprawnie wyznaczalny; zachowaj strumień i pozostałe parametry bezwzględne oddzielnie. Charakterystyki umożliwiające tylko porównanie kształtu odpowiednio oznacz.
-- Uwzględnienie wag kąta bryłowego. Dla odległości euklidesowej odpowiadającej ważonej sumie kwadratów różnic stosuj wektor z elementami `sqrt(w_i) * I_norm_i`, gdzie `w_i` jest kątem bryłowym komórki siatki lub odpowiednią wagą kwadratury. Nie licz dwukrotnie kierunków równoważnych na biegunach lub na granicy okresowości.
-- Deduplikacja identycznych rozsyłów i identyfikacja rodzin niemal identycznych charakterystyk, bez utraty powiązań z produktami katalogowymi.
-- Zachowanie informacji o jakości i pochodzeniu danych.
+- Zweryfikuj poprawność parserów IES/LDT, interpolacji, normalizacji oraz wag wynikających z kąta bryłowego.
+- Sprawdź zgodność deklarowanych zależności z kodem, szczególnie wykorzystanie `np.trapezoid()` i minimalną wersję NumPy.
+- Zweryfikuj spójność uwzględniania orientacji i obrotu rozsyłów pomiędzy klasycznymi metodami, LSH i ML.
+- Zbadaj stabilność kanonicznej reprezentacji rozsyłu przy niewielkich zmianach danych.
+- Zapewnij możliwość wykluczania oprawy referencyjnej, identycznych rozsyłów oraz wariantów tego samego produktu z wyników wyszukiwania.
+- Uzupełnij brakujące testy numeryczne i regresyjne.
 
-Rozróżnij porównanie w ustalonej orientacji montażowej od opcjonalnego porównania po dopuszczonym obrocie. Nie obracaj automatycznie rozsyłów w sposób usuwający istotną asymetrię użytkową.
+Obecna reprezentacja 684 wartości obejmuje dolną półprzestrzeń, czyli C od 0° do 350° oraz γ od 0° do 90°. Zachowaj ją jako podstawowy wariant badawczy.
 
-### 3.2. Warianty reprezentacji do porównania
+Nie zmieniaj masowo istniejącego indeksu cech. Ewentualna reprezentacja pełnej bryły fotometrycznej powinna stanowić osobny, wersjonowany wariant dla plików posiadających odpowiedni zakres pomiarów.
 
-| Wariant | Reprezentacja |
-| --- | --- |
-| A | 684 ujednolicone i znormalizowane wartości światłości, z uwzględnieniem wag przestrzennych |
-| B | Wektor parametrów fotometrycznych wyznaczonych z charakterystyki |
-| C | Reprezentacja rozsyłu (np. PCA lub autoenkoder) połączona z wybranymi parametrami fotometrycznymi |
+## 4. Etap II – przygotowanie zbioru ML
 
-Przykładowe parametry fotometryczne: strumień świetlny, maksymalna światłość, kierunek maksimum, kąty rozsyłu w zdefiniowanych przekrojach, wskaźniki symetrii, udział strumienia w dolnej i górnej półprzestrzeni, udziały strumienia w strefach kątowych.
+Opracuj mechanizm odtwarzalnego przygotowania zbioru treningowego, walidacyjnego i testowego.
 
-Dla rozsyłów wielomodalnych lub asymetrycznych nie narzucaj jednej wartości kąta rozsyłu bez określenia metody i jej ograniczeń. Parametry bezwzględne i opisujące kształt analizuj oddzielnie lub łącz z jawnie określonymi wagami. Dopasuj skalowanie cech wyłącznie na zbiorze treningowym; nie stosuj automatycznie standaryzacji każdego punktu kątowego, jeśli zmienia to znaczenie fizyczne odległości.
+Według dotychczasowego audytu baza zawiera około 1,55 mln unikalnych plików, 1,49 mln wektorów cech oraz 441 tys. różnych skrótów znormalizowanych kształtów. Zweryfikuj aktualność tych wartości.
 
-## 4. Zestaw metod i modeli
+Wymagania:
 
-| Metoda | Rola | Priorytet | Implementacja proponowana |
-| --- | --- | --- | --- |
-| PCA | Liniowa redukcja wymiarowości | Podstawowy | scikit-learn: PCA / IncrementalPCA |
-| K-Means | Grupowanie | Podstawowy | scikit-learn: KMeans / MiniBatchKMeans |
-| HDBSCAN | Grupowanie gęstościowe | Podstawowy, z ograniczeniem skali | scikit-learn: HDBSCAN |
-| Isolation Forest | Wykrywanie anomalii | Podstawowy | scikit-learn: IsolationForest |
-| Local Outlier Factor | Lokalne anomalie | Porównawczy | scikit-learn: LocalOutlierFactor |
-| Nearest Neighbors | Wyszukiwanie podobnych opraw | Podstawowy | scikit-learn: NearestNeighbors; opcjonalnie FAISS |
-| Autoencoder | Nieliniowe uczenie reprezentacji | Rozszerzenie badawcze | PyTorch |
-| PCA 2D, t-SNE | Wizualizacja | Uzupełniający | scikit-learn |
+- Deduplikacja plików według SHA-256.
+- Deduplikacja reprezentacji fotometrycznych według `feature_digest`.
+- Uwzględnienie identycznych i niemal identycznych rozsyłów.
+- Grupowanie wariantów tego samego produktu.
+- Zabezpieczenie przed przeciekiem danych pomiędzy zbiorami.
+- Zachowanie informacji o producencie, identyfikatorze produktu, formacie i pochodzeniu danych.
+- Analiza rozkładu producentów oraz dostępnych charakterystyk.
+- Eksport danych w formacie odpowiednim dla dużych zbiorów, np. Parquet lub NumPy memmap.
+- Przetwarzanie partiami, bez konieczności jednoczesnego ładowania całej bazy do pamięci RAM.
 
-PCA i t-SNE są metodami transformacji danych, a Nearest Neighbors w tym zastosowaniu jest algorytmem wyszukiwania sąsiadów, nie nadzorowanym klasyfikatorem k-NN. Nie przedstawiaj wszystkich metod jako modeli predykcyjnych.
+Nie wykorzystuj nazwy producenta, nazwy produktu ani numeru katalogowego jako cech wejściowych modelu oceniającego podobieństwo fotometryczne.
 
-### 4.1. PCA – redukcja wymiarowości
+Przygotuj trzy warianty reprezentacji:
 
-**Cel:** wyuczenie skompresowanej, liniowej reprezentacji kształtu rozsyłu, przydatnej do grupowania, wyszukiwania i analizy anomalii.
+A. Ujednolicone, znormalizowane i ważone wartości światłości.
 
-- Wejście: przygotowany wektor rozsyłu lub inna badana reprezentacja.
-- Wyjście: wektor składowych głównych (embedding).
-- Zbadaj warianty zachowujące 90%, 95% oraz 99% wariancji, a także ustaloną liczbę składowych (np. 32), o ile jest uzasadniona danymi.
-- Zapisuj liczbę składowych, wyjaśnioną wariancję, parametry transformacji oraz metryki zachowania sąsiedztwa.
-- Przy dużej bazie zastosuj IncrementalPCA lub dopasowanie na reprezentatywnej próbce, następnie transformuj dane partiami.
-- Nie utożsamiaj wysokiej wyjaśnionej wariancji z gwarancją zachowania fotometrycznie istotnych różnic. Weryfikuj jakość wyszukiwania i błąd rekonstrukcji.
+B. Wyznaczone deskryptory fotometryczne, takie jak szerokość wiązki, symetria, kierunek maksimum oraz udziały strumienia w strefach kątowych.
 
-### 4.2. K-Means – grupowanie rozsyłów
+C. Połączenie reprezentacji rozsyłu i wybranych deskryptorów.
 
-**Cel:** automatyczne wydzielanie grup opraw o podobnych charakterystykach.
+Parametry bezwzględne, takie jak strumień świetlny czy moc, powinny być traktowane oddzielnie od analizy samego kształtu rozsyłu lub stanowić jawnie zdefiniowany wariant eksperymentalny.
 
-- Wejście: PCA, autoenkoder lub parametry fotometryczne.
-- Wyjście: identyfikator klastra, centroid, odległość od centroidu; przykładowe rzeczywiste rozsyły najbliższe centroidowi.
-- Eksperymentalnie dobierz liczbę klastrów `k`.
-- Oceniaj Silhouette Score, stabilność względem inicjalizacji i próbkowania oraz interpretowalność fotometryczną.
-- Dla dużych zbiorów porównaj MiniBatchKMeans z klasycznym KMeans na podzbiorze.
-- Nazwy grup (np. wąskie, szerokie, asymetryczne, batwing) nadawaj dopiero po analizie wyników. Nie zakładaj, że takie klastry na pewno powstaną.
+## 5. Etap III – architektura modułu ML
 
-### 4.3. HDBSCAN – grupowanie gęstościowe
-
-**Cel:** identyfikacja naturalnych skupisk bez uprzedniego ustalania liczby grup.
-
-- Wejście: przygotowane wektory w przestrzeni cech.
-- Wyjście: etykiety klastrów, obserwacje nieprzypisane (szum), dostępne miary przynależności.
-- Zbadaj wpływ `min_cluster_size`, `min_samples` i reprezentacji wejściowej.
-- Porównaj wyniki z K-Means: liczba klastrów, stabilność, interpretacja, odsetek obserwacji nieprzypisanych i jakość skupień.
-- Nie interpretuj automatycznie etykiety szumu jako błędu pliku.
-- Rozpocznij od reprezentatywnych podzbiorów. Nie uruchamiaj na całej bazie bez pomiarów pamięci i czasu.
-- Standardowy HDBSCAN w scikit-learn nie zapewnia typowej metody `predict` dla nowych punktów. Grupowanie może być wykonywane offline; jeśli wymagane jest przypisywanie nowych opraw, zaprojektuj i zweryfikuj osobną strategię lub odpowiednią implementację umożliwiającą przybliżone przypisanie.
-
-### 4.4. Isolation Forest – wykrywanie nietypowych charakterystyk
-
-**Cel:** ustalenie, które rozsyły odbiegają od dominujących wzorców w bazie.
-
-- Wejście: przygotowane cechy rozsyłu, PCA lub autoenkoder.
-- Wyjście: wynik nietypowości (anomaly score), opcjonalnie flaga przekroczenia progu.
-- Zbadaj wpływ liczby drzew, wielkości próbki oraz sposobu ustalania progu.
-- Ujednolić kierunek wyniku w API: większy wynik powinien oznaczać większą nietypowość. Uwzględnij konwencję `score_samples` w scikit-learn.
-- Przedstaw użytkownikowi rozsył, wynik, charakterystyki porównawcze oraz ewentualne flagi walidacyjne.
-- Nie usuwaj automatycznie obserwacji uznanych przez model za nietypowe. Nietypowa optyka może być poprawna i wartościowa.
-
-Walidacja strukturalna i fizyczna pliku (np. błędne jednostki, brak danych, niedopuszczalne wartości) pozostaje osobnym mechanizmem, niezależnym od wyniku ML.
-
-### 4.5. Local Outlier Factor – lokalne anomalie
-
-**Cel:** identyfikacja rozsyłów o mniejszej lokalnej gęstości niż ich sąsiedzi.
-
-- Stosuj jako metodę porównawczą dla Isolation Forest.
-- Zbadaj wpływ liczby sąsiadów i metryki odległości.
-- Porównuj jakość detekcji na tych samych przypadkach referencyjnych.
-- Jeśli model ma oceniać nowe, niewidziane wcześniej oprawy, użyj odpowiedniego trybu `novelty=True` i nie oceniaj w tym trybie jakości predykcji na danych treningowych tak, jak na nowych danych.
-- Ze względu na koszt wyszukiwania sąsiadów rozpocznij od ograniczonych podzbiorów.
-
-### 4.6. Nearest Neighbors – wyszukiwanie podobnych opraw
-
-**Cel:** najważniejsza funkcja użytkowa systemu: wgranie charakterystyki referencyjnej i uzyskanie rankingu potencjalnych zamienników.
-
-Porównywane podejścia:
-
-1. Klasyczne wyszukiwanie: dokładne porównanie charakterystyki referencyjnej z zakwalifikowanymi charakterystykami bazy za pomocą ustalonej miary fotometrycznej.
-2. PCA + Nearest Neighbors: wyszukanie sąsiadów w wyuczonej przestrzeni liniowej.
-3. Autoencoder + Nearest Neighbors: wyszukanie sąsiadów w wyuczonej przestrzeni nieliniowej.
-4. Podejście hybrydowe: wyszukanie kandydatów w przestrzeni PCA lub autoenkodera i ponowne uszeregowanie według klasycznych miar na pełnych rozsyłach.
-
-Przebieg zapytania hybrydowego:
-
-1. Wczytaj plik IES/LDT i przygotuj go identycznie jak dane treningowe.
-2. Zastosuj zapisaną transformację PCA lub enkoder.
-3. Wyszukaj `M` kandydatów (początkowo np. 100; dobierz eksperymentalnie).
-4. Uwzględnij filtry użytkownika, np. innych producentów, zakres strumienia świetlnego, moc, dostępność wymaganych danych.
-5. Oblicz dokładną miarę podobieństwa pełnych rozsyłów dla kandydatów.
-6. Zwróć najlepsze `K` wyników wraz z metadanymi, wartościami miar i wizualizacją różnic.
-
-Filtry stosuj przed wyszukiwaniem lub rozszerzaj pulę kandydatów, aby filtrowanie nie usuwało wszystkich właściwych wyników. Nie ograniczaj wyszukiwania sztywno do jednego klastra, ponieważ potencjalne zamienniki mogą leżeć na granicy grup.
-
-Warianty miar klasycznych: ważona RMSE, podobieństwo cosinusowe, korelacja oraz miary opisane przez Bergena i Gassmanna. Wykorzystaj istniejące implementacje po sprawdzeniu zgodności ze źródłami; jawnie określ normalizację, orientację i znaczenie skali wyniku.
-
-Przy dużej bazie rozważ FAISS lub inny indeks wektorowy dopiero po wykonaniu benchmarku. Porównaj koszt budowy indeksu, pamięć, opóźnienie i utratę trafności wyników. Nie zakładaj, że redukcja wymiarów automatycznie przyspieszy cały pipeline.
-
-Wynik podobieństwa nie jest prawdopodobieństwem zamienności. Jeżeli prezentowana jest skala procentowa, musi wynikać z określonej miary i mieć udokumentowaną interpretację.
-
-### 4.7. Autoencoder – nieliniowa reprezentacja rozsyłu
-
-**Cel:** sprawdzenie, czy sieć neuronowa uczy się reprezentacji bardziej użytecznej dla analizy fotometrycznej niż PCA.
-
-Proponowana architektura startowa MLP:
+Zaproponuj modularną strukturę zbliżoną do poniższej:
 
 ```text
-Encoder: 684 -> 256 -> 64 -> 32
-Decoder: 32 -> 64 -> 256 -> 684
+photolab/
+    ml/
+        __init__.py
+        dataset.py
+        preprocessing.py
+        reduction.py
+        clustering.py
+        anomaly.py
+        retrieval.py
+        autoencoder.py
+        evaluation.py
+        train.py
+        inference.py
 ```
 
-Wymiar latentny: 32 jako punkt startowy. Porównuj z PCA o takiej samej liczbie wymiarów oraz z wariantami PCA dobranymi według wyjaśnionej wariancji.
+Dostosuj strukturę do istniejącego kodu. Nie wymuszaj podziału na pliki, jeżeli prowadziłoby to do zbędnego powielania logiki.
 
-- Trenuj model do rekonstrukcji przygotowanego wektora rozsyłu.
-- Stosuj MSE na wektorach już przemnożonych przez pierwiastek wag kąta bryłowego albo równoważną ważoną funkcję straty na niezważonych wektorach. Nie stosuj tych wag dwukrotnie.
-- Zapisuj najlepszy model według walidacyjnej funkcji straty; stosuj kontrolę przeuczenia, np. early stopping.
-- Zapisuj sam enkoder do inferencji, konfigurację modelu oraz wymagane transformacje danych.
-- Używaj embeddingu do wyszukiwania i grupowania, a błędu rekonstrukcji jako dodatkowej miary nietypowości.
-- Oceń oddzielnie jakość rekonstrukcji oraz jakość sąsiedztwa. Niski błąd rekonstrukcji nie gwarantuje prawidłowego rankingu opraw.
-- Nie zakładaj przewagi autoenkodera nad PCA. W przypadku braku poprawy prostszy model może być preferowany.
+Rozdziel:
 
-Jeżeli zasoby obliczeniowe lub liczebność zbioru okażą się niewystarczające, traktuj autoenkoder jako rozszerzenie eksperymentalne, a nie warunek ukończenia podstawowej aplikacji.
+- przygotowanie danych,
+- trening modeli,
+- walidację i ewaluację,
+- zapisywanie artefaktów,
+- inferencję,
+- integrację z aplikacją.
 
-### 4.8. PCA 2D i t-SNE – wizualizacja
+Trening modeli powinien odbywać się poza Streamlit, przez niezależne polecenia CLI.
 
-**Cel:** prezentacja struktury zbioru, klastrów i obserwacji nietypowych na mapie 2D.
+Streamlit powinien korzystać z gotowych, wytrenowanych i wersjonowanych modeli.
 
-- Koloruj punkty według klastrów, opcjonalnie producenta, parametrów lub stopnia nietypowości.
-- Umożliwiaj podgląd charakterystyki wskazanej oprawy.
-- t-SNE obliczaj offline na reprezentatywnej próbce.
-- Nie wykorzystuj współrzędnych t-SNE jako głównej reprezentacji do wyszukiwania, grupowania lub mierzenia odległości fotometrycznych.
-- Nie interpretuj odległości pomiędzy odległymi skupiskami t-SNE jako obiektywnej miary różnic rozsyłów.
+## 6. Etap IV – implementacja modeli
 
-## 5. Architektura logiczna
+### PCA i IncrementalPCA
 
-```mermaid
-flowchart TD
-    A[Baza IES i LDT] --> B[Walidacja, interpolacja, normalizacja]
-    B --> C[Pełny rozsył i parametry fotometryczne]
-    C --> D[PCA]
-    C --> E[Autoencoder]
-    C --> F[Klasyczne miary fotometryczne]
-    D --> G[Wektory cech]
-    E --> G
-    G --> H[K-Means i HDBSCAN]
-    G --> I[Isolation Forest i LOF]
-    G --> J[Nearest Neighbors]
-    J --> K[Lista kandydatów]
-    F --> L[Dokładny ranking]
-    K --> L
-    H --> M[Interfejs i raporty]
-    I --> M
-    L --> M
-    G --> N[PCA 2D i t-SNE]
-    N --> M
+Pierwszy podstawowy model reprezentacji danych.
+
+Zbadaj różne liczby składowych, przykładowo 8, 16, 32, 64 i 128, oraz warianty zachowujące 90%, 95% i 99% wariancji.
+
+Oceniaj nie tylko wyjaśnioną wariancję, ale również jakość rekonstrukcji, skuteczność wyszukiwania, czas przetwarzania oraz zużycie pamięci.
+
+Nie ograniczaj docelowego modelu do dwóch składowych. PCA 2D powinno służyć głównie wizualizacji.
+
+### Nearest Neighbors
+
+Wykorzystaj reprezentacje PCA do wyszukiwania podobnych charakterystyk fotometrycznych.
+
+Zaimplementuj mechanizm hybrydowy:
+
+1. Przetworzenie oprawy referencyjnej.
+2. Transformacja do wyuczonej przestrzeni cech.
+3. Wyszukanie najbliższych kandydatów.
+4. Dokładne porównanie kandydatów metodami fotometrycznymi.
+5. Utworzenie końcowego rankingu.
+
+Zachowaj istniejący mechanizm LSH jako niezależną metodę porównawczą.
+
+W przypadku problemów wydajnościowych rozważ FAISS lub inne rozwiązanie indeksowania wektorowego, ale dopiero po wykonaniu benchmarków prostszego podejścia.
+
+### K-Means i MiniBatchKMeans
+
+Zaimplementuj grupowanie charakterystyk fotometrycznych.
+
+Zbadaj różne liczby klastrów, współczynnik Silhouette, stabilność grupowania oraz fotometryczne znaczenie otrzymanych grup.
+
+Dla dużych zbiorów preferuj MiniBatchKMeans.
+
+Przygotuj reprezentatywne przykłady rozsyłów z każdego klastra.
+
+### HDBSCAN
+
+Wykorzystaj jako alternatywę dla K-Means.
+
+Zbadaj, czy rozsyły fotometryczne tworzą naturalne skupiska bez narzucania ich liczby.
+
+Ze względu na wymagania obliczeniowe rozpocznij eksperymenty na reprezentatywnych podzbiorach.
+
+Nie traktuj obserwacji nieprzypisanych do klastra automatycznie jako uszkodzonych danych.
+
+### Isolation Forest
+
+Zaimplementuj wykrywanie nietypowych charakterystyk na podstawie reprezentatywnego zbioru treningowego.
+
+Zwracaj ciągłą ocenę nietypowości, a nie wyłącznie flagę binarną.
+
+Zbadaj wpływ hiperparametrów i progu decyzyjnego. Nie przyjmuj arbitralnie, że określony procent wszystkich opraw jest błędny.
+
+### Local Outlier Factor
+
+Zaimplementuj jako metodę porównawczą dla Isolation Forest.
+
+Uwzględnij wymagania pamięciowe oraz różnicę między wykrywaniem obserwacji odstających w zbiorze treningowym a oceną nowych obserwacji.
+
+### Autoencoder
+
+Po zakończeniu eksperymentów z PCA opracuj autoenkoder w PyTorch.
+
+Początkowa proponowana architektura:
+
+```text
+684 → 256 → 64 → 32 → 64 → 256 → 684
 ```
 
-### 5.1. Tryb offline
+Traktuj ją jako punkt wyjścia, a nie ostateczny wybór.
 
-Przygotowanie zbioru, deduplikacja, podział danych, trening PCA/autoenkodera, trening modeli grupowania i anomalii, obliczenie embeddingów katalogu, budowa indeksu sąsiadów, obliczenie wizualizacji oraz ewaluacja.
+Zbadaj różne rozmiary przestrzeni latentnej i porównaj autoenkoder z PCA.
 
-### 5.2. Tryb online
+Wyuczone reprezentacje wykorzystaj do wyszukiwania, grupowania i wykrywania anomalii. Oceń również przydatność błędu rekonstrukcji.
 
-Walidacja zapytania użytkownika, zastosowanie zapisanej transformacji, ocena nietypowości, wyszukanie kandydatów, dokładny ranking, prezentacja i porównanie charakterystyk. Nie wymagaj dostępności modeli eksperymentalnych do uruchomienia klasycznych funkcji aplikacji.
+### t-SNE
 
-### 5.3. Artefakty i kontrakty
+Wykorzystaj do eksploracyjnej wizualizacji reprezentatywnych podzbiorów danych.
 
-Każdy zapisany model/indeks powinien posiadać metadane obejmujące wersję danych, konfigurację przygotowania charakterystyk, wersję formatu wejściowego, hiperparametry, wymiar wektora, metrykę odległości, wersję biblioteki i identyfikator eksperymentu. Nie ładuj niespójnych wersji transformacji i indeksu.
+Nie wykorzystuj odległości na wykresie t-SNE jako podstawowej miary podobieństwa fotometrycznego.
 
-Proponowane wyniki API (dopasuj do istniejącej architektury):
+## 7. Etap V – eksperymenty badawcze
 
-- Wynik wyszukiwania: ID oprawy, producent, metadane, odległość wektorowa, klasyczna miara podobieństwa, różnica strumienia, pozycja w rankingu.
-- Wynik grupowania: ID oprawy, metoda, ID klastra, informacja o szumie, dostępne miary odległości lub przynależności.
-- Wynik anomalii: ID oprawy, metoda, anomaly score, próg, flaga nietypowości, niezależne flagi jakości danych.
+Najważniejsze porównanie powinno obejmować:
 
-## 6. Metodyka badań eksperymentalnych
+1. Pełne przeszukiwanie z wykorzystaniem klasycznych miar fotometrycznych.
+2. LSH + dokładne porównanie fotometryczne.
+3. PCA + Nearest Neighbors + dokładne porównanie fotometryczne.
+4. Autoencoder + Nearest Neighbors + dokładne porównanie fotometryczne.
 
-| Problem | Porównywane metody | Kryteria oceny |
-| --- | --- | --- |
-| Redukcja wymiarowości | PCA vs autoenkoder | Błąd rekonstrukcji, zachowanie sąsiedztwa, czas, pamięć |
-| Grupowanie | K-Means vs HDBSCAN | Silhouette Score, stabilność, interpretacja fotometryczna, udział szumu |
-| Anomalie | Isolation Forest vs LOF vs błąd rekonstrukcji autoenkodera | Precision, Recall, F1, opcjonalnie PR-AUC na oznaczonym zbiorze |
-| Wyszukiwanie | Klasyczne vs PCA+NN vs autoenkoder+NN vs hybrydowe | Recall@K, Precision@K, czas wyszukiwania, pamięć |
-| Skalowalność | Dokładne vs zredukowane/indeksowane wyszukiwanie | Opóźnienie, czas budowy indeksu, zużycie pamięci, przepustowość |
+Wszystkie metody porównuj na tych samych zapytaniach i zbiorach kandydatów, przy spójnych zasadach normalizacji i uwzględniania obrotu.
 
-### 6.1. Podział danych i zapobieganie przeciekowi informacji
+Rozdziel ocenę:
 
-- Rozdziel dane treningowe, walidacyjne i testowe przed dopasowaniem transformacji oraz doborem hiperparametrów.
-- Utrzymuj warianty tej samej rodziny opraw oraz identyczne i niemal identyczne rozsyły w tej samej części podziału, gdy celem jest ocena generalizacji.
-- Rozważ dodatkowy scenariusz z producentem niewidzianym podczas treningu, jeśli dane na to pozwalają.
-- Przy wyszukiwaniu rozdziel zapytania od referencyjnego katalogu, wyklucz dopasowanie pliku do samego siebie. Zdefiniuj jawnie, czy wyszukiwanie duplikatów jest osobnym scenariuszem.
-- Fit PCA, skalowania i modeli wykonuj wyłącznie na odpowiednich danych treningowych. Katalog może zawierać nowe oprawy transformowane już zamrożonym modelem.
-- Zapisuj ziarna losowe, identyfikatory podziałów i wersje danych.
+- jakości reprezentacji,
+- skuteczności wyszukiwania kandydatów,
+- zgodności z ocenami ekspertów,
+- czasu budowy indeksu,
+- czasu wyszukiwania,
+- czasu treningu,
+- zużycia pamięci,
+- skalowalności.
 
-### 6.2. Ocena wyszukiwania
+Dla wyszukiwania kandydatów można obliczać Recall@K względem pełnego rankingu klasycznego. Nie należy utożsamiać tej metryki ze zgodnością z oceną ekspercką.
 
-Dwa odrębne punkty odniesienia:
+Precision@K, Recall@K i nDCG@K względem ocen człowieka wykorzystuj wyłącznie wtedy, gdy sposób przygotowania zbioru referencyjnego uzasadnia ich interpretację.
 
-- **Zgodność z klasycznym wyszukiwaniem:** dokładny ranking uzyskany na pełnych rozsyłach. Recall@K mierzy, na ile metoda zredukowana lub hybrydowa odtwarza klasyczne top-K. Dodatkowo mierz, ile elementów dokładnego top-K znajduje się w puli M kandydatów przed ponownym rankingiem.
-- **Przydatność praktyczna:** niezależnie zweryfikowane pary opraw lub zestawy istotnych wyników (ocena ekspercka bądź zdefiniowane scenariusze fotometryczne). Precision@K i Recall@K obliczaj tylko względem zdefiniowanych etykiet istotności. Jeżeli oceniono tylko część kandydatów, udokumentuj ograniczenie kompletności etykiet.
+Dla grupowania wykorzystaj m.in. Silhouette Score, stabilność oraz interpretację fotometryczną klastrów.
 
-Zgodność z metodą klasyczną nie jest dowodem rzeczywistej zamienności. Badanie powinno pokazać kompromis pomiędzy jakością i kosztem wyszukiwania. Dla końcowego rankingu wykorzystującego tę samą miarę co baseline nie oczekuj przewagi nad dokładnym rankingiem według tej miary; potencjalną korzyścią jest szybkość przy zachowaniu trafności.
+Dla wykrywania anomalii wykorzystaj zweryfikowane przypadki rzeczywiste oraz kontrolowane zaburzenia danych. Raportuj wyniki oddzielnie dla obu rodzajów przypadków.
 
-### 6.3. Ocena grupowania
+## 8. Ocena ekspercka
 
-Oblicz Silhouette Score dla porównywalnej przestrzeni i metryki. Przy HDBSCAN podaj osobno udział punktów odrzuconych jako szum i jasno określ, czy zostały wyłączone z obliczeń. Dla dużych zbiorów użyj zdefiniowanej, powtarzalnej próbki. Weryfikuj klastry także poprzez rzeczywiste krzywe fotometryczne, rozkłady cech oraz stabilność; sam wysoki Silhouette Score nie potwierdza sensu fotometrycznego grup.
+Zachowaj dotychczasowy pilotaż 96 ocenionych par oraz przygotowaną próbę testową 128 par.
 
-### 6.4. Ocena wykrywania anomalii
+Nie modyfikuj zamrożonych zbiorów ani ocen bez wyraźnego uzasadnienia i wersjonowania.
 
-Przygotuj mniejszy zbiór zweryfikowanych przypadków oraz kontrolowane anomalie syntetyczne (np. lokalne zaburzenie wartości światłości, nieuzasadnione skoki lub zmiana części charakterystyki). Oddziel dane niepoprawne technicznie od poprawnych, ale rzadkich rozsyłów. Nie oceniaj modelu wyłącznie na syntetycznych zakłóceniach ani nie traktuj jego własnych wskazań jako prawdziwych etykiet.
+Przygotuj mechanizmy pozwalające na dalsze rozszerzanie zbioru ocen eksperckich.
 
-### 6.5. Benchmarki
+Docelowo rozważ 50–100 zapytań i 500–1000 ocenianych par, zależnie od dostępności osób oceniających i wyników pilotażu.
 
-Mierz trening i inferencję osobno. Podaj rozmiar danych, sprzęt, konfigurację, czas budowy indeksu, pamięć i czasy zapytań (np. mediana i p95). Używaj tych samych zapytań i filtrów dla porównywanych metod. Raportuj również koszt dokładnego ponownego rankingu.
+Umożliw niezależną ocenę tych samych par przez więcej niż jedną osobę, ukrywając metodę doboru kandydatów, wyniki algorytmów oraz inne informacje mogące wpływać na ocenę.
 
-## 7. Kolejność implementacji
+Nie generuj fikcyjnych ocen eksperckich. Jeżeli potrzebujesz mojej ręcznej oceny, przygotuj dane i wskaż dokładnie, jakie czynności mam wykonać.
 
-### Etap 1 – działający baseline
+## 9. Odtwarzalność badań
 
-- [ ] Audyt istniejącej reprezentacji 684 wartości i pipeline danych.
-- [ ] Walidacja, deduplikacja i przygotowanie zbioru eksperymentalnego.
-- [ ] Implementacja lub weryfikacja klasycznych miar podobieństwa.
-- [ ] Dokładne wyszukiwanie top-K i pomiar kosztu.
+Każdy eksperyment powinien zapisywać:
 
-### Etap 2 – podstawowy moduł ML
+- wersję kodu,
+- wersję reprezentacji danych,
+- identyfikatory zbiorów,
+- parametry modeli,
+- ziarno losowości,
+- wersje bibliotek,
+- konfigurację sprzętową,
+- czas wykonania,
+- wyniki i metryki,
+- ostrzeżenia oraz błędy.
 
-- [ ] PCA / IncrementalPCA i zapis transformacji.
-- [ ] Nearest Neighbors w przestrzeni PCA.
-- [ ] Hybrydowe wyszukiwanie z dokładnym ponownym rankingiem.
-- [ ] K-Means / MiniBatchKMeans.
-- [ ] Isolation Forest.
-- [ ] Podstawowa ewaluacja i integracja z aplikacją.
+Zapisuj wyniki w formatach umożliwiających późniejsze wykorzystanie w pracy magisterskiej, np. CSV, JSON oraz wykresy PNG/SVG.
 
-### Etap 3 – metody porównawcze i wizualizacja
+Modele i duże artefakty treningowe przechowuj lokalnie, poza publicznym repozytorium.
 
-- [ ] HDBSCAN na reprezentatywnych podzbiorach.
-- [ ] LOF i porównanie z Isolation Forest.
-- [ ] Wizualizacja PCA 2D oraz t-SNE.
-- [ ] Porównanie reprezentacji A/B/C.
+Nie deklaruj poprawy skuteczności, jeżeli nie została potwierdzona eksperymentalnie.
 
-### Etap 4 – rozszerzenie neuronowe i skalowanie
+## 10. Zasady Twojej pracy jako agenta
 
-- [ ] Autoencoder w PyTorch.
-- [ ] Porównanie embeddingów PCA i autoenkodera.
-- [ ] Ocena błędu rekonstrukcji w detekcji anomalii.
-- [ ] Benchmark i ewentualne wdrożenie FAISS, jeżeli skala danych tego wymaga.
-- [ ] Końcowe eksperymenty, raporty i udokumentowanie ograniczeń.
+Pracuj samodzielnie, etapami i w sposób uporządkowany.
 
-## 8. Kryteria akceptacji
+- Przed zmianami analizuj istniejące rozwiązanie.
+- Nie ograniczaj się do przygotowywania planów. Implementuj, testuj i dokumentuj.
+- Preferuj prostsze rozwiązania, jeżeli spełniają wymagania.
+- Nie przebudowuj działającej architektury bez uzasadnienia.
+- Nie dodawaj zbędnych zależności.
+- Nie usuwaj istniejących danych, modeli, ocen, indeksów ani plików użytkownika.
+- Nie wykonuj destrukcyjnych migracji bazy danych.
+- Nie uruchamiaj wielogodzinnych lub kosztownych operacji na całej bazie bez wcześniejszego pilotażu i oszacowania zasobów.
+- Nie zakładaj nieograniczonej pamięci RAM ani dostępności GPU.
+- Nie zastępuj rzeczywistych danych syntetycznymi w badaniach końcowych.
+- Nie ukrywaj nieudanych eksperymentów.
+- Dodawaj testy do każdej istotnej funkcjonalności.
+- Dbaj o kompatybilność z istniejącą aplikacją.
+- Aktualizuj dokumentację wraz z kodem.
+- Wykonuj małe, logicznie wydzielone zmiany.
+- Komunikuj się ze mną po polsku.
 
-- [ ] Wszystkie porównywane metody korzystają z jawnie opisanych, powtarzalnych reprezentacji danych.
-- [ ] System potrafi wczytać nową oprawę i zwrócić ranking podobnych charakterystyk bez ponownego treningu.
-- [ ] Dostępna jest klasyczna metoda referencyjna oraz co najmniej wariant hybrydowy PCA + NN + dokładny ranking.
-- [ ] Grupowanie i detekcja nietypowości są dostępne niezależnie od wyszukiwania.
-- [ ] Model nie utożsamia nietypowości z błędem danych, a podobieństwa z gwarancją zamienności.
-- [ ] Zapisane modele i indeksy są odtwarzalne i zgodne z aktualnym kontraktem danych.
-- [ ] Testy sprawdzają m.in. kształt macierzy, spójność transformacji, identyczne rozsyły, zmianę skali strumienia, obsługę orientacji, brakujące lub błędne dane i wykluczenie dopasowania do samego siebie.
-- [ ] Wyniki eksperymentów są zapisane z konfiguracją oraz umożliwiają porównanie jakości, czasu i pamięci.
-- [ ] Ostateczne modele wybiera się na podstawie wyników badań; brak poprawy względem metod klasycznych jest dopuszczalnym wynikiem naukowym.
+Nie pytaj mnie o drobne decyzje techniczne, które możesz rozstrzygnąć samodzielnie. Pytaj natomiast o decyzje wpływające na zakres pracy magisterskiej, interpretację wyników, bezpieczeństwo danych oraz istotne koszty obliczeniowe.
 
-## 9. Zakres wyłączony i ograniczenia
+Jeżeli zauważysz lepsze rozwiązanie niż opisane w tej specyfikacji, przedstaw jego uzasadnienie, zalety, ograniczenia i wpływ na metodykę badawczą.
 
-Nie wprowadzać na obecnym etapie Random Forest, XGBoost, LSTM ani dużych modeli językowych: przyjęte problemy nie uzasadniają ich stosowania bez nowych danych, etykiet lub wymagań.
+## 11. Raportowanie postępów
 
-System rekomenduje **potencjalne zamienniki fotometryczne**, nie potwierdza pełnej zamienności produktu. Pełna ocena wymaga dodatkowych parametrów (m.in. strumień, moc, wymiary, montaż, właściwości elektryczne) i w razie potrzeby obliczeń dla konkretnej instalacji oświetleniowej.
+Po zakończeniu każdego etapu przedstaw:
 
-Główne ryzyka: brak etykiet, niezrównoważony udział producentów, powielone rozsyły w katalogu, ograniczenia rozdzielczości kątowej, różnice orientacji, koszt pamięci i obliczeń, utrata lokalnych cech przy redukcji wymiarowości oraz niejednoznaczność pojęcia anomalii.
+1. Co zostało wykonane.
+2. Jakie pliki zostały utworzone lub zmodyfikowane.
+3. Jakie decyzje techniczne podjęto i dlaczego.
+4. Jakie testy przeprowadzono i jakie były ich wyniki.
+5. Jakie problemy lub ograniczenia wykryto.
+6. Jakie wyniki mogą zostać wykorzystane w magisterce.
+7. Co należy wykonać dalej.
 
-## 10. Powiązanie z pracą magisterską
+Prowadź aktualizowany dziennik eksperymentów w `docs/ML_EXPERIMENTS.md`.
 
-- 5.1. Reprezentacja danych na potrzeby uczenia maszynowego: warianty A/B/C, PCA i autoenkoder.
-- 5.2. Grupowanie charakterystyk fotometrycznych: K-Means i HDBSCAN.
-- 5.3. Wykrywanie nietypowych charakterystyk: Isolation Forest, LOF, opcjonalnie błąd rekonstrukcji autoenkodera.
-- 5.4. Wyszukiwanie podobnych opraw: Nearest Neighbors i podejście hybrydowe.
-- 5.5. Porównanie podejścia klasycznego i uczenia maszynowego: metryki, założenia i metodyka.
-- Rozdział 6: architektura, implementacja, interfejs i testy aplikacji.
-- Rozdział 7: rzeczywiste wyniki eksperymentów, porównanie metod, użyteczność i ograniczenia.
+Wyraźnie rozróżniaj funkcjonalności zaplanowane, zaimplementowane, przetestowane oraz zwalidowane eksperymentalnie.
 
-## 11. Literatura projektowa
+## 12. Czego obecnie nie robimy
 
-Materiały dostępne w projekcie, które należy wykorzystać przy opracowaniu teorii i metodyki:
+Nie rozwijamy dużych nowych funkcjonalności interfejsu, mikroserwisów, integracji z modelami językowymi ani infrastruktury chmurowej.
 
-- `Temat_Pracy.docx` – uzgodniony cel i ramowy zakres pracy.
-- `Plan_pracy_magisterskiej.docx` – struktura rozdziałów, zwłaszcza 5–7.
-- `Praca_Magisterska_Wojciechowski_Kamil.docx` – aktualny stan pracy i opis przygotowania danych.
-- Bergen, A. S. J. (2012). *A practical method of comparing luminous intensity distributions*.
-- Gassmann, F., Krueger, U., Bergen, T., Schmidt, F. (2017). *Comparison of luminous intensity distributions* (publikacja online w 2015 r.).
-- James, G. i in. (2023). *An Introduction to Statistical Learning with Applications in Python*.
-- Hastie, T., Tibshirani, R., Friedman, J. *The Elements of Statistical Learning*, wyd. 2.
-- Müller, A. C., Guido, S. (2016). *Introduction to Machine Learning with Python*.
-- Rousseeuw, P. J. (1987). *Silhouettes: a graphical aid to the interpretation and validation of cluster analysis*.
-- van der Maaten, L., Hinton, G. (2008). *Visualizing Data using t-SNE*.
-- Pedregosa, F. i in. (2011). *Scikit-learn: Machine Learning in Python*.
+Nie implementujemy Random Forest, XGBoost, LSTM ani innych modeli bez jasno zdefiniowanego problemu badawczego uzasadniającego ich zastosowanie.
 
-Przed cytowaniem konkretnych twierdzeń lub wzorów sprawdź odpowiednie fragmenty źródeł. Dla Isolation Forest, LOF, HDBSCAN i autoenkoderów uzupełnij literaturę o publikacje właściwe dla zastosowanych metod oraz dokumentację użytej wersji bibliotek. Nie przypisuj powyższym źródłom twierdzeń, których nie potwierdzają.
+Nie utożsamiamy podobieństwa kształtu rozsyłu z pełną zamiennością opraw.
 
-## 12. Status ustaleń
+## 13. Pierwsze zadanie do wykonania teraz
 
-Kierunek i zestaw metod zostały zaakceptowane przez autora pracy w rozmowie projektowej. Nie jest to potwierdzenie odrębnej akceptacji promotora. Szczegóły architektury, wartości hiperparametrów, kolejność etapów, kontrakty API i kryteria techniczne są propozycją implementacyjną dla agenta, do zweryfikowania po analizie repozytorium i danych. Specyfikacja nie stwierdza, że jakikolwiek model został już zaimplementowany lub wytrenowany.
+Rozpocznij od audytu aktualnego stanu projektu i przygotowania infrastruktury docelowego modułu ML.
+
+Następnie:
+
+1. Usuń zidentyfikowane niespójności techniczne w bezpieczny sposób.
+2. Opracuj eksport deduplikowanego zbioru cech z PostgreSQL.
+3. Przygotuj odtwarzalny podział zbioru z zabezpieczeniem przed przeciekiem danych.
+4. Zaimplementuj pierwszy niezależny pipeline treningowy PCA.
+5. Przeprowadź pilotaż na reprezentatywnym podzbiorze rzeczywistych danych.
+6. Zapisz model, konfigurację, metryki i wyniki.
+7. Przygotuj podstawę do porównania PCA + Nearest Neighbors z istniejącym LSH oraz klasycznym rankingiem fotometrycznym.
+
+Nie implementuj wszystkich modeli jednocześnie. Najpierw doprowadź pierwszy pipeline ML do stanu poprawnego, przetestowanego i odtwarzalnego. Następnie rozwijaj kolejne modele zgodnie z uzyskanymi wynikami.
+
+**Priorytetem jest jakość naukowa, poprawność fotometryczna, odtwarzalność eksperymentów oraz praktyczna użyteczność narzędzia.**
+
+Rozpocznij realizację.
