@@ -44,9 +44,12 @@ def test_online_lsh_query_uses_existing_eight_band_contract():
 def test_audit_counts_duplicate_shapes_without_using_test_queries():
     arrays = {"file_ids": np.array([10, 20, 30, 40]),
               "validation_ids": np.array([20, 30]),
+              "digests": np.array(["other", "digest-a", "digest-b", "other2"]),
               "vectors": np.ones((4, 684), dtype=np.float32)}
     rows = audit(Connection(), arrays, query_count=2, limit=3)
     assert [row["query_file_id"] for row in rows] == [20, 30]
     assert all(row["unique_feature_digests"] == 2 for row in rows)
+    unique = audit(Connection(), arrays, query_count=2, limit=2, unique_shapes=True)
+    assert [row["selected_unique_candidates"] for row in unique] == [1, 1]
     with pytest.raises(ValueError):
         audit(Connection(), arrays, query_count=3)

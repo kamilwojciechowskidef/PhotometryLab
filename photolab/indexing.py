@@ -26,6 +26,18 @@ class CatalogueSearch:
     results: list[tuple[int, Similarity]]
 
 
+def _unique_shape_ids(rows, excluded_digest: str, limit: int) -> list[int]:
+    seen = {excluded_digest}
+    selected = []
+    for file_id, digest in rows:
+        if digest not in seen:
+            seen.add(digest)
+            selected.append(file_id)
+            if len(selected) == limit:
+                break
+    return selected
+
+
 def build_pending_features(
     url: str,
     *,
@@ -102,8 +114,9 @@ def candidate_file_ids(
 ) -> tuple[FeatureSet, list[int]]:
     """Return an LSH pool; optionally keep one file per digest and omit the query shape.
 
-    Unique mode reads at most 10 times the requested count, capped at 20,000 raw
-    rows. Sparse or duplicate-heavy LSH buckets may yield fewer unique shapes.
+    Unique mode starts with at most 10 times the requested count. If duplicate
+    shapes fill that window, it retries once at the 20,000-row cap. Sparse or
+    duplicate-heavy LSH buckets may still yield fewer unique shapes.
     """
     if not 1 <= max_candidates <= 20_000:
         raise ValueError("Candidate limit must be between 1 and 20,000.")
@@ -114,27 +127,22 @@ def candidate_file_ids(
     try:
         with psycopg.connect(url, connect_timeout=10) as connection:
             with connection.cursor() as cursor:
-                cursor.execute(
-                    f"""
+                statement = f"""
                     SELECT file_id, feature_digest
                     FROM photolab.feature_sets
                     WHERE algorithm_version = %s AND ({bucket_conditions})
                     ORDER BY ({score}) DESC, file_id
                     LIMIT %s
-                    """,
-                    (FEATURE_VERSION, *feature.buckets, *feature.buckets, raw_limit),
-                )
+                    """
+                params = (FEATURE_VERSION, *feature.buckets, *feature.buckets)
+                cursor.execute(statement, (*params, raw_limit))
                 rows = cursor.fetchall()
                 if not unique_shapes:
                     return feature, [row[0] for row in rows]
-                seen = {feature.digest}
-                selected = []
-                for file_id, digest in rows:
-                    if digest not in seen:
-                        seen.add(digest)
-                        selected.append(file_id)
-                        if len(selected) == max_candidates:
-                            break
+                selected = _unique_shape_ids(rows, feature.digest, max_candidates)
+                if len(selected) < max_candidates and len(rows) == raw_limit and raw_limit < 20_000:
+                    cursor.execute(statement, (*params, 20_000))
+                    selected = _unique_shape_ids(cursor.fetchall(), feature.digest, max_candidates)
                 return feature, selected
     except psycopg.Error as error:
         raise DatabaseError("PostgreSQL candidate lookup failed.") from error

@@ -74,6 +74,30 @@ def test_unique_candidate_lookup_removes_reference_and_duplicate_shapes(monkeypa
     assert "feature_digest" in cursor.statement
 
 
+def test_unique_candidate_lookup_retries_deep_duplicate_window(monkeypatch):
+    reference = load_photometry("reference.ies", make_ies("Test", "oval"))
+
+    class GrowingCursor(CandidateCursor):
+        def __init__(self):
+            super().__init__([])
+            self.limits = []
+
+        def execute(self, statement, parameters):
+            super().execute(statement, parameters)
+            self.limits.append(parameters[-1])
+
+        def fetchall(self):
+            if self.parameters[-1] == 20:
+                return [(i, "repeated") for i in range(20)]
+            return [(1, "repeated"), (2, "distinct")]
+
+    cursor = GrowingCursor()
+    monkeypatch.setattr("photolab.indexing.psycopg.connect", lambda *args, **kwargs: CandidateConnection(cursor))
+    _, ids = candidate_file_ids("unused", reference, max_candidates=2, unique_shapes=True)
+    assert ids == [1, 2]
+    assert cursor.limits == [20, 20000]
+
+
 def test_exact_ranking_keeps_same_filename_when_records_differ(monkeypatch):
     reference = load_photometry("same.ies", make_ies("Reference", "narrow"))
     candidate = load_photometry("same.ies", make_ies("Candidate", "wide"))
