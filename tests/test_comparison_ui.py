@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from photolab.analysis import C_GRID, GAMMA_GRID, sample, shape_matrix
-from photolab.comparison_ui import difference_map, section_comparison
+from photolab.comparison_ui import angular_error_profile, difference_map, section_comparison
 from photolab.demo import make_ies
 from photolab.parsers import load_photometry
 
@@ -41,3 +41,22 @@ def test_section_comparison_uses_opposite_planes_after_rotation():
         np.testing.assert_allclose(candidate_trace.y,
                                    np.r_[candidate_values[plane + 18, :0:-1], candidate_values[plane]])
     assert [annotation.text for annotation in figure.layout.annotations] == ['C0–C180', 'C90–C270']
+
+
+def test_angular_error_profile_known_values_and_rotation(monkeypatch):
+    reference = object()
+    candidate = object()
+    ref_values = np.zeros((len(C_GRID), len(GAMMA_GRID)))
+    ref_values[9, 0] = 0.1
+    cand_values = np.zeros_like(ref_values)
+    cand_values[0, 0] = 0.6
+    cand_values[1, 0] = 0.8
+    cand_values[0, 1] = 0.3
+    monkeypatch.setattr('photolab.comparison_ui.shape_matrix',
+                        lambda item: ref_values if item is reference else cand_values)
+    figure = angular_error_profile(reference, candidate, 90)
+    expected = np.zeros(len(GAMMA_GRID))
+    expected[:2] = [np.sqrt((0.5**2 + 0.8**2) / len(C_GRID)), 0.3 / np.sqrt(len(C_GRID))]
+    np.testing.assert_array_equal(figure.data[0].x, GAMMA_GRID)
+    np.testing.assert_allclose(figure.data[0].y, expected)
+    assert figure.layout.yaxis.rangemode == 'tozero'

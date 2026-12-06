@@ -77,3 +77,23 @@ def difference_map(reference, candidate, rotation_deg: int, absolute: bool = Fal
         margin=dict(l=20, r=20, t=50, b=20),
     )
     return figure
+
+
+def angular_error_profile(reference, candidate, rotation_deg: int):
+    """RMS shape difference across C planes at each gamma comparison angle."""
+    reference_values = shape_matrix(reference)
+    candidate_values = np.roll(shape_matrix(candidate), rotation_deg // 10, axis=0)
+    profile = np.sqrt(np.mean((candidate_values - reference_values) ** 2, axis=0))
+    figure = go.Figure(go.Scatter(
+        x=GAMMA_GRID, y=profile, mode='lines+markers',
+        line=dict(color='#fb923c', width=2),
+        name='RMS across C planes',
+        hovertemplate='γ=%{x:.0f}°<br>RMS=%{y:.4f}<extra></extra>',
+    ))
+    figure.update_layout(
+        title='Difference by gamma angle', height=360,
+        xaxis_title='γ [°]', yaxis_title='RMS of normalized intensity [-]',
+        margin=dict(l=65, r=20, t=55, b=55),
+    )
+    figure.update_yaxes(rangemode='tozero')
+    return figure

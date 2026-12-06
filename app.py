@@ -366,7 +366,7 @@ with t1:
         col_b.metric("Weighted RMSE", f"{score.rmse:.4f}")
         col_c.metric("Aligned rotation", f"{score.rotation_deg}°")
         ref_a = shape_matrix(ref)
-        from photolab.comparison_ui import section_comparison, difference_map
+        from photolab.comparison_ui import section_comparison, difference_map, angular_error_profile
         st.plotly_chart(section_comparison(ref, cand, score.rotation_deg), width='stretch')
         st.caption('Reference (blue) and candidate (orange) after C rotation alignment. Negative γ denotes '
                    'the opposite C direction. Diamonds mark section maxima; crosses mark half-maximum '
@@ -390,6 +390,10 @@ with t1:
                    'blue means higher reference intensity. Both maps use the interpolated C/γ comparison grid '
                    '(C every 10°, γ = 0–90° every 5°). Normalized shape scales each luminaire independently '
                    'to its maximum; absolute intensity is available only when both files support cd conversion.')
+        st.plotly_chart(angular_error_profile(ref, cand, score.rotation_deg), width='stretch')
+        st.caption('At each γ angle, RMS summarizes the normalized intensity differences across all 36 C planes '
+                   'after rotation alignment. This profile uses equal C-plane weights and does not apply the '
+                   'sin(γ) weighting used by the overall ranking RMSE. The angular grid is interpolated.')
 
 with tquality:
     st.caption('This report describes the selected luminaire.')

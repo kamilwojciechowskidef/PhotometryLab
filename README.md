@@ -21,6 +21,9 @@ Nałożone przekroje C0–C180 i C90–C270 pokazują oba rozsyły po wyrównani
 z maksimum i granicami FWHM tam, gdzie można wyznaczyć jedną spójną wiązkę.
 FWHM na tym wykresie pochodzi z siatki porównawczej i może różnić się od diagnostyki
 wyliczanej na natywnych kątach pliku.
+Profil błędu względem γ pokazuje RMS różnic znormalizowanego natężenia ze wszystkich
+36 płaszczyzn C dla każdego kąta po wyrównaniu obrotu. Używa równych wag płaszczyzn
+C; w odróżnieniu od ogólnego RMSE rankingu nie stosuje wagi sin(γ).
 
 Przygotowany worker importu ZIP z podfolderów i punktem wznowienia opisano w
 [dokumentacji importu](docs/BULK_IMPORT.md); wymaga migracji `006`.
