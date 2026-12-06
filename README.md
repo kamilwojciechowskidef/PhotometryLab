@@ -12,6 +12,11 @@ Interfejs prowadzi przez jedną stronę: katalog lub upload, jakość wybranej
 oprawy, diagnostykę, porównanie oraz eksperymentalną eksplorację ML. Wybrana
 oprawa jest wspólna dla jakości, diagnostyki i wzorca porównania.
 
+Porównanie dwóch opraw zawiera mapę różnic kandydata względem wzorca po wyrównaniu
+obrotu C. Skala kształtu normalizuje każdą oprawę do własnego maksimum; skala
+bezwzględna w cd jest dostępna tylko przy wiarygodnym przeliczeniu obu plików.
+Mapa korzysta z interpolowanej siatki porównawczej C co 10° i γ od 0° do 90° co 5°.
+
 Przygotowany worker importu ZIP z podfolderów i punktem wznowienia opisano w
 [dokumentacji importu](docs/BULK_IMPORT.md); wymaga migracji `006`.
 Ponowny import może uzupełnić wynik dla wcześniej odrzuconego pliku, który

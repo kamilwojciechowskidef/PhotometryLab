@@ -382,6 +382,19 @@ with t1:
         h.update_layout(title=f"Distribution map · {ref.filename}", height=360,
                         xaxis_title="γ [°]", yaxis_title="C [°]", margin=dict(l=20,r=20,t=50,b=20))
         st.plotly_chart(h, width='stretch')
+        from photolab.comparison_ui import difference_map
+        difference_modes = ['Normalized shape']
+        if ref.to_cd is not None and cand.to_cd is not None:
+            difference_modes.append('Absolute intensity [cd]')
+        difference_mode = st.selectbox('Difference map scale', difference_modes,
+                                       key='difference_map_scale')
+        st.plotly_chart(difference_map(ref, cand, score.rotation_deg,
+                                      absolute=difference_mode == 'Absolute intensity [cd]'),
+                        width='stretch')
+        st.caption('Candidate minus reference after C rotation alignment. Red means higher candidate intensity; '
+                   'blue means higher reference intensity. Both maps use the interpolated C/γ comparison grid '
+                   '(C every 10°, γ = 0–90° every 5°). Normalized shape scales each luminaire independently '
+                   'to its maximum; absolute intensity is available only when both files support cd conversion.')
 
 with tquality:
     st.divider()
