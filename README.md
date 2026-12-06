@@ -10,6 +10,8 @@ Pierwszy offline moduł PCA i eksploracji metod bez nadzoru: `.venv\Scripts\pyth
 
 Nowy plik można sprawdzić w zapisanym indeksie bez ponownego treningu: `.venv\Scripts\python.exe -m photolab.ml_search ścieżka\do\oprawy.ies --artifact experiments\runs\pca32-v4`. Wynik dotyczy tylko podzbioru zapisanego w artefakcie.
 
+Audyt metadanych i ryzyka podobnych kształtów między treningiem a walidacją: `.venv\Scripts\python.exe -m photolab.ml_sample_audit --artifact experiments\runs\pca32-v4 --output experiments\runs\pca32-v4\sample_audit.json`. Wyniki i ograniczenia opisuje [postęp specyfikacji ML](docs/ML_SPEC_PROGRESS.md).
+
 The application has a Polish interface and runs **locally**. It requires no account or external API. It imports IES (.ies) and EULUMDAT (.ldt) files, aligns luminous intensity distributions, displays similarity rankings and visualizations, and includes an experimental PCA, KMeans, and Isolation Forest module.
 
 **Similarity in distribution shape does not establish luminaire equivalence.** PhotometryLab is a research prototype. It is not certified lighting design software or an automated replacement selection system.
