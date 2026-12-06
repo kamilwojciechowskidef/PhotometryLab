@@ -49,8 +49,8 @@ pojedyncze oprawy w zestawie porównawczym sesji.
 
 - [Diagnostyka fotometryczna](docs/PHOTOMETRIC_DIAGNOSTICS.md) — nowa zakładka
   `Photometric diagnostics`: wykres biegunowy, FWHM, projekcja wiązki, schemat
-  szerokości w kolejnych odległościach, luks na osi, przekroje C0/C90 i mapa
-  rozsyłu dla pojedynczej oprawy w wybranej skali diagnostycznej.
+  szerokości w kolejnych odległościach, luks na osi, przekroje C0/C90, mapa
+  rozsyłu i mapa natywnego pokrycia pomiarów dla pojedynczej oprawy.
 
 Multiple ZIP uploads and sequential directory import are described in
 [Import wsadowy](docs/BULK_IMPORT.md).

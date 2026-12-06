@@ -4,7 +4,8 @@ import numpy as np
 import pytest
 
 from photolab.diagnostics import diagnose, distance_rows, half_maximum_width
-from photolab.diagnostics_ui import polar_figure, beam_figure, beam_schematic_figure, distribution_figures
+from photolab.diagnostics_ui import (polar_figure, beam_figure, beam_schematic_figure,
+                                     distribution_figures, measurement_coverage_figure)
 from photolab.models import Photometry
 
 
@@ -32,6 +33,17 @@ def test_distribution_figures_preserve_partial_gamma_coverage():
     sections, heatmap = distribution_figures(item, diagnose(item, 'source'))
     np.testing.assert_array_equal(sections.data[0].x, [20, 90])
     np.testing.assert_array_equal(heatmap.data[0].x, [20, 90])
+
+
+def test_native_coverage_distinguishes_measured_zero_from_missing_angles():
+    item = radial((20, 90), (100, 0))
+    figure = measurement_coverage_figure(item)
+    assert [trace.name for trace in figure.data] == ['Measured, nonzero', 'Measured zero']
+    np.testing.assert_array_equal(figure.data[0].x, [20])
+    np.testing.assert_array_equal(figure.data[1].x, [90])
+    np.testing.assert_array_equal(figure.data[0].y, [0])
+    assert figure.layout.xaxis.range == (0, 180)
+    assert figure.layout.yaxis.range == (0, 360)
 
 
 def test_known_symmetric_beam_width_and_inverse_square_lux():
@@ -214,7 +226,7 @@ from photolab.diagnostics_ui import render_diagnostics
 render_diagnostics(st, [load_photometry('synthetic.ies', make_ies('Test', 'narrow'))])
 ''').run(timeout=20)
     assert not app.exception
-    assert len(app.get('plotly_chart')) == 5
+    assert len(app.get('plotly_chart')) == 6
     assert len(app.get('download_button')) == 3
     assert app.dataframe[0].value['FWHM [°]'].notna().all()
     app.selectbox[1].select('Normalized to native maximum').run(timeout=20)

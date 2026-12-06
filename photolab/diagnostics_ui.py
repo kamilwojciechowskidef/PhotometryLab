@@ -30,6 +30,29 @@ def distribution_figures(item, result):
     return sections, heatmap
 
 
+def measurement_coverage_figure(item):
+    """Show native C/gamma samples, distinguishing measured zeros from gaps."""
+    c, gamma = np.meshgrid(item.c_angles, item.gamma_angles, indexing='ij')
+    zero = item.intensity == 0
+    figure = go.Figure()
+    for mask, label, color, symbol in (
+        (~zero, 'Measured, nonzero', '#38bdf8', 'circle'),
+        (zero, 'Measured zero', '#fb923c', 'x'),
+    ):
+        if np.any(mask):
+            figure.add_trace(go.Scattergl(
+                x=gamma[mask], y=c[mask], mode='markers', name=label,
+                marker=dict(color=color, symbol=symbol, size=6),
+                hovertemplate='C=%{y:g}°<br>γ=%{x:g}°<extra>%{fullData.name}</extra>',
+            ))
+    _readable_layout(figure)
+    figure.update_layout(title='Native measurement coverage', height=420,
+                         xaxis_title='γ [°]', yaxis_title='C [°]')
+    figure.update_xaxes(range=[0, 180], dtick=30)
+    figure.update_yaxes(range=[0, 360], dtick=45)
+    return figure
+
+
 def _readable_layout(figure):
     """Use a dark background and light labels for diagnostic charts."""
     figure.update_layout(
@@ -207,6 +230,10 @@ def render_diagnostics(st, items, selected=None):
                'native gamma angles and symmetry or C interpolation when needed. The map shows '
                'only the native C and gamma grid, without expanding symmetry. Both plots use '
                'the diagnostic intensity scale selected above.')
+    st.plotly_chart(measurement_coverage_figure(item), width='stretch', theme=None)
+    st.caption('Each marker is one C/γ sample stored in the file. Orange crosses are measured zeros; '
+               'empty positions have no native sample. Symmetry expansion and interpolation are not shown, '
+               'so an empty position can still be computable from other measured directions.')
     st.subheader('Lower-hemisphere beam width (FWHM)')
     widths = []
     for section in result.sections:

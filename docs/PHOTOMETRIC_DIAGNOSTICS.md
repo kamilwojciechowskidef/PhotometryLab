@@ -4,7 +4,11 @@ W sekcji diagnostyki dostępne są również wykres przekrojów C0 i C90 oraz ma
 wartości na oryginalnej siatce C i γ. Przekroje używają natywnych kątów γ;
 płaszczyzny C0 i C90 mogą wymagać interpolacji C lub rozwinięcia symetrii.
 Mapa przedstawia tylko oryginalnie zapisane płaszczyzny C, bez rozwijania
-symetrii. Oba wykresy pokazują jedną oprawę bez wyrównania obrotu i przyjmują
+symetrii. Mapa pokrycia pomiarów pokazuje każdą natywną parę C/γ jako punkt:
+niebieski dla wartości dodatniej i pomarańczowy krzyżyk dla zmierzonego zera.
+Puste miejsca nie zawierają natywnej próbki; mogą jednak być obliczalne przez
+interpolację lub rozwinięcie symetrii. Mapa nie dopisuje takich wartości.
+Wykresy pokazują jedną oprawę bez wyrównania obrotu i przyjmują
 wybraną skalę diagnostyczną: cd, jednostkę źródłową albo wartość znormalizowaną
 do maksimum w danych źródłowych. Nie dopisują brakujących kątów γ.
 
