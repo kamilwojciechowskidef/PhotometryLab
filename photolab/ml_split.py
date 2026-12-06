@@ -24,11 +24,8 @@ def _digest(path: Path) -> str:
     return hasher.hexdigest()
 
 
-def split_export(source: Path, output: Path, *, excluded_digests=(), seed: int = 42,
-                 max_shapes: int = 20000) -> dict:
-    """Assign complete near-shape/product groups; inspect hashes before loading data."""
-    if output.exists():
-        raise FileExistsError(output)
+def load_export(source: Path, *, max_shapes: int = 20000):
+    """Verify a bounded export before returning ordered metadata and vectors."""
     manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
     count = manifest["exported_shapes"]
     if (manifest.get("schema_version") != 2 or manifest.get("feature_version") != FEATURE_VERSION
@@ -56,6 +53,16 @@ def split_export(source: Path, output: Path, *, excluded_digests=(), seed: int =
         raise ValueError("Non-finite feature values")
     if len({row["sha256"] for row in rows}) != count or len({row["feature_digest"] for row in rows}) != count:
         raise ValueError("Export contains repeated SHA-256 or feature digest")
+    return rows, matrix
+
+
+def split_export(source: Path, output: Path, *, excluded_digests=(), seed: int = 42,
+                 max_shapes: int = 20000) -> dict:
+    """Assign complete near-shape/product groups; inspect hashes before loading data."""
+    if output.exists():
+        raise FileExistsError(output)
+    rows, matrix = load_export(source, max_shapes=max_shapes)
+    count = len(rows)
     keys = [(row.get("manufacturer"), row.get("catalogue_number")) for row in rows]
     groups = shape_groups(matrix, keys, radius=NEAR_DUPLICATE_RADIUS)
     excluded = set(excluded_digests)

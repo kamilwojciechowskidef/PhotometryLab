@@ -31,7 +31,8 @@ def _contract_hashes():
 
 def fit_index(file_ids: np.ndarray, digests: list[str], vectors: np.ndarray,
               *, components: int = 32, seed: int = 42, train_fraction: float = 0.8,
-              split_groups: np.ndarray | None = None):
+              split_groups: np.ndarray | None = None,
+              split_labels: np.ndarray | None = None):
     """Fit PCA once and embed one representative per unique shape digest."""
     x = np.asarray(vectors, dtype=np.float32)
     ids = np.asarray(file_ids, dtype=np.int64)
@@ -41,7 +42,19 @@ def fit_index(file_ids: np.ndarray, digests: list[str], vectors: np.ndarray,
         raise ValueError("Shape digests must be unique")
     if not np.isfinite(x).all() or not (1 <= components < len(x)) or not 0 < train_fraction < 1:
         raise ValueError("Invalid vectors or PCA component count")
-    if split_groups is None:
+    if split_labels is not None:
+        if split_groups is not None:
+            raise ValueError("Provide split labels or groups, not both")
+        labels = np.asarray(split_labels)
+        if labels.shape != (len(x),) or set(labels.tolist()) != {"train", "validation", "test"}:
+            raise ValueError("Explicit split requires train, validation and test labels")
+        training = np.flatnonzero(labels == "train")
+        validation = np.flatnonzero(labels == "validation")
+        test = np.flatnonzero(labels == "test")
+        permutation = np.concatenate((training, validation, test))
+        training_count = len(training)
+        validation_count = len(validation)
+    elif split_groups is None:
         permutation = np.random.default_rng(seed).permutation(len(x))
         training_count = int(len(x) * train_fraction)
     else:
@@ -52,12 +65,15 @@ def fit_index(file_ids: np.ndarray, digests: list[str], vectors: np.ndarray,
                                                         random_state=seed).split(x, groups=groups))
         permutation = np.concatenate((training, validation))
         training_count = len(training)
+    if split_labels is None:
+        validation_count = len(x) - training_count
+        test = np.empty(0, dtype=np.int64)
     if training_count <= components or training_count == len(x):
         raise ValueError("Training split is too small")
     model = PCA(n_components=components, svd_solver="randomized", random_state=seed)
     model.fit(x[permutation[:training_count]])
     embedding = model.transform(x).astype(np.float32)
-    validation = x[permutation[training_count:]]
+    validation = x[permutation[training_count:training_count + validation_count]]
     reconstruction = model.inverse_transform(model.transform(validation))
     validation_rmse = float(np.sqrt(np.mean((validation - reconstruction) ** 2)))
     return {
@@ -67,9 +83,11 @@ def fit_index(file_ids: np.ndarray, digests: list[str], vectors: np.ndarray,
         "embedding": embedding,
         "explained_variance_ratio": model.explained_variance_ratio_.astype(np.float32),
         "training_ids": ids[permutation[:training_count]],
-        "validation_ids": ids[permutation[training_count:]],
+        "validation_ids": ids[permutation[training_count:training_count + validation_count]],
+        "test_ids": ids[test],
         "validation_reconstruction_rmse": np.asarray(validation_rmse, dtype=np.float32),
-        "split_method": np.asarray("group_shuffle" if split_groups is not None else "record_shuffle"),
+        "split_method": np.asarray("explicit_group" if split_labels is not None else
+                                   "group_shuffle" if split_groups is not None else "record_shuffle"),
     }
 
 
@@ -84,6 +102,7 @@ def save_index(directory: Path, arrays: dict, *, source: str, seed: int = 42) ->
         "sample_size": len(arrays["file_ids"]),
         "training_size": len(arrays["training_ids"]),
         "validation_size": len(arrays["validation_ids"]),
+        "test_size": len(arrays.get("test_ids", [])),
         "validation_reconstruction_rmse": float(arrays["validation_reconstruction_rmse"]),
         "pca_components": len(arrays["components"]),
         "normalization": "per-file maximum on lower hemisphere; solid-angle weighted",

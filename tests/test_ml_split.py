@@ -6,6 +6,8 @@ import pytest
 from photolab.features import FEATURE_DIMENSIONS
 from photolab.ml_export import export_features
 from photolab.ml_split import split_export
+from photolab.ml_train_export import train_export
+from photolab.ml_pipeline import load_index
 
 
 class Cursor:
@@ -67,3 +69,23 @@ def test_split_rejects_tampered_export(tmp_path):
         handle.write("{}\n")
     with pytest.raises(ValueError, match="checksum"):
         split_export(source, tmp_path / "split")
+
+
+def test_training_uses_frozen_split_and_writes_run_metadata(tmp_path):
+    rows = []
+    for i in range(1, 13):
+        vector = np.zeros(FEATURE_DIMENSIONS, dtype=np.float32)
+        vector[i] = 1
+        rows.append((i, str(i), vector, f"sha-{i}", "IES", "valid", {}, None, None))
+    source, split, model = (tmp_path / name for name in ("source", "split", "model"))
+    export_features(Connection(rows), source, max_files=12)
+    split_export(source, split)
+    train_export(source, split, model, components=2)
+    metadata, arrays = load_index(model)
+    run = json.loads((model / "run.json").read_text())
+    assert metadata["test_size"] == len(arrays["test_ids"])
+    assert len(arrays["training_ids"]) + len(arrays["validation_ids"]) + len(arrays["test_ids"]) == 12
+    assert run["test_metrics"] is None
+    assert run["validation_reconstruction_rmse"] >= 0
+    with pytest.raises(FileExistsError):
+        train_export(source, split, model, components=2)

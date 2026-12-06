@@ -108,6 +108,22 @@ def test_validation_vectors_do_not_affect_fitted_pca():
     assert second["validation_reconstruction_rmse"] > first["validation_reconstruction_rmse"]
 
 
+def test_explicit_test_vectors_do_not_affect_fitted_pca_or_validation_error():
+    rng = np.random.default_rng(42)
+    vectors = rng.random((12, 684), dtype=np.float32)
+    ids = np.arange(12)
+    labels = np.asarray(["train"] * 8 + ["validation"] * 2 + ["test"] * 2)
+    digests = [f"digest-{i}" for i in ids]
+    first = fit_index(ids, digests, vectors, components=3, split_labels=labels)
+    changed = vectors.copy()
+    changed[10:] *= 100
+    second = fit_index(ids, digests, changed, components=3, split_labels=labels)
+    np.testing.assert_array_equal(first["test_ids"], [10, 11])
+    np.testing.assert_allclose(first["mean"], second["mean"], rtol=0, atol=0)
+    np.testing.assert_allclose(first["components"], second["components"], rtol=0, atol=0)
+    assert first["validation_reconstruction_rmse"] == second["validation_reconstruction_rmse"]
+
+
 def test_hybrid_search_fills_limit_after_excluding_query_itself():
     items, ids, features = _sample()
     arrays = fit_index(ids, [f.digest for f in features],
