@@ -31,7 +31,15 @@ st.set_page_config(page_title="PhotometryLab | Photometric Analysis", page_icon=
 
 st.title("💡 PhotometryLab")
 st.caption("Research version 0.1 · IES and LDT comparison · All calculations run locally")
-st.write("Choose a luminaire from the catalogue or upload files, then inspect and compare their photometry.")
+st.write("PhotometryLab is a local research tool for inspecting IES/LDT photometry and comparing "
+         "luminous intensity distributions. It helps identify similar distribution shapes and "
+         "examine where luminaires differ.")
+st.write("**How to use this page**\n\n"
+         "1. **Catalogue and file selection:** upload IES/LDT files or add saved luminaires to the comparison set.\n"
+         "2. **Data quality:** choose one luminaire and check its data and limitations.\n"
+         "3. **Photometric diagnostics:** inspect its distribution, beam width and estimated on-axis illuminance.\n"
+         "4. **Comparison and ranking:** compare the selected luminaire with another and inspect the plots.\n"
+         "5. **ML exploration:** optionally explore clusters and unusual distributions in the selected set.")
 st.header('1. Catalogue and file selection')
 files = st.file_uploader("Upload .ies and .ldt files", type=["ies", "ldt"], accept_multiple_files=True,
                          help="Maximum size: 5 MB per file. Files are not sent to an external AI API.")
