@@ -10,7 +10,8 @@ The application has a Polish interface and runs **locally**. It requires no acco
 
 Interfejs prowadzi przez jedną stronę: katalog lub upload, jakość wybranej
 oprawy, diagnostykę, porównanie oraz eksperymentalną eksplorację ML. Wybrana
-oprawa jest wspólna dla jakości, diagnostyki i wzorca porównania.
+oprawa jest wybierana w sekcji 2 dla jakości danych i diagnostyki w sekcji 3;
+ten sam wybór wyznacza również wzorzec porównania w sekcji 4.
 
 Porównanie dwóch opraw zawiera mapę różnic kandydata względem wzorca po wyrównaniu
 obrotu C. Skala kształtu normalizuje każdą oprawę do własnego maksimum; skala

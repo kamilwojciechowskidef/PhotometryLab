@@ -184,15 +184,18 @@ if requested_reference is not None:
     if match is not None:
         session_state['ref_file'] = match
 items_by_filename = {item.filename: item for item in parsed}
+tquality, t4, t1, t3 = (st.container() for _ in range(4))
 selected = None
-if report_names:
-    selected = st.selectbox('Selected luminaire for quality, diagnostics and comparison', report_names,
-                            key='ref_file', format_func=lambda name: product_label(items_by_filename[name])
-                            if name in items_by_filename else name)
+with tquality:
+    st.divider()
+    st.header('2. Data quality')
+    if report_names:
+        selected = st.selectbox('Selected luminaire for sections 2 and 3', report_names,
+                                key='ref_file', format_func=lambda name: product_label(items_by_filename[name])
+                                if name in items_by_filename else name)
 selected_item = items_by_filename.get(selected)
 selected_report = reports_by_filename.get(selected)
 ref = selected_item if any(item is selected_item for item in eligible) else None
-tquality, t4, t1, t3 = (st.container() for _ in range(4))
 
 with t0:
     st.subheader('Saved photometry catalogue')
@@ -397,8 +400,6 @@ with t1:
                    'to its maximum; absolute intensity is available only when both files support cd conversion.')
 
 with tquality:
-    st.divider()
-    st.header('2. Data quality')
     st.caption('This report describes the selected luminaire.')
     table_rows = []
     items_by_filename = {item.filename: item for item in parsed}
