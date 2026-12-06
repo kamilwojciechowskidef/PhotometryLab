@@ -69,12 +69,18 @@ except (OSError, ValueError) as error:
 st.progress(len(reviews) / len(pairs), text=f"Oceniono {len(reviews)} z {len(pairs)} par")
 index_key = "review_index_" + ("pilot" if dataset.startswith("Pilotaż") else "holdout")
 number_key = "number_" + index_key
+pending_key = "pending_" + index_key
 if index_key not in st.session_state:
     st.session_state[index_key] = next(
         (i for i, row in enumerate(pairs) if pair_key(row) not in reviews), 0
     )
+if pending_key in st.session_state:
+    st.session_state[index_key] = st.session_state.pop(pending_key)
+    st.session_state[number_key] = st.session_state[index_key] + 1
+if number_key not in st.session_state:
+    st.session_state[number_key] = st.session_state[index_key] + 1
 index = st.number_input("Numer pary", min_value=1, max_value=len(pairs),
-                        value=st.session_state[index_key] + 1, step=1, key=number_key)
+                        step=1, key=number_key)
 st.session_state[index_key] = index - 1
 row = pairs[index - 1]
 key = pair_key(row)
@@ -130,11 +136,10 @@ if submitted:
             st.error(f"Nie udało się zapisać oceny: {error}")
         else:
             updated = load_reviews(REVIEWS_PATH, pairs)
-            st.session_state[index_key] = next(
+            st.session_state[pending_key] = next(
                 (i for i, item in enumerate(pairs) if pair_key(item) not in updated),
                 min(index, len(pairs) - 1),
             )
-            st.session_state[number_key] = st.session_state[index_key] + 1
             st.rerun()
 
 if REVIEWS_PATH.exists():
