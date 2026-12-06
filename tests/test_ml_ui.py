@@ -2,7 +2,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from photolab.ml_ui import choose_cluster_count
+from photolab.ml_ui import choose_cluster_count, has_second_pca_dimension
+
+
+def test_pca_dimension_ignores_numerical_noise():
+    assert not has_second_pca_dimension([1.0, 0.0])
+    assert not has_second_pca_dimension([1.0, 1e-17])
+    assert has_second_pca_dimension([0.8, 0.2])
 
 
 def test_three_luminaires_use_two_groups_without_invalid_slider():

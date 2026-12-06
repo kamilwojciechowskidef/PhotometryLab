@@ -18,7 +18,7 @@ from photolab.database import DatabaseError, database_url, register_file_import
 from photolab.database import list_catalogue, load_stored_photometries
 from photolab.indexing import rank_catalogue
 from photolab.ml_pipeline import HybridIndex, load_index
-from photolab.ml_ui import choose_cluster_count
+from photolab.ml_ui import choose_cluster_count, has_second_pca_dimension
 from photolab.identifiers import identify_file
 from photolab.parsers import PhotometryError, load_photometry
 from photolab.quality import assess_quality, rejected_file_report
@@ -589,16 +589,29 @@ with t3:
     else:
         groups = choose_cluster_count(st, len(eligible))
         xy, clusters, anomalies, explained = embedding(eligible, groups)
+        two_dimensional = has_second_pca_dimension(explained)
         ml_data = pd.DataFrame({
-            "File": [i.filename for i in eligible], "PC1": xy[:,0], "PC2": xy[:,1],
+            "File": [i.filename for i in eligible], "PC1": xy[:,0],
+            "PC2": xy[:,1] if two_dimensional else np.zeros(len(eligible)),
             "Cluster": [f"Group {x+1}" for x in clusters],
             "Anomalous": ["yes" if bool(v) else "no" for v in anomalies] if anomalies is not None else ["not assessed"]*len(eligible),
         })
-        fig_ml = px.scatter(ml_data, x="PC1", y="PC2", color="Cluster", symbol="Anomalous",
-                            hover_name="File", title="PCA · photometric distribution features")
+        if two_dimensional:
+            fig_ml = px.scatter(ml_data, x="PC1", y="PC2", color="Cluster", symbol="Anomalous",
+                                hover_name="File", title="PCA · photometric distribution features")
+        else:
+            st.info("PC2 nie wnosi istotnej zmienności. Wykres pokazuje tylko PC1; "
+                    "przy tak małej lub podobnej próbce podział KMeans należy traktować orientacyjnie.")
+            ml_data["Item"] = np.arange(1, len(eligible) + 1)
+            fig_ml = px.scatter(ml_data, x="PC1", y="Item", color="Cluster", symbol="Anomalous",
+                                hover_name="File", title="PCA · one informative dimension")
+            fig_ml.update_yaxes(tickmode="array", tickvals=ml_data["Item"],
+                                title="Luminaire in selected set")
         fig_ml.update_traces(marker=dict(size=12))
         fig_ml.update_layout(height=480)
         st.plotly_chart(fig_ml, width='stretch')
+        if not two_dimensional:
+            ml_data = ml_data.drop(columns="Item")
         st.caption(f"Explained variance: PC1 {explained[0]*100:.1f}%, PC2 {explained[1]*100:.1f}%")
         st.dataframe(ml_data, width='stretch', hide_index=True)
         st.download_button("Download ML results CSV", ml_data.to_csv(index=False, sep=";").encode("utf-8-sig"),
