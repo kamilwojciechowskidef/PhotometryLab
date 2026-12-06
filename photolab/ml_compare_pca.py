@@ -25,9 +25,10 @@ def compare_models(models: dict[int, dict], *, query_count: int = 20,
     ids = first["file_ids"]
     candidate_mask = np.isin(ids, np.r_[first["training_ids"], first["validation_ids"]])
     corpus = np.flatnonzero(candidate_mask)
-    queries = np.flatnonzero(np.isin(ids, first["validation_ids"]))[:query_count]
-    if len(queries) != query_count or len(corpus) <= max(candidate_sizes) or len(corpus) <= top_k:
+    validation = np.flatnonzero(np.isin(ids, first["validation_ids"]))
+    if len(validation) < query_count or len(corpus) <= max(candidate_sizes) or len(corpus) <= top_k:
         raise ValueError("Comparison sample is too small")
+    queries = validation[np.linspace(0, len(validation) - 1, query_count, dtype=int)]
     rows = [(int(ids[i]), str(first["digests"][i]), first["vectors"][i], None, None)
             for i in corpus]
     exact = {}
@@ -112,8 +113,10 @@ def main():
     parser.add_argument("--split", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--dimensions", type=int, nargs="+", default=[8, 16, 32, 64, 128])
+    parser.add_argument("--query-count", type=int, default=20)
     args = parser.parse_args()
-    result = run_comparison(args.source, args.split, args.output, dimensions=args.dimensions)
+    result = run_comparison(args.source, args.split, args.output, dimensions=args.dimensions,
+                            query_count=args.query_count)
     print(json.dumps(result["summary"], indent=2))
 
 

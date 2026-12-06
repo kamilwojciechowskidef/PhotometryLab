@@ -31,3 +31,25 @@ Status: porównanie wykonane na rzeczywistym pilocie; nie jest walidacją dla pe
 | 128 | 99,9997% | 0,000664 | 0,950 | 0,960 | 0,975 |
 
 Błąd rekonstrukcji maleje wraz z liczbą składowych, lecz odzyskanie top-10 w tej próbce nie rośnie. Przy puli 25 PCA-8 przewyższyło PCA-128 tylko na 2 z 20 zapytań; na pozostałych 18 wynik był równy. Różnica odpowiada dwóm pozycjom z 200 możliwych i nie uzasadnia wniosku o przewadze PCA-8 w całym katalogu. Krótkich czasów dopasowania (około 0,015–0,085 s) i wyszukania pojedynczego sąsiada nie należy ekstrapolować na większą bazę ani traktować jako stabilnego benchmarku wydajności. Następny krok: większa, zróżnicowana próba i porównanie PCA z LSH oraz rankingiem pełnym na identycznych zapytaniach.
+
+## 2026-12-06 — większa próba z całego zakresu bazy
+
+Status: eksport, podział i porównanie PCA wykonane na rzeczywistych danych; brak końcowej oceny na zbiorze testowym. Baza zawiera około 1 551 555 plików i 1 486 853 bieżących cech (liczby z katalogu PostgreSQL na dzień badania). Dostępne miejsce na dysku przed przebiegiem: 430,89 GiB. Mały pilot 8 × 200 plików z równych przedziałów ID trwał 5,74 s, dał 1431 unikalnych kształtów i około 4,67 MB plików; podział grupowy trwał 3,50 s. Na tej podstawie wykonano przebieg 32 × 500, bez przeglądania całej tabeli wektorów.
+
+Eksport: `.venv/Scripts/python.exe -m photolab.ml_export --output experiments/runs/export-strata-32x500-20261206 --strata 32 --files-per-stratum 500`. W każdym z 32 równych przedziałów ID wybór według `md5(id || 'ml-strata-v1')` jest deterministyczny. Odczytano 16 000 zakwalifikowanych plików w 27,75 s; deduplikacja dała 11 211 kształtów. Zakres ID: 49–1 552 760. Pliki eksportu zajmują około 36,5 MB. Wśród reprezentantów kształtów jest 10 110 IES i 1101 LDT, 8734 ze statusem `valid` i 2477 `valid with limitations`; 11 116 ma niepustą nazwę producenta, odnotowano 249 różnych niepustych nazw, a 10 714 ma numer katalogowy. Proporcje dotyczą reprezentantów kształtów, nie wszystkich plików bazy. Identyfikator produktu pochodzi z pierwszego powiązanego pakietu ZIP i może być niepełny.
+
+Podział: `.venv/Scripts/python.exe -m photolab.ml_split --source experiments/runs/export-strata-32x500-20261206 --output experiments/runs/split-strata-32x500-20261206`. Grupowanie według promienia `1e-4` lub identycznego znanego produktu dało 9184 grupy; trening 6646, walidacja 2228, test 2261, wykluczone 76 kształtów. Czas przebiegu: 4,44 s. Wykluczenia obejmują całe grupy zawierające skróty z zamrożonych par eksperckich. Zbiór testowy pozostaje zamrożony.
+
+Porównanie: `.venv/Scripts/python.exe -m photolab.ml_compare_pca --source experiments/runs/export-strata-32x500-20261206 --split experiments/runs/split-strata-32x500-20261206 --output experiments/runs/pca-dimensions-strata-100q-20261206 --query-count 100`. Wszystkie warianty dopasowano na tych samych 6646 wektorach treningowych. Zapytania wybrano równomiernie z uporządkowanych 2228 walidacyjnych ID. Ranking referencyjny to dokładne, ważone RMSE z dopasowaniem obrotu C w tym samym katalogu 8874 kształtów treningowych i walidacyjnych. Test i grupy wykluczone nie uczestniczyły w ocenie ani doborze wariantu.
+
+| Składowe | Wyjaśniona wariancja treningu | RMSE rekonstrukcji walidacji | Recall top-10, pula 25 | Pula 50 | Pula 100 |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 90,30% | 0,002877 | 0,562 | 0,640 | 0,699 |
+| 16 | 95,52% | 0,001942 | 0,605 | 0,647 | 0,677 |
+| 32 | 98,18% | 0,001257 | 0,599 | 0,642 | 0,667 |
+| 64 | 99,39% | 0,000725 | 0,596 | 0,637 | 0,661 |
+| 128 | 99,84% | 0,000393 | 0,598 | 0,634 | 0,660 |
+
+Przy puli 25 najwyższa średnia wyniosła 0,605 dla PCA-16. Bootstrap 10 000 resamplowań zapytań (ziarno 42) dał orientacyjny przedział 95% [0,531; 0,680] dla tej średniej oraz [-0,009; 0,023] dla sparowanej różnicy PCA-16 minus PCA-32. Przedział różnicy obejmuje zero, więc nie stwierdzono przewagi wariantu. Większa liczba składowych konsekwentnie zmniejsza błąd rekonstrukcji, lecz nie gwarantuje lepszego odzyskania rankingu RMSE. Recall oznacza tylko zgodność z klasyczną miarą, nie z oceną ekspercką ani zamienność opraw.
+
+Ograniczenia: przedziały tworzy ID, a nie producent, rodzina produktu czy rozkład fotometryczny. Stała liczba plików na przedział nie daje idealnej losowej próby całej populacji. Nie zweryfikowano rozkładu producentów względem pełnej bazy ani brakujących powiązań rodzin produktów. Zapisane czasy pojedynczych wyszukań są wrażliwe na obciążenie komputera; pełnego kosztu hybrydowego rankingu i pamięci nie zmierzono. Kolejny eksperyment powinien porównać PCA, LSH i ranking pełny na tej samej próbie oraz uzupełnić audyt reprezentatywności.

@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from photolab.features import FEATURE_DIMENSIONS
-from photolab.ml_export import export_features
+from photolab.ml_export import _stratum_bounds, export_features
 
 
 class Cursor:
@@ -57,3 +57,9 @@ def test_export_rejects_bad_limits_and_vectors(tmp_path):
     row = (1, "a", [float("nan")] * FEATURE_DIMENSIONS, "sha", "IES", "valid", {}, None, None)
     with pytest.raises(ValueError, match="Invalid vector"):
         export_features(Connection([row]), tmp_path / "invalid", max_files=1)
+
+
+def test_strata_cover_entire_id_range_without_overlap():
+    assert _stratum_bounds(10, 3) == [(1, 4), (4, 7), (7, 11)]
+    with pytest.raises(ValueError):
+        _stratum_bounds(2, 3)

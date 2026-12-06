@@ -6,11 +6,15 @@ Lokalny ekran oceny par: `.venv\Scripts\python.exe -m streamlit run review_app.p
 
 Eksport cech ML w partiach: `.venv\Scripts\python.exe -m photolab.ml_export --output experiments\runs\export-pilot --batch-size 250 --max-files 1000`. Zapisuje deduplikowane wektory `.npy`, metadane JSONL i manifest; katalog wyjściowy musi być nowy. Domyślny limit obejmuje 10 000 pierwszych zakwalifikowanych plików według ID, więc nie jest próbą reprezentatywną. `--max-files 0` oznacza pełny katalog i wymaga wcześniejszego oszacowania kosztu. Wynik pilota i ograniczenia: [dziennik eksperymentów](docs/ML_EXPERIMENTS.md).
 
+Rozproszona próbka z całego zakresu ID: `.venv\Scripts\python.exe -m photolab.ml_export --output experiments\runs\export-strata --strata 32 --files-per-stratum 500`. W każdym z 32 równych przedziałów ID wybiera deterministycznie 500 zakwalifikowanych plików według skrótu ID; `--max-files` nie obowiązuje w tym trybie. Nie jest to losowanie warstwowe według producenta ani dowód reprezentatywności wszystkich kształtów. Wyniki większej próby są w [dzienniku eksperymentów](docs/ML_EXPERIMENTS.md).
+
 Podział ograniczonego eksportu: `.venv\Scripts\python.exe -m photolab.ml_split --source experiments\runs\export-pilot --output experiments\runs\split-pilot`. Domyślnie wymaga lokalnych plików obu zamrożonych zbiorów par i wyklucza ich grupy; katalog wyjściowy musi być nowy. Limit: 20 000 unikalnych kształtów, ponieważ grupowanie działa w pamięci RAM. Eksporty sprzed wersji schematu 2 wymagają ponownego utworzenia.
 
 Trening PCA na tym podziale: `.venv\Scripts\python.exe -m photolab.ml_train_export --source experiments\runs\export-pilot --split experiments\runs\split-pilot --output experiments\runs\pca-export-pilot --components 32`. Zapisuje indeks NPZ, metadane i `run.json`; model dopasowuje tylko na części treningowej. Część testowa nie ma obliczonych metryk. Nowy katalog wyjściowy jest wymagany.
 
 Porównanie PCA-8/16/32/64/128 na tym samym podziale: `.venv\Scripts\python.exe -m photolab.ml_compare_pca --source experiments\runs\export-pilot --split experiments\runs\split-pilot --output experiments\runs\pca-comparison`. Zapisuje modele, `summary.csv`, `per_query.csv` i `comparison.json`. Mierzy odzyskanie dokładnego rankingu RMSE w części walidacyjnej, bez oceny części testowej; zakres wniosków opisuje [dziennik eksperymentów](docs/ML_EXPERIMENTS.md).
+
+Opcja `--query-count 100` wybiera zapytania równomiernie z uporządkowanej listy walidacyjnej, co pozwala objąć pełny zakres ID większej próby.
 
 Po zamrożeniu ocen próby testowej `.venv\Scripts\python.exe -m photolab.ml_evaluate` porównuje RMSE, cosinus i PCA w obrębie ocenionych kandydatów. Zakres interpretacji i wyniki opisuje [raport](docs/ML_HOLDOUT_RESULTS.md).
 

@@ -17,6 +17,7 @@ def test_dimension_comparison_uses_same_non_test_corpus():
                                           top_k=2, candidate_sizes=(3, 10))
     assert len(summaries) == 2
     assert len(per_query) == 12
+    assert {row["query_file_id"] for row in per_query} == {20, 22, 24}
     assert all(0 <= row["recall_at_k"] <= 1 for row in per_query)
     changed = dict(high)
     changed["test_ids"] = np.asarray([99])

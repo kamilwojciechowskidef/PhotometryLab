@@ -15,6 +15,42 @@ from .database import database_url
 from .features import FEATURE_DIMENSIONS, FEATURE_VERSION
 
 
+def _stratum_bounds(max_id: int, strata: int):
+    if max_id < 1 or strata < 1 or strata > max_id:
+        raise ValueError("Invalid stratified sampling range")
+    return [((max_id * i) // strata + 1, (max_id * (i + 1)) // strata + 1)
+            for i in range(strata)]
+
+
+def _stratified_batches(connection, strata: int, files_per_stratum: int, seed: str):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT max(id) FROM photolab.photometry_files")
+        max_id = cursor.fetchone()[0]
+    for lower, upper in _stratum_bounds(max_id, strata):
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                WITH selected AS (
+                    SELECT id FROM photolab.photometry_files
+                    WHERE id >= %s AND id < %s
+                      AND quality_status IN ('valid', 'valid with limitations')
+                    ORDER BY md5(id::text || %s) LIMIT %s
+                )
+                SELECT s.file_id, s.feature_digest, s.vector, f.sha256, f.format,
+                       f.quality_status, f.provenance,
+                       b.metadata->>'manufacturString', b.metadata->>'lumcat'
+                FROM selected q
+                JOIN photolab.feature_sets s ON s.file_id = q.id AND s.algorithm_version = %s
+                JOIN photolab.photometry_files f ON f.id = q.id
+                LEFT JOIN LATERAL (
+                    SELECT p.metadata FROM photolab.zip_bundle_assets a
+                    JOIN photolab.zip_product_bundles p ON p.id = a.bundle_id
+                    WHERE a.photometry_file_id = q.id ORDER BY a.bundle_id LIMIT 1
+                ) b ON TRUE
+                ORDER BY s.file_id
+            """, (lower, upper, seed, files_per_stratum, FEATURE_VERSION))
+            yield cursor.fetchall()
+
+
 def _batches(connection, batch_size: int, max_files: int):
     last_id = 0
     scanned = 0
@@ -45,13 +81,15 @@ def _batches(connection, batch_size: int, max_files: int):
 
 
 def export_features(connection, output: Path, *, batch_size: int = 1000,
-                    max_files: int = 10000) -> dict:
+                    max_files: int = 10000, strata: int = 0,
+                    files_per_stratum: int = 500, seed: str = "ml-strata-v1") -> dict:
     """Export one lowest-file-id representative per digest; max_files=0 scans all.
 
     Each .npy chunk is independently memory-mappable. The SQLite uniqueness table
     lives in the output directory so the digest set does not grow in process RAM.
     """
-    if not 1 <= batch_size <= 10000 or max_files < 0:
+    if (not 1 <= batch_size <= 10000 or max_files < 0 or strata < 0 or
+            not 1 <= files_per_stratum <= 10000 or not seed or len(seed) > 100):
         raise ValueError("Invalid export limits")
     if output.exists():
         raise FileExistsError(output)
@@ -62,7 +100,9 @@ def export_features(connection, output: Path, *, batch_size: int = 1000,
         "w", encoding="utf-8"
     ) as metadata:
         seen.execute("CREATE TABLE digests (digest TEXT PRIMARY KEY)")
-        for rows in _batches(connection, batch_size, max_files):
+        batches = (_stratified_batches(connection, strata, files_per_stratum, seed)
+                   if strata else _batches(connection, batch_size, max_files))
+        for rows in batches:
             scanned += len(rows)
             vectors = []
             for file_id, digest, vector, file_sha, fmt, quality, provenance, manufacturer, catalogue in rows:
@@ -90,7 +130,10 @@ def export_features(connection, output: Path, *, batch_size: int = 1000,
         "schema_version": 2, "feature_version": FEATURE_VERSION,
         "dimensions": FEATURE_DIMENSIONS, "order": "ascending file_id",
         "deduplication": "one lowest file_id per feature_digest; file sha256 unique in database",
-        "batch_size": batch_size, "max_files": max_files,
+        "batch_size": batch_size, "max_files": None if strata else max_files,
+        "sampling": ({"method": "hash_within_equal_id_ranges", "strata": strata,
+                      "files_per_stratum": files_per_stratum, "seed": seed}
+                     if strata else {"method": "first_qualified_file_ids"}),
         "scanned_files": scanned, "exported_shapes": exported,
         "metadata_sha256": sha256((output / "metadata.jsonl").read_bytes()).hexdigest(),
         "chunks": chunks,
@@ -105,11 +148,16 @@ def main():
     parser.add_argument("--batch-size", type=int, default=1000)
     parser.add_argument("--max-files", type=int, default=10000,
                         help="Qualified files to scan; 0 scans the full catalogue")
+    parser.add_argument("--strata", type=int, default=0,
+                        help="Sample across this many equal file-ID ranges instead of taking first IDs")
+    parser.add_argument("--files-per-stratum", type=int, default=500)
+    parser.add_argument("--seed", default="ml-strata-v1")
     args = parser.parse_args()
     with psycopg.connect(database_url(), connect_timeout=5,
                          options="-c default_transaction_read_only=on -c statement_timeout=120000") as connection:
         result = export_features(connection, args.output, batch_size=args.batch_size,
-                                 max_files=args.max_files)
+                                 max_files=args.max_files, strata=args.strata,
+                                 files_per_stratum=args.files_per_stratum, seed=args.seed)
     print(f"Exported {result['exported_shapes']} shapes from {result['scanned_files']} files")
 
 
