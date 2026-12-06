@@ -16,7 +16,7 @@ MAX_SOURCE_BYTES = 5 * 1024 * 1024
 def main():
     parser = argparse.ArgumentParser(description="Search a saved PCA sample index without retraining")
     parser.add_argument("file", type=Path, help="IES or LDT file to compare")
-    parser.add_argument("--artifact", type=Path, default=Path("experiments/runs/pca32-v3"))
+    parser.add_argument("--artifact", type=Path, default=Path("experiments/runs/pca32-v4"))
     parser.add_argument("--candidates", type=int, default=100)
     parser.add_argument("--limit", type=int, default=10)
     args = parser.parse_args()

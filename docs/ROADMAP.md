@@ -1,6 +1,8 @@
 # Plan rozwoju PhotometryLab
 
-Nowa specyfikacja ML: [ML_SPEC_AGENT.md](../ML_SPEC_AGENT.md). Pierwszy przyrost offline PCA, hybrydowego rankingu, KMeans/HDBSCAN/Isolation Forest/LOF i pomiarów na 2000 kształtach opisano w [ML_SPEC_PROGRESS.md](ML_SPEC_PROGRESS.md). Trening całego katalogu, niezależna ocena klastrów i anomalii oraz integracja UI pozostają otwarte.
+Nowa specyfikacja ML: [ML_SPEC_AGENT.md](../ML_SPEC_AGENT.md). Pierwszy przyrost offline PCA, hybrydowego rankingu, KMeans/HDBSCAN/Isolation Forest/LOF i pomiarów na 2000 kształtach opisano w [ML_SPEC_PROGRESS.md](ML_SPEC_PROGRESS.md). Trening całego katalogu, niezależna ocena klastrów i anomalii oraz pełna integracja wyników ML z UI pozostają otwarte; dashboard ma już podgląd rankingu z próbnego indeksu.
+
+Po scaleniu dashboardu z `main` artefakt PCA przebudowano do wersji lokalnej `pca32-v4` zgodnej z aktualnym kontraktem. Pierwszą ocenę stabilności KMeans i HDBSCAN zapisano w [ML_SPEC_PROGRESS.md](ML_SPEC_PROGRESS.md); interpretacja fotometryczna grup pozostaje otwarta.
 
 Pilotaż ML (2026-12-06): audyt lokalnej bazy, odtwarzalny dobór 16 zapytań i 96 par oraz komplet ręcznych ocen opisano w [ML_PROTOCOL.md](ML_PROTOCOL.md) i [ML_PILOT_RESULTS.md](ML_PILOT_RESULTS.md). Wyniki pilotażu nie są końcowym pomiarem trafności.
 

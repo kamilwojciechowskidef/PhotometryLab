@@ -11,7 +11,7 @@ z całego kwalifikującego się zestawu. Opisy dawnych zakładek poniżej odnosz
 się obecnie do sekcji strony.
 
 W sekcji **5. ML exploration** przycisk **Search saved PCA sample** korzysta z lokalnego
-artefaktu `experiments/runs/pca32-v3`. Wybór wzorca pochodzi z sekcji jakości.
+artefaktu `experiments/runs/pca32-v4`. Wybór wzorca pochodzi z sekcji jakości.
 Wyniki obejmują tylko próbkę zapisaną w artefakcie i nie oznaczają zamienności opraw.
 
 W zakładce **Catalogue and data quality** opcja **Show folder import progress** otwiera

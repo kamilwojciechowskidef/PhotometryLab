@@ -57,7 +57,7 @@ def main():
     parser = argparse.ArgumentParser(description="Train a versioned PCA hybrid index offline")
     parser.add_argument("--sample-size", type=int, default=2000)
     parser.add_argument("--components", type=int, default=32)
-    parser.add_argument("--output", type=Path, default=Path("experiments/runs/pca32-v3"))
+    parser.add_argument("--output", type=Path, default=Path("experiments/runs/pca32-v4"))
     parser.add_argument("--exclude-pairs", type=Path, nargs="*", default=[
         Path("benchmark/ml_candidate_pairs.csv"), Path("benchmark/ml_holdout_pairs.csv")])
     args = parser.parse_args()
