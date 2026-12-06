@@ -23,8 +23,25 @@ def _lsh_order(buckets: np.ndarray, query_position: int, ids: np.ndarray) -> lis
     return [int(i) for i in np.lexsort((ids, -matches)) if matches[i] > 0]
 
 
+def _rotation_pca_order(query_vector: np.ndarray, arrays: dict, corpus: np.ndarray,
+                        *, chunk_size: int = 4096) -> list[int]:
+    """Rank candidates by minimum PCA distance over 36 rotations of the query."""
+    if chunk_size < 1:
+        raise ValueError("Chunk size must be positive")
+    matrix = np.asarray(query_vector, dtype=np.float32).reshape(36, 19)
+    rotations = np.stack([np.roll(matrix, shift, axis=0).reshape(-1)
+                          for shift in range(36)])
+    query_embeddings = (rotations - arrays["mean"]) @ arrays["components"].T
+    distances = np.empty(len(corpus), dtype=np.float32)
+    for start in range(0, len(corpus), chunk_size):
+        part = arrays["embedding"][corpus[start:start + chunk_size]]
+        delta = query_embeddings[:, None, :] - part[None, :, :]
+        distances[start:start + len(part)] = np.min(np.sum(delta * delta, axis=2), axis=0)
+    return np.lexsort((arrays["file_ids"][corpus], distances)).tolist()
+
+
 def compare_retrieval(arrays: dict, *, query_count: int = 100, top_k: int = 10,
-                      candidate_sizes=(25, 50, 100)):
+                      candidate_sizes=(25, 50, 100), rotation_pca: bool = False):
     """Use identical queries, candidate IDs, shape vectors and exact RMSE reference."""
     ids = arrays["file_ids"]
     if query_count < 1 or top_k < 1 or not candidate_sizes or any(m < top_k for m in candidate_sizes):
@@ -56,12 +73,20 @@ def compare_retrieval(arrays: dict, *, query_count: int = 100, top_k: int = 10,
         pca_seconds = perf_counter() - start
         pca_order = [int(i) for i in neighbours[0] if i != own]
 
+        if rotation_pca:
+            start = perf_counter()
+            rotated_order = [i for i in _rotation_pca_order(arrays["vectors"][query], arrays, corpus)
+                             if i != own]
+            rotated_seconds = perf_counter() - start
+
         start = perf_counter()
         lsh_order = _lsh_order(buckets, own, ids[corpus])
         lsh_seconds = perf_counter() - start
+        methods = [("PCA", pca_order, pca_seconds), ("LSH", lsh_order, lsh_seconds)]
+        if rotation_pca:
+            methods.append(("PCA-rotation", rotated_order, rotated_seconds))
         for size in candidate_sizes:
-            for method, order, lookup_seconds in (("PCA", pca_order, pca_seconds),
-                                                  ("LSH", lsh_order, lsh_seconds)):
+            for method, order, lookup_seconds in methods:
                 selected = order[:size]
                 found = len(exact_top.intersection(selected)) / top_k
                 start = perf_counter()
@@ -81,7 +106,7 @@ def compare_retrieval(arrays: dict, *, query_count: int = 100, top_k: int = 10,
                     "rerank_seconds": rerank_seconds,
                 })
     summary = []
-    for method in ("PCA", "LSH"):
+    for method in (("PCA", "LSH", "PCA-rotation") if rotation_pca else ("PCA", "LSH")):
         for size in candidate_sizes:
             subset = [row for row in per_query if row["method"] == method and row["candidate_pool"] == size]
             summary.append({
@@ -102,13 +127,14 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--query-count", type=int, default=100)
     parser.add_argument("--candidate-sizes", type=int, nargs="+", default=[25, 50, 100])
+    parser.add_argument("--rotation-pca", action="store_true")
     args = parser.parse_args()
     if args.output.exists():
         raise FileExistsError(args.output)
     metadata, arrays = load_index(args.artifact)
     sizes = tuple(sorted(set(args.candidate_sizes)))
     summary, per_query = compare_retrieval(arrays, query_count=args.query_count,
-                                           candidate_sizes=sizes)
+                                           candidate_sizes=sizes, rotation_pca=args.rotation_pca)
     args.output.mkdir(parents=True)
     for name, records in (("summary.csv", summary), ("per_query.csv", per_query)):
         with (args.output / name).open("w", encoding="utf-8", newline="") as handle:
@@ -119,7 +145,7 @@ def main():
               "artifact": str(args.artifact), "query_count": args.query_count,
               "candidate_sizes": list(sizes),
               "reference": "full rotation-aligned weighted RMSE in train+validation corpus",
-              "methods": "PCA nearest neighbours; LSH matching-band count as in database lookup",
+              "methods": "PCA nearest neighbours; LSH matching-band count as in database lookup; optional minimum PCA distance over 36 query rotations",
               "scope": "offline fixed corpus; no PostgreSQL latency; test set untouched",
               "summary": summary}
     (args.output / "comparison.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

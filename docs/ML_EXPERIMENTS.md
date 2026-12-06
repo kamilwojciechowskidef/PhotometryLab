@@ -138,3 +138,21 @@ Nowy podział: `.venv/Scripts/python.exe -m photolab.ml_split --source experimen
 Na nowym podziale odtworzono `.venv/Scripts/python.exe -m photolab.ml_compare_pca --source experiments/runs/export-strata-32x500-20261206 --split experiments/runs/split-strata-rotation-20261206 --output experiments/runs/pca-dimensions-rotation-100q-20261206 --query-count 100`. Walidacyjny błąd rekonstrukcji PCA-16 wynosi 0,002031, a suma wyjaśnionej wariancji treningu 95,66%. Dla PCA-8/16/32/64/128 Recall dokładnego top-10 przy puli 25 wyniósł odpowiednio 0,611/0,624/0,612/0,614/0,615. Nie wybiera to jednoznacznego modelu. Zapytania walidacyjne są inne niż w starej próbie; różnic wartości nie wolno interpretować jako samego efektu poprawki grupowania.
 
 Porównanie PCA-16 z LSH po poprawce: `.venv/Scripts/python.exe -m photolab.ml_compare_retrieval --artifact experiments/runs/pca-dimensions-rotation-100q-20261206/pca-16 --output experiments/runs/retrieval-rotation-100q-20261206 --query-count 100 --candidate-sizes 25 50 100 200 500 1000`. Korpus obejmuje 8840 kształtów treningowych i walidacyjnych. Przy puli 25 Recall top-10 wyniósł 0,624 dla PCA i 0,351 dla LSH; przy puli 100 odpowiednio 0,695 i 0,520, a przy puli 1000 odpowiednio 0,825 i 0,651. Punkt odniesienia to pełny ranking ważonego RMSE w tej próbce, nie oceny ekspertów ani pełny katalog. Pełne wyniki per zapytanie i czasy są w lokalnym katalogu eksperymentu.
+
+## 2026-12-06 — PCA z przeszukaniem obrotów zapytania
+
+Status: wariant badawczy zaimplementowany i przetestowany na walidacji; nie jest jeszcze modelem docelowym ani funkcją wyszukiwania w pełnej bazie. Źródłem hipotezy były trudne zapytania, w których niemal identyczny kształt po obrocie miał dużą odległość w kanonicznym ustawieniu PCA. Nowy wariant rzutuje 36 cyklicznych obrotów wektora zapytania do tego samego, wcześniej wytrenowanego PCA-16. Dla każdego kandydata bierze najmniejszą odległość w przestrzeni PCA, a potem stosuje dotychczasowy dokładny ranking z obrotem C. Obliczenia kandydatów odbywają się partiami po 4096, bez jednoczesnego tworzenia macierzy odległości dla całego katalogu. Nie zmieniono cechy `shape-v2`, modelu PCA ani indeksu w PostgreSQL.
+
+Polecenie: `.venv/Scripts/python.exe -m photolab.ml_compare_retrieval --artifact experiments/runs/pca-dimensions-rotation-100q-20261206/pca-16 --output experiments/runs/retrieval-rotation-aware-100q-20261206 --query-count 100 --candidate-sizes 25 50 100 200 500 --rotation-pca`. Korpus 8840 kształtów oraz 100 zapytań walidacyjnych są identyczne dla trzech metod. Test i grupy wykluczone pozostają poza eksperymentem.
+
+| Pula | PCA-16 bez obrotów | PCA-16 z 36 obrotami | LSH |
+|---:|---:|---:|---:|
+| 25 | 0,624 | 0,965 | 0,351 |
+| 50 | 0,660 | 0,991 | 0,434 |
+| 100 | 0,695 | 0,999 | 0,520 |
+| 200 | 0,729 | 1,000 | 0,588 |
+| 500 | 0,777 | 1,000 | 0,628 |
+
+Wartości oznaczają średni Recall dokładnego top-10 ważonego RMSE, nie zgodność z ocenami ekspertów. Przy puli 25 wariant obrotowy poprawił wynik na 53 zapytaniach, dał taki sam na 46 i gorszy na 1. Sparowana różnica względem PCA bez obrotów wyniosła 0,341; orientacyjny bootstrap 10 000 resamplowań zapytań z ziarnem 42 dał przedział 95% [0,268; 0,415]. Ponieważ hipoteza powstała po oględzinach tych danych walidacyjnych, przedział jest opisowy i nie stanowi niezależnego potwierdzenia skuteczności.
+
+Mediana lokalnego wyszukania kandydatów: około 0,040 s dla wariantu z obrotami, 0,005 s dla PCA bez obrotów i 0,002 s dla LSH; mediana pełnego dokładnego rankingu 8840 wektorów w tym uruchomieniu około 0,091 s. Czasy nie obejmują odczytu PostgreSQL ani ekstrakcji cech, a skanowanie 36 obrotów ma koszt rosnący liniowo z liczbą kandydatów. Nie wolno przenosić tej relacji czasów na bazę 1,49 mln cech bez osobnego benchmarku. Następny krok: ustalić wariant i protokół oceny na niezależnym zbiorze testowym, a przed wdrożeniem pełnego katalogu ocenić skalowalność lub indeksowanie obrotów.
