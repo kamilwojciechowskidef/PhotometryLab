@@ -30,7 +30,7 @@ def load_product_keys(connection, file_ids) -> list[tuple[str | None, str | None
 
 
 def shape_groups(vectors: np.ndarray, product_keys=(), *, radius: float = NEAR_DUPLICATE_RADIUS) -> np.ndarray:
-    """Connected components of close 684D shapes and equal known product keys.
+    """Connected components of rotation-close shapes and equal known product keys.
 
     Product keys are (manufacturer, catalogue number); missing fields do not link.
     The radius describes a leakage guard, not photometric interchangeability.
@@ -52,11 +52,25 @@ def shape_groups(vectors: np.ndarray, product_keys=(), *, radius: float = NEAR_D
     def union(a, b):
         parent[find(a)] = find(b)
 
-    neighbours = NearestNeighbors(radius=radius, metric="euclidean").fit(x)
-    for i, nearby in enumerate(neighbours.radius_neighbors(x, return_distance=False)):
+    if x.shape[1] == 684:
+        # FFT magnitude is invariant to cyclic C rotations. Its distance is a
+        # lower bound on every rotation-aligned distance (Parseval + |a|-|b|).
+        matrix = x.astype(np.float64).reshape(n, 36, 19)
+        signature = np.abs(np.fft.rfft(matrix, axis=1, norm="ortho")).reshape(n, -1)
+        search_radius = radius + 1e-9
+    else:
+        signature = x
+        search_radius = radius
+    neighbours = NearestNeighbors(radius=search_radius, metric="euclidean").fit(signature)
+    for i, nearby in enumerate(neighbours.radius_neighbors(signature, return_distance=False)):
         for j in nearby:
             if j > i:
-                union(i, int(j))
+                j = int(j)
+                if x.shape[1] != 684 or any(
+                    np.sum((np.roll(matrix[i], shift, axis=0) - matrix[j]) ** 2) <= radius ** 2
+                    for shift in range(36)
+                ):
+                    union(i, j)
     seen = {}
     for i, key in enumerate(product_keys):
         if key and len(key) == 2 and all(value and str(value).strip() for value in key):

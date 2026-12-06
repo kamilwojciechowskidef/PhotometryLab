@@ -1,5 +1,7 @@
 # Ocena rankingów na drugiej próbce par
 
+**Uwaga po audycie obrotu C (6 grudnia 2026):** Wcześniejszy dobór puli treningowej PCA wykluczał dokładne skróty z próby testowej, lecz nie gwarantował wykluczenia rozsyłów niemal identycznych po obrocie. Zamrożonych par i ocen nie zmieniono. Liczby poniżej pozostają historycznym wynikiem pilota, a interpretacja generalizacji PCA wymaga ponownego audytu izolacji względem rodzin obrotowych.
+
 Stan: 6 grudnia 2026. Oceny wykonała jedna osoba. Wynik dotyczy wyłącznie rankingu wśród ośmiu ocenionych kandydatów na każde z 16 zapytań.
 
 ## Dane i odtwarzalność

@@ -30,6 +30,8 @@ Po zamrożeniu ocen próby testowej `.venv\Scripts\python.exe -m photolab.ml_eva
 
 Pierwszy offline moduł PCA i eksploracji metod bez nadzoru: `.venv\Scripts\python.exe -m photolab.ml_train --sample-size 2000 --components 32 --output experiments\runs\pca32-v5`, następnie `python -m photolab.ml_explore --artifact experiments\runs\pca32-v5`, `python -m photolab.ml_stability --artifact experiments\runs\pca32-v5` oraz `python -m photolab.ml_benchmark --artifact experiments\runs\pca32-v5`. Trening wymaga lokalnych plików par do wykluczenia ręcznie ocenionych kształtów. Artefakty nie są dodawane do Git. Kontrakt, wyniki i ograniczenia: [docs/ML_SPEC_PROGRESS.md](docs/ML_SPEC_PROGRESS.md).
 
+**Korekta podziału ML:** stare artefakty `pca32-v5` i `split-strata-32x500-20261206` mogą zawierać rozsyły niemal identyczne po obrocie C po obu stronach podziału. Ich wyniki walidacyjne mają status historyczny. Aktualny podział `split-strata-rotation-20261206` i powtórzone pomiary opisuje [dziennik eksperymentów](docs/ML_EXPERIMENTS.md). Nowe uruchomienia `ml_split` grupują bliskie rozsyły po obrocie bez zmiany wersji cechy w bazie.
+
 Nowy plik można sprawdzić w zapisanym indeksie bez ponownego treningu: `.venv\Scripts\python.exe -m photolab.ml_search ścieżka\do\oprawy.ies --artifact experiments\runs\pca32-v5`. Wynik dotyczy tylko podzbioru zapisanego w artefakcie.
 
 Audyt metadanych, ryzyka podobnych kształtów między treningiem a walidacją oraz udziałów formatów i jakości względem zakwalifikowanych rekordów katalogu: `.venv\Scripts\python.exe -m photolab.ml_sample_audit --artifact experiments\runs\pca32-v5 --output experiments\runs\pca32-v5\population_audit.json`. Wyniki i ograniczenia opisuje [postęp specyfikacji ML](docs/ML_SPEC_PROGRESS.md).

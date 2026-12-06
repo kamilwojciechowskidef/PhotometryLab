@@ -2,6 +2,8 @@
 
 Stan: 6 grudnia 2026. Ten dokument zapisuje wykonany przyrost i granice jego interpretacji; nie oznacza ukończenia całej specyfikacji `ML_SPEC_AGENT.md`.
 
+**Korekta późniejsza:** Opisany poniżej podział `pca32-v5` grupował bliskie wektory w zapisanym obrocie kanonicznym. Audyt z 6 grudnia 2026 wykrył 48 grup niemal identycznych po obrocie C, które przekraczały granicę trening–walidacja. Wartości walidacyjne `v5` są historyczne i nie powinny służyć jako ocena generalizacji. Aktualny podział uwzględniający obrót i nowe wyniki opisuje `ML_EXPERIMENTS.md`.
+
 ## Kontrakt danych
 
 Źródłem modelu jest istniejąca wersja cechy `shape-v2-c36-g19-maxnorm-weighted-canonical-centered-lsh96`: 684 wartości w kolejności C × γ, C=0–350° co 10°, γ=0–90° co 5°. Parser rozwija zadeklarowaną symetrię, interpoluje bez ekstrapolacji wymaganych kątów γ, dzieli rozsył przez jego maksimum w dolnej półprzestrzeni i mnoży przez pierwiastek z istniejących wag `sin(γ)` znormalizowanych do sumy 1. Jest to **normalizacja maksimum, a nie strumienia**. Strumień i pozostałe wartości bezwzględne pozostają poza modelem kształtu. Biegun γ=0 ma wagę zero; granica C=360° nie jest próbkowana dwukrotnie. Kierunki C są kanonizowane przez obrót co 10°; wpływ tego wyboru na znaczenie asymetrii wymaga osobnego badania.
