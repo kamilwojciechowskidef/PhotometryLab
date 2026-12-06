@@ -101,11 +101,14 @@ def main():
     parser.add_argument("--artifact", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--query-count", type=int, default=100)
+    parser.add_argument("--candidate-sizes", type=int, nargs="+", default=[25, 50, 100])
     args = parser.parse_args()
     if args.output.exists():
         raise FileExistsError(args.output)
     metadata, arrays = load_index(args.artifact)
-    summary, per_query = compare_retrieval(arrays, query_count=args.query_count)
+    sizes = tuple(sorted(set(args.candidate_sizes)))
+    summary, per_query = compare_retrieval(arrays, query_count=args.query_count,
+                                           candidate_sizes=sizes)
     args.output.mkdir(parents=True)
     for name, records in (("summary.csv", summary), ("per_query.csv", per_query)):
         with (args.output / name).open("w", encoding="utf-8", newline="") as handle:
@@ -114,6 +117,7 @@ def main():
             writer.writerows(records)
     report = {"feature_version": metadata["feature_version"],
               "artifact": str(args.artifact), "query_count": args.query_count,
+              "candidate_sizes": list(sizes),
               "reference": "full rotation-aligned weighted RMSE in train+validation corpus",
               "methods": "PCA nearest neighbours; LSH matching-band count as in database lookup",
               "scope": "offline fixed corpus; no PostgreSQL latency; test set untouched",

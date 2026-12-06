@@ -18,6 +18,8 @@ Opcja `--query-count 100` wybiera zapytania równomiernie z uporządkowanej list
 
 Porównanie pełnego rankingu RMSE, PCA i LSH na identycznym lokalnym katalogu: `.venv\Scripts\python.exe -m photolab.ml_compare_retrieval --artifact experiments\runs\pca-comparison\pca-16 --output experiments\runs\retrieval-comparison --query-count 100`. Wyniki CSV/JSON mierzą odzyskanie dokładnego top-10 i czas lokalnych operacji; nie obejmują latencji PostgreSQL ani oceny eksperckiej. Wyniki pilota: [dziennik eksperymentów](docs/ML_EXPERIMENTS.md).
 
+Opcja `--candidate-sizes 25 50 100 200 500 1000` rozszerza porównanie na większe pule. Podgrupy według formatu i jakości można policzyć poleceniem `.venv\Scripts\python.exe -m photolab.ml_retrieval_subgroups --export experiments\runs\export-strata --per-query experiments\runs\retrieval-comparison\per_query.csv --output experiments\runs\retrieval-comparison\subgroups.csv`.
+
 Audyt rzeczywistej kwerendy LSH: `.venv\Scripts\python.exe -m photolab.ml_lsh_online_audit --artifact experiments\runs\pca-comparison\pca-16 --output experiments\runs\lsh-online-audit --query-count 30 --limit 100`. Raportuje czas i liczbę różnych skrótów kształtu w surowej puli. Ranking katalogowy wybiera teraz unikalne kształty i pomija kształt wzorca; przy silnie zduplikowanych pasmach może zwrócić mniej kandydatów niż podany limit.
 
 Opcja audytu `--unique-shapes` mierzy także adaptacyjne uzupełnianie puli: jeśli pierwszy odczyt zawiera za mało unikalnych kształtów, kwerenda jest raz ponawiana z limitem 20 000 surowych rekordów. `rank_catalogue` korzysta z tej zasady domyślnie.

@@ -105,3 +105,20 @@ Status: wykonano porównanie dwóch deterministycznych próbek rzeczywistych ksz
 | Różne niepuste nazwy producentów po normalizacji | 234 | 250 |
 
 W badanym eksporcie nie wystąpiły 52 nazwy producentów obecne w niezależnej próbie bazowej. Największy producent w próbie bazowej miał udział 8,40%, a w badanym eksporcie 7,33%; dla innych częstych producentów różnice były rzędu pojedynczych punktów procentowych lub mniejsze. To pozwala wskazać konkretne różnice składu, lecz nie potwierdza reprezentatywności rodzin produktów ani geometrii rozsyłów. Proporcje w obu kolumnach są liczone po deduplikacji kształtów, więc nie należy ich porównywać bezpośrednio z udziałami wszystkich plików katalogu. Szczegółowe liczności nazw zapisano lokalnie w JSON, poza Git.
+
+## 2026-12-06 — wpływ rozmiaru puli kandydatów
+
+Status: porównanie wykonane na tych samych 100 zapytaniach walidacyjnych i 8874 kształtach treningowych oraz walidacyjnych; test pozostaje zamrożony. Polecenie: `.venv/Scripts/python.exe -m photolab.ml_compare_retrieval --artifact experiments/runs/pca-dimensions-strata-100q-20261206/pca-16 --output experiments/runs/retrieval-pools-100q-20261206 --query-count 100 --candidate-sizes 25 50 100 200 500 1000`. Przed przebiegiem 100 zapytań sprawdzono koszt na 20 zapytaniach. Każda pula jest ponownie szeregowana dokładnym RMSE z dopasowaniem obrotu C. Wynik nie używa ocen człowieka i nie dotyczy pełnego katalogu PostgreSQL.
+
+| Pula | PCA-16: Recall top-10 | LSH: Recall top-10 |
+|---:|---:|---:|
+| 25 | 0,605 | 0,292 |
+| 50 | 0,647 | 0,398 |
+| 100 | 0,677 | 0,500 |
+| 200 | 0,720 | 0,573 |
+| 500 | 0,777 | 0,627 |
+| 1000 | 0,834 | 0,669 |
+
+Zwiększenie puli do 1000 (11,3% katalogu porównawczego) nadal nie odzyskało całego dokładnego top-10. W LSH dla części zapytań nie istnieje tyle kształtów z choć jednym pasującym pasmem; najmniejsza liczba dostępnych kandydatów w 100 zapytaniach wyniosła 16, choć mediana przy puli 1000 osiągnęła 1000. Lokalne czasy ponownego rankingu dużych pul są niestabilne i nie opisują kosztu odczytu fotometrii z bazy. Wyniki `per_query.csv` zachowują liczbę dostępnych kandydatów i oba pomiary recall.
+
+`photolab.ml_retrieval_subgroups` łączy wynik per zapytanie z metadanymi sprawdzonego eksportu; polecenie: `.venv/Scripts/python.exe -m photolab.ml_retrieval_subgroups --export experiments/runs/export-strata-32x500-20261206 --per-query experiments/runs/retrieval-pools-100q-20261206/per_query.csv --output experiments/runs/retrieval-pools-100q-20261206/subgroups.csv`. Wśród 100 zapytań jest 91 IES i 9 LDT, 77 `valid` i 23 `valid with limitations`. Przy puli 100 recall PCA wyniósł 0,665 dla IES i 0,800 dla LDT; LSH odpowiednio 0,511 i 0,389. Liczność LDT jest zbyt mała do wniosku o różnicy między formatami. Przy puli 1000 LSH miało dla LDT 0,711 i IES 0,665, więc kierunek różnicy zmienia się wraz z pulą. Przed interpretacją podgrup potrzebna jest większa liczba zapytań każdego formatu i analiza trudnych przypadków.
