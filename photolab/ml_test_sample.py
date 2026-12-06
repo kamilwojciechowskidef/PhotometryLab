@@ -20,16 +20,16 @@ SEED = "holdout-2026-12-06-v1"
 
 def _scores(query_vector, rows):
     """Rotation-aligned weighted RMSE and cosine on saved 36 × 19 vectors."""
-    vectors = np.asarray([row[2] for row in rows], dtype=np.float32)
-    query = np.asarray(query_vector, dtype=np.float32).reshape(36, 19)
+    vectors = np.asarray([row[2] for row in rows], dtype=np.float64)
+    query = np.asarray(query_vector, dtype=np.float64).reshape(36, 19)
     rotations = np.asarray([np.roll(query, step, axis=0).reshape(-1)
-                            for step in range(36)], dtype=np.float32)
+                            for step in range(36)], dtype=np.float64)
     best_dot = (rotations @ vectors.T).max(axis=0)
     query_sq = float(np.sum(query * query))
     candidate_sq = np.sum(vectors * vectors, axis=1)
     rmse = np.sqrt(np.maximum(0, query_sq + candidate_sq - 2 * best_dot))
-    # Subtracting nearly equal squared norms loses precision for near duplicates.
-    # Recalculate only these candidates from their residuals to keep large pools cheap.
+    # Even float64 loses relative precision when almost equal norms are subtracted.
+    # Recalculate near duplicates directly from residuals.
     for index in np.flatnonzero(rmse < 1e-3):
         delta = rotations - vectors[index]
         rmse[index] = float(np.sqrt(np.min(np.sum(delta.astype(np.float64) ** 2, axis=1))))

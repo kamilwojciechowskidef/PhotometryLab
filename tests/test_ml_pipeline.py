@@ -89,3 +89,30 @@ def test_near_identical_shapes_keep_nonzero_distance_and_bounded_cosine():
     rmse, cosine = _scores(query, [(2, "different", candidate, None, None)])
     assert float(rmse[0]) == pytest.approx(1e-5, rel=1e-5)
     assert -1 <= float(cosine[0]) <= 1
+
+
+def test_validation_vectors_do_not_affect_fitted_pca():
+    rng = np.random.default_rng(17)
+    vectors = rng.random((12, 684), dtype=np.float32)
+    ids = np.arange(12)
+    groups = np.arange(12)
+    digests = [f"digest-{i}" for i in ids]
+    first = fit_index(ids, digests, vectors, components=3, split_groups=groups)
+    changed = vectors.copy()
+    changed[np.isin(ids, first["validation_ids"])] *= 100
+    second = fit_index(ids, digests, changed, components=3, split_groups=groups)
+    np.testing.assert_array_equal(first["training_ids"], second["training_ids"])
+    np.testing.assert_array_equal(first["validation_ids"], second["validation_ids"])
+    np.testing.assert_allclose(first["mean"], second["mean"], rtol=0, atol=0)
+    np.testing.assert_allclose(first["components"], second["components"], rtol=0, atol=0)
+    assert second["validation_reconstruction_rmse"] > first["validation_reconstruction_rmse"]
+
+
+def test_hybrid_search_fills_limit_after_excluding_query_itself():
+    items, ids, features = _sample()
+    arrays = fit_index(ids, [f.digest for f in features],
+                       np.stack([f.vector for f in features]), components=2)
+    results = HybridIndex(arrays).search(items[0], candidates=3, limit=3)
+    assert len(results) == 3
+    assert all(row["file_id"] != ids[0] for row in results)
+    assert [row["rmse"] for row in results] == sorted(row["rmse"] for row in results)

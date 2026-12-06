@@ -133,7 +133,9 @@ class HybridIndex:
         feature = build_feature(item)
         query = feature.vector.astype(np.float32)
         embedded = (query - arrays["mean"]) @ arrays["components"].T
-        distances, positions = self.nn.kneighbors(embedded.reshape(1, -1), n_neighbors=candidates)
+        contains_query = bool(np.any(arrays["digests"] == feature.digest))
+        pool_size = min(len(arrays["file_ids"]), candidates + int(contains_query))
+        distances, positions = self.nn.kneighbors(embedded.reshape(1, -1), n_neighbors=pool_size)
         rows = [(int(arrays["file_ids"][pos]), str(arrays["digests"][pos]),
                  arrays["vectors"][pos], None, None) for pos in positions[0]]
         rmse, cosine = _scores(query, rows)
