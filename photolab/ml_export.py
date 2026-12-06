@@ -23,9 +23,15 @@ def _batches(connection, batch_size: int, max_files: int):
         with connection.cursor() as cursor:
             cursor.execute("""
                 SELECT s.file_id, s.feature_digest, s.vector, f.sha256, f.format,
-                       f.quality_status, f.provenance
+                       f.quality_status, f.provenance,
+                       b.metadata->>'manufacturString', b.metadata->>'lumcat'
                 FROM photolab.feature_sets s
                 JOIN photolab.photometry_files f ON f.id = s.file_id
+                LEFT JOIN LATERAL (
+                    SELECT p.metadata FROM photolab.zip_bundle_assets a
+                    JOIN photolab.zip_product_bundles p ON p.id = a.bundle_id
+                    WHERE a.photometry_file_id = f.id ORDER BY a.bundle_id LIMIT 1
+                ) b ON TRUE
                 WHERE s.file_id > %s AND s.algorithm_version = %s
                   AND f.quality_status IN ('valid', 'valid with limitations')
                 ORDER BY s.file_id LIMIT %s
@@ -59,7 +65,7 @@ def export_features(connection, output: Path, *, batch_size: int = 1000,
         for rows in _batches(connection, batch_size, max_files):
             scanned += len(rows)
             vectors = []
-            for file_id, digest, vector, file_sha, fmt, quality, provenance in rows:
+            for file_id, digest, vector, file_sha, fmt, quality, provenance, manufacturer, catalogue in rows:
                 if seen.execute("INSERT OR IGNORE INTO digests VALUES (?)", (digest,)).rowcount == 0:
                     continue
                 values = np.asarray(vector, dtype=np.float32)
@@ -70,6 +76,7 @@ def export_features(connection, output: Path, *, batch_size: int = 1000,
                     "file_id": int(file_id), "feature_digest": digest.strip(),
                     "sha256": file_sha.strip(), "format": fmt,
                     "quality_status": quality, "provenance": provenance,
+                    "manufacturer": manufacturer, "catalogue_number": catalogue,
                 }, ensure_ascii=False, default=str) + "\n")
             if vectors:
                 name = f"vectors-{len(chunks):06d}.npy"
@@ -80,7 +87,7 @@ def export_features(connection, output: Path, *, batch_size: int = 1000,
                 exported += len(vectors)
             seen.commit()
     manifest = {
-        "schema_version": 1, "feature_version": FEATURE_VERSION,
+        "schema_version": 2, "feature_version": FEATURE_VERSION,
         "dimensions": FEATURE_DIMENSIONS, "order": "ascending file_id",
         "deduplication": "one lowest file_id per feature_digest; file sha256 unique in database",
         "batch_size": batch_size, "max_files": max_files,
