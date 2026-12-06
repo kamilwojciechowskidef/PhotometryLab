@@ -34,7 +34,7 @@ pojedyncze oprawy w zestawie porównawczym sesji.
 - [Marka i numer katalogowy](docs/PRODUCT_METADATA.md) — odczyt z IES/LDT,
   oznaczenia w interfejsie i zgodność z wcześniej zapisanymi rekordami.
 
-- [Diagnostyka fotometryczna](docs/PHOTOMETRIC_DIAGNOSTICS.md) — nowa zakładka
+- [Diagnostyka fotometryczna](docs/PHOTOMETRIC_DIAGNOSTICS.md) — sekcja dashboardu
   `Photometric diagnostics`: wykres biegunowy, FWHM, projekcja wiązki, schemat
   szerokości w kolejnych odległościach i luks na osi.
 

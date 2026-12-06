@@ -1,5 +1,7 @@
 # PhotometryLab — szczegółowa instrukcja interfejsu Streamlit
 
+Aktualny układ to jeden przewijany dashboard z pięcioma sekcjami: **1. Catalogue and file selection**, **2. Data quality**, **3. Photometric diagnostics**, **4. Comparison and ranking** i **5. ML exploration**. Wgrywanie IES/LDT znajduje się na górze strony; panel boczny zawiera ustawienia, opcjonalne dane demonstracyjne i import ZIP. Poniższe starsze wzmianki o „zakładkach” odnoszą się do odpowiednich sekcji dashboardu.
+
 W zakładce **Saved catalogue** opcja **Show folder import progress** otwiera
 odczyt statusów importu folderowego. Przycisk **Refresh import progress**
 odświeża panel ręcznie. To podgląd domyślnego checkpointu bieżącej bazy, a nie
@@ -64,9 +66,9 @@ projektowym.
 
 ## 2. Mapa strony i trzy różne zbiory danych
 
-Po lewej jest panel `1. Luminaire set`, przeglądarka zapisanego katalogu oraz
-`Import and save ZIP files`. W części głównej są tytuł, trzy liczniki,
-ostrzeżenie interpretacyjne i pięć zakładek.
+Na górze strony jest wgrywanie IES/LDT. Po lewej są ustawienia analizy,
+przeglądarka zapisanego katalogu oraz `Import and save ZIP files`. W części
+głównej są trzy liczniki, ostrzeżenie interpretacyjne i pięć sekcji dashboardu.
 
 | Zbiór | Co zawiera | Gdzie go widać |
 |---|---|---|
@@ -74,7 +76,7 @@ ostrzeżenie interpretacyjne i pięć zakładek.
 | Trwały katalog PostgreSQL | Zapisane pliki, fotometria, jakość, aliasy i cechy indeksu | `Browse saved catalogue`, wyszukiwanie indeksowe, historia importów |
 | Archiwum źródeł | Oryginalne bajty plików w lokalnym magazynie | `Browse source archive` |
 
-Samo wybranie pliku w uploaderze bocznym nie zapisuje go do PostgreSQL.
+Samo wybranie pliku w uploaderze na górze strony nie zapisuje go do PostgreSQL.
 Import wsadowy zapisuje katalog, ale nie dodaje automatycznie całej partii do
 wykresów i ML. To rozróżnienie jest szczególnie ważne przy tysiącach plików.
 

@@ -38,6 +38,7 @@ def test_catalogue_comparison_with_same_filenames(monkeypatch, unavailable):
     stub.multiselect = lambda label, options, **k: options
     stub.expander = lambda *a, **k: nullcontext()
     stub.tabs = lambda labels: [nullcontext() for _ in labels]
+    stub.container = lambda: nullcontext()
     stub.columns = lambda count: [SimpleNamespace(metric=noop) for _ in range(count)]
     stub.selectbox = lambda label, options, **k: list(options)[0]
     stub.slider = lambda *a, **k: k['value']
@@ -66,6 +67,7 @@ def test_catalogue_comparison_with_same_filenames(monkeypatch, unavailable):
 def test_app_demo_flow(monkeypatch, include_rejected):
     import pyarrow as pa
     quality_tables = []
+    dashboard_sections = []
     def check_arrow(data, **kwargs):
         arrow = pa.Table.from_pandas(data, preserve_index=False)
         if 'Header flux [lm]' in data.columns:
@@ -89,7 +91,8 @@ def test_app_demo_flow(monkeypatch, include_rejected):
     stub.checkbox = lambda *a, **k: False if k.get('key') in ('browse_catalogue', 'browse_sources', 'open_bulk', 'catalogue_assets', 'show_import_progress') else True
     stub.button = lambda *a, **k: False
     stub.expander = lambda *a, **k: nullcontext()
-    stub.tabs = lambda labels: [nullcontext() for _ in labels]
+    stub.tabs = lambda labels: pytest.fail("Dashboard must not use tabs")
+    stub.container = lambda: dashboard_sections.append(None) or nullcontext()
     stub.columns = lambda count: [SimpleNamespace(metric=noop) for _ in range(count)]
     stub.metric = noop
     stub.selectbox = lambda label, options, **k: list(options)[0]
@@ -101,6 +104,7 @@ def test_app_demo_flow(monkeypatch, include_rejected):
     monkeypatch.setitem(sys.modules, 'streamlit', stub)
     runpy.run_path('app.py', run_name='__main__')
     assert len(quality_tables) == 1
+    assert len(dashboard_sections) == 5
 
 
 def test_app_exports_quality_report_for_rejected_file(monkeypatch):
@@ -117,6 +121,7 @@ def test_app_exports_quality_report_for_rejected_file(monkeypatch):
     stub.button = lambda *a, **k: False
     stub.expander = lambda *a, **k: nullcontext()
     stub.tabs = lambda labels: [nullcontext() for _ in labels]
+    stub.container = lambda: nullcontext()
     stub.columns = lambda count: [SimpleNamespace(metric=noop) for _ in range(count)]
     stub.metric = noop
     stub.selectbox = lambda label, options, **k: list(options)[0]
@@ -149,6 +154,7 @@ def test_app_saves_uploaded_file_to_catalogue(monkeypatch):
     stub.button = lambda label, **k: label == 'Save uploaded files to PostgreSQL'
     stub.expander = lambda *a, **k: nullcontext()
     stub.tabs = lambda labels: [nullcontext() for _ in labels]
+    stub.container = lambda: nullcontext()
     stub.columns = lambda count: [SimpleNamespace(metric=noop) for _ in range(count)]
     stub.metric = noop
     stub.selectbox = lambda label, options, **k: list(options)[0]
@@ -190,6 +196,7 @@ def test_app_searches_indexed_catalogue_with_one_uploaded_reference(monkeypatch)
     stub.button = lambda label, **k: label == 'Search indexed catalogue'
     stub.expander = lambda *a, **k: nullcontext()
     stub.tabs = lambda labels: [nullcontext() for _ in labels]
+    stub.container = lambda: nullcontext()
     stub.columns = lambda count: [SimpleNamespace(metric=noop) for _ in range(count)]
     stub.metric = noop
     stub.selectbox = lambda label, options, **k: list(options)[0]

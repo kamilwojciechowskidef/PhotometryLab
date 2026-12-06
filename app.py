@@ -33,13 +33,22 @@ st.set_page_config(page_title="PhotometryLab | Photometric Analysis", page_icon=
 
 st.title("💡 PhotometryLab")
 st.caption("Research version 0.1 · IES and LDT comparison · All calculations run locally")
-st.write("Upload photometric files, choose a reference luminaire, and compare its distribution with the others.")
+st.write("PhotometryLab is a local research tool for inspecting IES/LDT photometry and comparing "
+         "luminous intensity distributions. It helps identify similar distribution shapes and "
+         "examine where luminaires differ.")
+st.write("**How to use this page**\n\n"
+         "1. **Catalogue and file selection:** upload IES/LDT files or add saved luminaires to the comparison set.\n"
+         "2. **Data quality:** inspect source data and limitations.\n"
+         "3. **Photometric diagnostics:** inspect the distribution and beam parameters.\n"
+         "4. **Comparison and ranking:** compare luminaires and inspect the plots.\n"
+         "5. **ML exploration:** explore groups, anomalies and the saved PCA sample index.")
+st.header("1. Catalogue and file selection")
+files = st.file_uploader("Upload .ies and .ldt files", type=["ies", "ldt"], accept_multiple_files=True,
+                         help="Maximum size: 5 MB per file. Files are not sent to an external AI API.")
 
 with st.sidebar:
-    st.header("1. Luminaire set")
-    files = st.file_uploader("Upload .ies and .ldt files", type=["ies", "ldt"], accept_multiple_files=True,
-                             help="Maximum size: 5 MB per file. Files are not sent to an external AI API.")
-    with_demo = st.checkbox("Include synthetic demonstration files", value=not bool(files),
+    st.header("Analysis settings")
+    with_demo = st.checkbox("Include synthetic demonstration files", value=False,
                             help="Samples are for testing the application, not for scientific conclusions.")
     allow_rotation = st.checkbox("Align C rotation (10° steps)", value=True,
                                  help="Aligns different manufacturer orientations of photometric coordinate systems.")
@@ -178,8 +187,7 @@ if excluded:
 st.warning("**Interpretation:** The ranking compares primarily the **distribution shape**, not full luminaire equivalence. "
            "Selecting a replacement also requires checking flux, power, colour, geometry, protection class, and lighting calculations.")
 
-t0, t1, t2, t3, t4 = st.tabs(["Saved catalogue", "Comparison and ranking", "Catalogue and data quality",
-                             "ML exploration (experimental)", "Photometric diagnostics"])
+t0, t2, t4, t1, t3 = (st.container() for _ in range(5))
 
 with t0:
     st.subheader('Saved photometry catalogue')
@@ -281,10 +289,14 @@ with t0:
         st.info(f'Catalogue unavailable: {error}')
 
 with t4:
+    st.divider()
+    st.header("3. Photometric diagnostics")
     from photolab.diagnostics_ui import render_diagnostics
     render_diagnostics(st, parsed)
 
 with t1:
+    st.divider()
+    st.header("4. Comparison and ranking")
     if eligible:
         eligible_by_filename = {i.filename: i for i in eligible}
         requested_reference = session_state.pop('select_catalogue_reference', None)
@@ -366,6 +378,8 @@ with t1:
         st.plotly_chart(h, width='stretch')
 
 with t2:
+    st.divider()
+    st.header("2. Data quality")
     table_rows = []
     items_by_filename = {item.filename: item for item in parsed}
     for report in quality_reports:
@@ -485,6 +499,8 @@ with t2:
             st.error(str(error))
 
 with t3:
+    st.divider()
+    st.header("5. ML exploration")
     st.write("PCA projection and KMeans clustering are for **dataset exploration**. "
              "Isolation Forest anomaly detection runs with at least 8 files. "
              "Results on demonstration samples are not an assessment of model performance.")
