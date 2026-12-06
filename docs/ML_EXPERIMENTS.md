@@ -86,3 +86,22 @@ Kontrola rzeczywistego pliku ID `350960`: `candidate_file_ids(..., max_candidate
 Status: zmiana zaimplementowana, przetestowana i zmierzona na 30 zapytaniach walidacyjnych. Przy pierwszym odczycie 1000 surowych trafień dla trzech zapytań uzyskano mniej niż 100 różnych kształtów. Dla przykładu ID `1275649` miało tylko 4 różne skróty w pierwszym tysiącu, lecz 3512 w pierwszych 20 000 trafień. `candidate_file_ids(..., unique_shapes=True)` ponawia teraz zapytanie z limitem 20 000 tylko wtedy, gdy pierwszy wynik był pełny, a pula unikalnych kształtów jest za mała. Zachowuje kolejność wynikającą z liczby pasujących pasm i ID pliku.
 
 Audyt: `.venv/Scripts/python.exe -m photolab.ml_lsh_online_audit --artifact experiments/runs/pca-dimensions-strata-100q-20261206/pca-16 --output experiments/runs/lsh-online-30q-adaptive-final-20261206 --query-count 30 --limit 100 --unique-shapes`. Wszystkie 30 zapytań uzyskały 100 różnych kandydatów; 3/30 wymagały ponowienia. Mediana czasu samych kwerend wraz z deduplikacją wyniosła 0,462 s, 95. percentyl 1,231 s. Czasy pochodzą z jednego uruchomienia i zależą od obciążenia bazy; nie obejmują połączenia, odczytu fotometrii ani dokładnego rankingu. Bezpośrednie sprawdzenie rzeczywistego pliku ID `1275649` przez `candidate_file_ids` dało 100 kandydatów bez wzorca w 1,039 s. Nadal nie ma gwarancji 100 różnych kształtów dla każdego zapytania, bo odczyt kończy się na 20 000 rekordów.
+
+## 2026-12-06 — koszt pełnego wyszukiwania LSH
+
+Status: pomiar wykonany na 20 rzeczywistych zapytaniach walidacyjnych, rozłożonych po całym zakresie ID; baza tylko do odczytu. Polecenie: `.venv/Scripts/python.exe -m photolab.ml_catalogue_timing --artifact experiments/runs/pca-dimensions-strata-100q-20261206/pca-16 --output experiments/runs/catalogue-timing-20q-20261206 --query-count 20 --candidates 100`. Mierzono kolejno odczyt wzorca, kwerendę LSH z deduplikacją, odczyt 100 fotometrii oraz dokładny ranking z obrotem C. Wszystkie 20 zapytań dostarczyły 100 fotometrii.
+
+Mediana pełnego czasu: **0,870 s**, 95. percentyl **1,311 s**. Mediany części: kwerenda 0,487 s, odczyt kandydatów 0,144 s, dokładny ranking 0,165 s; mediana odczytu wzorca stanowi pozostały koszt. Suma median części nie musi być równa medianie sum. Czasy obejmują połączenia PostgreSQL, ale nie renderowanie Streamlit ani pełną ocenę użyteczności wyników. Są to pojedyncze przebiegi lokalne, wrażliwe na cache i obciążenie komputera. Lokalny `per_query.csv` zachowuje wszystkie pomiary.
+
+## 2026-12-06 — niezależna kontrola składu większej próby
+
+Status: wykonano porównanie dwóch deterministycznych próbek rzeczywistych kształtów. Polecenie: `.venv/Scripts/python.exe -m photolab.ml_population_compare --export experiments/runs/export-strata-32x500-20261206 --output experiments/runs/population-compare-20261206.json`. Punkt odniesienia wybiera około 1/64 zakwalifikowanych plików z całej bazy przez skrót ID z innym ziarnem, nie przenosi wektorów i deduplikuje `feature_digest`, zachowując najniższe ID. Z 23 320 plików uzyskano 15 863 różne kształty; badany eksport ma 11 211 kształtów. To niezależna próba porównawcza, nie spis wszystkich kształtów w bazie.
+
+| Wskaźnik wśród reprezentantów kształtów | Badany eksport | Niezależna próba bazowa |
+|---|---:|---:|
+| Udział LDT | 9,82% | 9,02% |
+| `valid with limitations` | 22,09% | 20,71% |
+| Znany producent | 99,15% | 99,29% |
+| Różne niepuste nazwy producentów po normalizacji | 234 | 250 |
+
+W badanym eksporcie nie wystąpiły 52 nazwy producentów obecne w niezależnej próbie bazowej. Największy producent w próbie bazowej miał udział 8,40%, a w badanym eksporcie 7,33%; dla innych częstych producentów różnice były rzędu pojedynczych punktów procentowych lub mniejsze. To pozwala wskazać konkretne różnice składu, lecz nie potwierdza reprezentatywności rodzin produktów ani geometrii rozsyłów. Proporcje w obu kolumnach są liczone po deduplikacji kształtów, więc nie należy ich porównywać bezpośrednio z udziałami wszystkich plików katalogu. Szczegółowe liczności nazw zapisano lokalnie w JSON, poza Git.
