@@ -156,3 +156,17 @@ Polecenie: `.venv/Scripts/python.exe -m photolab.ml_compare_retrieval --artifact
 Wartości oznaczają średni Recall dokładnego top-10 ważonego RMSE, nie zgodność z ocenami ekspertów. Przy puli 25 wariant obrotowy poprawił wynik na 53 zapytaniach, dał taki sam na 46 i gorszy na 1. Sparowana różnica względem PCA bez obrotów wyniosła 0,341; orientacyjny bootstrap 10 000 resamplowań zapytań z ziarnem 42 dał przedział 95% [0,268; 0,415]. Ponieważ hipoteza powstała po oględzinach tych danych walidacyjnych, przedział jest opisowy i nie stanowi niezależnego potwierdzenia skuteczności.
 
 Mediana lokalnego wyszukania kandydatów: około 0,040 s dla wariantu z obrotami, 0,005 s dla PCA bez obrotów i 0,002 s dla LSH; mediana pełnego dokładnego rankingu 8840 wektorów w tym uruchomieniu około 0,091 s. Czasy nie obejmują odczytu PostgreSQL ani ekstrakcji cech, a skanowanie 36 obrotów ma koszt rosnący liniowo z liczbą kandydatów. Nie wolno przenosić tej relacji czasów na bazę 1,49 mln cech bez osobnego benchmarku. Następny krok: ustalić wariant i protokół oceny na niezależnym zbiorze testowym, a przed wdrożeniem pełnego katalogu ocenić skalowalność lub indeksowanie obrotów.
+
+## 2026-12-06 — koszt skanowania PCA z obrotami przy większej liczbie embeddingów
+
+Status: pomiar kosztu obliczeń na powtórzonych rzeczywistych embeddingach, **bez oceny trafności**. Polecenie: `.venv/Scripts/python.exe -m photolab.ml_rotation_scaling --artifact experiments/runs/pca-dimensions-rotation-100q-20261206/pca-16 --output experiments/runs/rotation-scaling-3q-20261206 --query-count 3`. Wzięto embeddingi 8840 rzeczywistych kształtów i powielono je w pamięci, aby uzyskać większe tablice; zapytania pozostały trzema rzeczywistymi wektorami walidacyjnymi. Limit bezpieczeństwa ogranicza tablicę embeddingów do 128 MiB. Czas obejmuje 36 rzutowań zapytania, porcjowane obliczenie odległości i sortowanie wszystkich kandydatów, ale nie utworzenie tablicy, odczyt bazy, dokładny ranking ani ekstrakcję cechy.
+
+| Wiersze tablicy | Pamięć samych embeddingów | Mediana czasu z 3 zapytań |
+|---:|---:|---:|
+| 8840 | 0,54 MiB | 0,040 s |
+| 35 360 | 2,16 MiB | 0,164 s |
+| 141 440 | 8,63 MiB | 0,629 s |
+| 565 760 | 34,53 MiB | 2,531 s |
+| 1 486 853 | 90,75 MiB | 6,676 s |
+
+Wzrost jest bliski liniowemu dla tego algorytmu i tych tablic. Pojedynczy wcześniejszy pomiar dla 1 486 853 powtórzonych embeddingów dał 2,452 s, więc nawet koszt samego skanu jest wrażliwy na warunki uruchomienia. Pamięć w tabeli obejmuje tylko embeddingi, bez tablic pomocniczych, identyfikatorów i procesu Pythona. Powtórzone embeddingi nie odtwarzają struktury ani selektywności rzeczywistej bazy; liczby nie są benchmarkiem produkcyjnym. Na tej podstawie pełne skanowanie 36 obrotów dla każdego zapytania wymaga dalszej optymalizacji lub indeksowania przed integracją z katalogiem 1,49 mln cech. Zbioru testowego nie otwierano.

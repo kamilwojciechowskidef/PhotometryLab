@@ -22,6 +22,8 @@ Opcja `--candidate-sizes 25 50 100 200 500 1000` rozszerza porównanie na więks
 
 Opcja `--rotation-pca` dodaje wariant badawczy sprawdzający 36 obrotów zapytania w przestrzeni istniejącego modelu PCA, bez zmiany indeksu bazy. Jego wyniki walidacyjne i koszt opisuje [dziennik eksperymentów](docs/ML_EXPERIMENTS.md); nie jest jeszcze oceniony na niezależnym teście ani skalowany do pełnego katalogu.
 
+Koszt skanu wariantu obrotowego można odtworzyć poleceniem `.venv\Scripts\python.exe -m photolab.ml_rotation_scaling --artifact experiments\runs\pca-comparison\pca-16 --output experiments\runs\rotation-scaling --query-count 3`. Używa powtórzonych rzeczywistych embeddingów wyłącznie do pomiaru kosztu obliczeń; nie mierzy trafności ani latencji pełnej bazy.
+
 Audyt rzeczywistej kwerendy LSH: `.venv\Scripts\python.exe -m photolab.ml_lsh_online_audit --artifact experiments\runs\pca-comparison\pca-16 --output experiments\runs\lsh-online-audit --query-count 30 --limit 100`. Raportuje czas i liczbę różnych skrótów kształtu w surowej puli. Ranking katalogowy wybiera teraz unikalne kształty i pomija kształt wzorca; przy silnie zduplikowanych pasmach może zwrócić mniej kandydatów niż podany limit.
 
 Opcja audytu `--unique-shapes` mierzy także adaptacyjne uzupełnianie puli: jeśli pierwszy odczyt zawiera za mało unikalnych kształtów, kwerenda jest raz ponawiana z limitem 20 000 surowych rekordów. `rank_catalogue` korzysta z tej zasady domyślnie.
