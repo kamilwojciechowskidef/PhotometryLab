@@ -23,6 +23,11 @@ Nad wykresami wyrównanymi są dwa wykresy biegunowe obok siebie z maksimum,
 kierunkiem maksimum i światłością na osi. Zachowują natywne orientacje C obu
 plików i używają wspólnej skali promieniowej: cd, jeśli oba pliki na to
 pozwalają, albo normalizacji do natywnego maksimum.
+Schemat stożka wiązki jest dostępny dla pojedynczej oprawy i dwóch opraw
+obok siebie w porównaniu. Pokazuje wybrane odległości, projekcję szerokości
+FWHM przekroju C oraz przybliżony luks na osi. Elipsy oznaczają średnicę
+tylko przy symetrii obrotowej; w pozostałych przypadkach podpisana jest
+szerokość przekroju, bez sugerowania okrągłej plamy światła.
 FWHM na tym wykresie pochodzi z siatki porównawczej i może różnić się od diagnostyki
 wyliczanej na natywnych kątach pliku.
 Profil błędu względem γ pokazuje RMS różnic znormalizowanego natężenia ze wszystkich

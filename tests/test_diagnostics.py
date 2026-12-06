@@ -5,7 +5,8 @@ import pytest
 
 from photolab.diagnostics import diagnose, distance_rows, half_maximum_width
 from photolab.diagnostics_ui import (polar_figure, beam_figure, beam_schematic_figure,
-                                     distribution_figures, measurement_coverage_figure)
+                                     beam_cone_figure, distribution_figures,
+                                     measurement_coverage_figure)
 from photolab.models import Photometry
 
 
@@ -64,6 +65,24 @@ def test_schematic_uses_calculated_diameter_and_lux():
     assert figure.layout.shapes[0].y1 - figure.layout.shapes[0].y0 == pytest.approx(4 * np.tan(np.deg2rad(20)))
     assert figure.data[-1].customdata[0][0] == 250
     assert '250.00 lx' in figure.layout.annotations[-2].text
+
+
+def test_beam_cone_uses_projected_width_and_on_axis_lux():
+    rows = distance_rows(diagnose(radial()), [2, 4])
+    figure = beam_cone_figure(rows, 0, radial=True)
+    assert figure.layout.shapes[0].type == 'circle'
+    assert figure.layout.shapes[0].y1 - figure.layout.shapes[0].y0 == pytest.approx(rows[0]['C0-C180 width [m]'])
+    assert any('250.0 lx' in annotation.text for annotation in figure.layout.annotations)
+    assert any('Diameter' in annotation.text for annotation in figure.layout.annotations)
+    assert figure.layout.yaxis.range[0] == -figure.layout.yaxis.range[1]
+
+
+def test_beam_cone_preserves_unavailable_lux_and_asymmetric_width():
+    rows = distance_rows(diagnose(radial(unit='cd/klm', to_cd=None), 'source'), [2])
+    figure = beam_cone_figure(rows, 0, radial=False)
+    assert figure.layout.shapes[0].type == 'line'
+    assert any('unavailable' in annotation.text for annotation in figure.layout.annotations)
+    assert any('Section width' in annotation.text for annotation in figure.layout.annotations)
 
 
 def test_schematic_keeps_asymmetric_boundaries_and_missing_values():

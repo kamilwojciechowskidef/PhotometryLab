@@ -379,6 +379,33 @@ with t1:
                    'They show each file in its original C orientation; the ranking alignment is shown below. '
                    'Both plots use cd when both files support it, otherwise each uses its native-maximum '
                    'normalization. Peak direction is C / γ; on-axis intensity always uses cd when available.')
+        from photolab.diagnostics import distance_rows
+        from photolab.diagnostics_ui import beam_cone_figure
+        st.subheader('Beam projection at matching distances')
+        comparison_distance = st.slider('Maximum comparison distance [m]', min_value=1.0,
+                                        max_value=50.0, value=10.0, step=1.0,
+                                        key='comparison_distance')
+        comparison_plane = st.selectbox('Section for comparison beam diagrams', [0, 90],
+                                        format_func=lambda plane: f'C{plane}–C{plane + 180}',
+                                        key='comparison_beam_plane')
+        comparison_rows = [distance_rows(result, np.linspace(comparison_distance / 5,
+                            comparison_distance, 5)) for result in polar_results]
+        beam_label = f'C{comparison_plane}-C{comparison_plane + 180}'
+        transverse_limit = max((abs(row[key]) for rows in comparison_rows for row in rows
+                                for key in (f'{beam_label} left [m]', f'{beam_label} right [m]')
+                                if row[key] is not None), default=1.0)
+        for column, label, rows, item in zip(st.columns(2), ('Reference', 'Candidate'),
+                                             comparison_rows, (ref, cand)):
+            column.subheader(label)
+            column.plotly_chart(beam_cone_figure(rows, comparison_plane,
+                               item.symmetry == 'radial', transverse_limit),
+                               width='stretch', theme=None,
+                               key=f'comparison_beam_{label.lower()}')
+        st.caption('Both diagrams use the same distance and transverse scale. Widths project the '
+                   'half-intensity boundaries of the selected native C section; ellipses are schematic '
+                   'and appear only for radial symmetry. On-axis lux uses a far-field point-source '
+                   'estimate (I at γ=0 divided by distance squared), not average illuminance. '
+                   'Unavailable values are not estimated from missing data.')
         ref_a = shape_matrix(ref)
         from photolab.comparison_ui import (section_comparison, difference_map,
                                             angular_error_profile, zonal_flux_comparison)

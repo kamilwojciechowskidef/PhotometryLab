@@ -14,6 +14,12 @@ do maksimum w danych źródłowych. Nie dopisują brakujących kątów γ.
 
 ## Schemat wiązki w kolejnych odległościach
 
+Schemat stożka wiązki jest dostępny także w porównaniu dwóch opraw. Oba widoki
+używają tych samych pięciu odległości, przekroju C i skali poprzecznej. Są to
+projekcje granic FWHM i oszacowania luksów na osi, a nie symulacja powierzchni
+oświetlanej ani pomiar średnicy plamy. Przy braku FWHM lub przeliczenia na cd
+odpowiednie wartości są jawnie niedostępne.
+
 W sekcji **Beam projection and axial illuminance** schemat pokazuje pięć
 odległości wyznaczonych przez suwak, szerokość wybranego przekroju oraz
 natężenie oświetlenia na osi. Domyślnie są to 2, 4, 6, 8 i 10 m. Granice

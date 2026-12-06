@@ -187,6 +187,57 @@ def beam_schematic_figure(rows, plane, radial=False):
     return figure
 
 
+def beam_cone_figure(rows, plane, radial=False, transverse_limit=None):
+    """Draw a section beam cone with widths and on-axis lux at selected distances."""
+    label = f'C{plane}-C{plane + 180}' if plane is not None else None
+    available = label is not None and all(row[f'{label} width [m]'] is not None for row in rows)
+    distances = [row['Distance [m]'] for row in rows]
+    figure = go.Figure()
+    extent = 1.0
+    if available:
+        left = [row[f'{label} left [m]'] for row in rows]
+        right = [row[f'{label} right [m]'] for row in rows]
+        extent = max(max(abs(value) for value in left + right), 0.01)
+        figure.add_trace(go.Scatter(
+            x=[0] + distances + distances[::-1] + [0],
+            y=[0] + right + left[::-1] + [0], mode='lines',
+            line=dict(color='#d1d5db', width=2), fill='toself',
+            fillcolor='rgba(220,225,230,0.27)', hoverinfo='skip', showlegend=False))
+        centered = radial and all(np.isclose(lo, -hi, rtol=1e-6, atol=1e-9)
+                                  for lo, hi in zip(left, right))
+        ellipse_radius = min(np.diff([0] + distances)) * 0.13
+        for distance, lo, hi, row in zip(distances, left, right, rows):
+            if centered:
+                figure.add_shape(type='circle', x0=distance-ellipse_radius,
+                                 x1=distance+ellipse_radius, y0=lo, y1=hi,
+                                 line=dict(color='#f8fafc', width=1.5),
+                                 fillcolor='rgba(255,255,255,0.07)')
+            else:
+                figure.add_shape(type='line', x0=distance, x1=distance,
+                                 y0=lo, y1=hi, line=dict(color='#f8fafc', width=1.5))
+            width_label = 'Diameter' if centered else 'Section width'
+            figure.add_annotation(x=distance, y=hi + extent * 0.13,
+                                  text=f"{width_label}<br>{row[f'{label} width [m]']:.2f} m",
+                                  showarrow=False, font=dict(color=TEXT, size=11))
+    limit = max(extent, transverse_limit or 0.0, 0.01)
+    figure.add_trace(go.Scatter(x=distances, y=[0] * len(distances),
+                                mode='lines+markers', showlegend=False,
+                                line=dict(color='#e2e8f0', dash='dot'),
+                                marker=dict(color='#f8fafc', size=5),
+                                hoverinfo='skip'))
+    for row in rows:
+        lux = row['Axial illuminance [lx]']
+        figure.add_annotation(x=row['Distance [m]'], y=-limit * 1.27,
+                              text='On axis<br>' + ('unavailable' if lux is None else f'{lux:.1f} lx'),
+                              showarrow=False, font=dict(color=TEXT, size=11))
+    _readable_layout(figure)
+    figure.update_layout(title='Beam projection and axial illuminance', height=470,
+                         showlegend=False, xaxis=dict(title='Axial distance [m]',
+                         tickvals=distances, range=[-distances[0] * .2, distances[-1] + distances[0] * .35]),
+                         yaxis=dict(title='Transverse position [m]', range=[-limit * 1.65, limit * 1.65]))
+    return figure
+
+
 def render_diagnostics(st, items, selected=None):
     st.subheader('Single-luminaire photometric diagnostics')
     if not items:
@@ -261,7 +312,7 @@ def render_diagnostics(st, items, selected=None):
         if available_planes:
             plane = st.selectbox('Section for beam diagram', available_planes,
                                  format_func=lambda p: f'C{p}-C{p + 180}', key='diagnostic_diagram_plane')
-        st.plotly_chart(beam_schematic_figure(rows, plane, item.symmetry == 'radial'),
+        st.plotly_chart(beam_cone_figure(rows, plane, item.symmetry == 'radial'),
                         width='stretch', theme=None)
         st.caption('The diagram is schematic; axis scales are independent. Widths project the '
                    'half-intensity boundaries in the selected section, not a half-illuminance '
