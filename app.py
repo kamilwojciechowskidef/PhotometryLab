@@ -18,6 +18,7 @@ from photolab.database import DatabaseError, database_url, register_file_import
 from photolab.database import list_catalogue, load_stored_photometries
 from photolab.indexing import rank_catalogue
 from photolab.ml_pipeline import HybridIndex, load_index
+from photolab.ml_ui import choose_cluster_count
 from photolab.identifiers import identify_file
 from photolab.parsers import PhotometryError, load_photometry
 from photolab.quality import assess_quality, rejected_file_report
@@ -586,8 +587,7 @@ with t3:
     if len(eligible) < 3:
         st.info("At least 3 comparable luminaires are required.")
     else:
-        groups = st.slider("Number of KMeans groups", min_value=2, max_value=min(6, len(eligible)-1),
-                           value=min(3, len(eligible)-1))
+        groups = choose_cluster_count(st, len(eligible))
         xy, clusters, anomalies, explained = embedding(eligible, groups)
         ml_data = pd.DataFrame({
             "File": [i.filename for i in eligible], "PC1": xy[:,0], "PC2": xy[:,1],
