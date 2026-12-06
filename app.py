@@ -1,4 +1,4 @@
-"""Local Streamlit UI for reproducible photometric file comparisons."""
+﻿"""Local Streamlit UI for reproducible photometric file comparisons."""
 from __future__ import annotations
 
 import numpy as np
@@ -366,26 +366,18 @@ with t1:
         col_b.metric("Weighted RMSE", f"{score.rmse:.4f}")
         col_c.metric("Aligned rotation", f"{score.rotation_deg}°")
         ref_a = shape_matrix(ref)
-        cand_a = np.roll(shape_matrix(cand), score.rotation_deg // 10, axis=0)
-        fig = go.Figure()
-        for idx, plane in ((0, "C0"), (9, "C90")):
-            fig.add_trace(go.Scatter(x=GAMMA_GRID, y=ref_a[idx], mode="lines+markers",
-                                     name=f"Reference · {plane}"))
-            fig.add_trace(go.Scatter(x=GAMMA_GRID, y=cand_a[idx], mode="lines",
-                                     line=dict(dash="dash"), name=f"Candidate · {plane}"))
-        fig.update_layout(title="Cross-section comparison after rotation alignment", height=430,
-                          xaxis_title="Gamma angle γ [°]", yaxis_title="Intensity / maximum [-]",
-                          legend=dict(orientation="h", y=-0.3), margin=dict(l=20,r=20,t=50,b=20))
-        st.plotly_chart(fig, width='stretch')
-        st.caption("Each luminaire matrix is independently scaled to maximum = 1. "
-                   "Comparison: C every 10°, γ = 0–90° every 5°. Angular weights: sin(γ). "
-                   "Rotation is aligned by minimizing RMSE.")
+        from photolab.comparison_ui import section_comparison, difference_map
+        st.plotly_chart(section_comparison(ref, cand, score.rotation_deg), width='stretch')
+        st.caption('Reference (blue) and candidate (orange) after C rotation alignment. Negative γ denotes '
+                   'the opposite C direction. Diamonds mark section maxima; crosses mark half-maximum '
+                   'boundaries where a single FWHM exists. Each file is independently normalized to its '
+                   'maximum on the interpolated comparison grid (C every 10°, γ = 0–90° every 5°). '
+                   'FWHM here is computed on that grid, so it may differ from native-grid diagnostics.')
         h = go.Figure(data=go.Heatmap(x=GAMMA_GRID, y=C_GRID, z=ref_a,
                                       colorbar=dict(title="I / Imax"), colorscale="Viridis"))
         h.update_layout(title=f"Distribution map · {ref.filename}", height=360,
                         xaxis_title="γ [°]", yaxis_title="C [°]", margin=dict(l=20,r=20,t=50,b=20))
         st.plotly_chart(h, width='stretch')
-        from photolab.comparison_ui import difference_map
         difference_modes = ['Normalized shape']
         if ref.to_cd is not None and cand.to_cd is not None:
             difference_modes.append('Absolute intensity [cd]')

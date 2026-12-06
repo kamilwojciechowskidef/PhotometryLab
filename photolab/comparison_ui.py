@@ -2,8 +2,56 @@
 
 import numpy as np
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 
 from .analysis import C_GRID, GAMMA_GRID, sample, shape_matrix
+from .diagnostics import half_maximum_width
+
+
+def section_comparison(reference, candidate, rotation_deg: int):
+    """Overlay two aligned, maximum-normalized opposite-plane sections."""
+    reference_values = shape_matrix(reference)
+    candidate_values = np.roll(shape_matrix(candidate), rotation_deg // 10, axis=0)
+    angles = np.r_[-GAMMA_GRID[:0:-1], GAMMA_GRID]
+    figure = make_subplots(rows=2, cols=1, shared_xaxes=True,
+                           subplot_titles=('C0–C180', 'C90–C270'), vertical_spacing=0.16)
+    for row, plane_index in enumerate((0, 9), start=1):
+        opposite = (plane_index + 18) % len(C_GRID)
+        for label, matrix, color, dash in (
+            ('Reference', reference_values, '#38bdf8', 'solid'),
+            ('Candidate', candidate_values, '#fb923c', 'dash'),
+        ):
+            values = np.r_[matrix[opposite, :0:-1], matrix[plane_index]]
+            figure.add_trace(go.Scatter(
+                x=angles, y=values, mode='lines', name=label,
+                legendgroup=label, showlegend=row == 1,
+                line=dict(color=color, dash=dash, width=2),
+                hovertemplate='Signed γ=%{x:.0f}°<br>I / Imax=%{y:.3f}<extra>%{fullData.name}</extra>',
+            ), row=row, col=1)
+            peak_index = int(np.argmax(values))
+            figure.add_trace(go.Scatter(
+                x=[angles[peak_index]], y=[values[peak_index]], mode='markers',
+                marker=dict(color=color, size=9, symbol='diamond'),
+                name=f'{label} peak', legendgroup=label, showlegend=False,
+                hovertemplate='Peak: γ=%{x:.0f}°, I / Imax=%{y:.3f}<extra>%{fullData.name}</extra>',
+            ), row=row, col=1)
+            axis_consistent = np.allclose(matrix[:, 0], matrix[0, 0], rtol=1e-3, atol=1e-8)
+            beam = half_maximum_width(angles, values) if axis_consistent else None
+            if beam is not None and beam.width_deg is not None:
+                figure.add_trace(go.Scatter(
+                    x=[beam.left_deg, beam.right_deg],
+                    y=[values[peak_index] / 2] * 2, mode='markers',
+                    marker=dict(color=color, size=9, symbol='x'),
+                    name=f'{label} FWHM {beam.width_deg:.1f}°',
+                    legendgroup=label, showlegend=False,
+                    hovertemplate='Half-maximum boundary: γ=%{x:.1f}°<extra>%{fullData.name}</extra>',
+                ), row=row, col=1)
+        figure.update_yaxes(title_text='I / Imax [-]', rangemode='tozero', row=row, col=1)
+    figure.update_xaxes(title_text='Signed γ [°]', row=2, col=1)
+    figure.update_layout(title='Aligned cross-section comparison', height=660,
+                         legend=dict(orientation='h', y=-0.12),
+                         margin=dict(l=60, r=20, t=75, b=70))
+    return figure
 
 
 def difference_map(reference, candidate, rotation_deg: int, absolute: bool = False):
