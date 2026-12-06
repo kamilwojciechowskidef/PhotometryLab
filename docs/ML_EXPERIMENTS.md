@@ -17,3 +17,17 @@ Status: zaimplementowany i przetestowany na próbce rzeczywistej. Eksport w wers
 ## 2026-12-06 — PCA na zamrożonym podziale eksportu
 
 Status: pipeline zaimplementowany i przetestowany; wynik jest pilotem technicznym. `photolab.ml_train_export` sprawdza sumy eksportu i przypisań, dopasowuje PCA wyłącznie na treningu, liczy błąd rekonstrukcji na walidacji i zapisuje test bez liczenia jego metryk. Polecenie: `.venv/Scripts/python.exe -m photolab.ml_train_export --source experiments/runs/export-pilot-products-20261206 --split experiments/runs/split-pilot-20261206 --output experiments/runs/pca32-export-pilot-run3-20261206 --components 32`. PCA-32: 211 wektorów treningowych, 71 walidacyjnych, 72 testowe; błąd rekonstrukcji walidacji 0,00134762, suma wyjaśnionej wariancji treningowej 0,99358. Lokalny `run.json` zapisuje sumy wejść, skróty kodu, wersje bibliotek, sprzęt, ziarno i czas; pomiar dopasowania i transformacji 0,074 s w tym uruchomieniu, bez odczytu i walidacji danych. Indeks zapisuje również reprezentacje testowe do przyszłego porównania wyszukiwania, ale nie używa ich do dopasowania PCA ani wyboru liczby składowych. Ze względu na kolejność ID w eksporcie oraz małą próbę wynik nie mierzy uogólnienia na cały katalog.
+
+## 2026-12-06 — porównanie liczby składowych PCA
+
+Status: porównanie wykonane na rzeczywistym pilocie; nie jest walidacją dla pełnego katalogu. Polecenie: `.venv/Scripts/python.exe -m photolab.ml_compare_pca --source experiments/runs/export-pilot-products-20261206 --split experiments/runs/split-pilot-20261206 --output experiments/runs/pca-dimensions-final-20261206`. Wszystkie warianty korzystają z tych samych 211 wektorów treningowych, 20 pierwszych zapytań walidacyjnych i katalogu 282 wektorów (trening + walidacja). Test i wykluczone grupy nie uczestniczą w doborze wariantu. Recall oznacza odzyskanie dokładnego top-10 ważonego RMSE z dopasowaniem obrotu C przez pulę sąsiadów PCA; nie jest miarą zgodności z ocenami ekspertów. Wyniki per zapytanie są w lokalnym `per_query.csv`, a modele, sumy kontrolne i konfiguracja w katalogu eksperymentu.
+
+| Składowe | Wyjaśniona wariancja treningu | RMSE rekonstrukcji walidacji | Recall top-10, pula 25 | Pula 50 | Pula 100 |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 93,35% | 0,002537 | 0,960 | 0,965 | 0,990 |
+| 16 | 97,56% | 0,001880 | 0,950 | 0,960 | 0,990 |
+| 32 | 99,36% | 0,001348 | 0,950 | 0,960 | 0,985 |
+| 64 | 99,96% | 0,000979 | 0,950 | 0,950 | 0,975 |
+| 128 | 99,9997% | 0,000664 | 0,950 | 0,960 | 0,975 |
+
+Błąd rekonstrukcji maleje wraz z liczbą składowych, lecz odzyskanie top-10 w tej próbce nie rośnie. Przy puli 25 PCA-8 przewyższyło PCA-128 tylko na 2 z 20 zapytań; na pozostałych 18 wynik był równy. Różnica odpowiada dwóm pozycjom z 200 możliwych i nie uzasadnia wniosku o przewadze PCA-8 w całym katalogu. Krótkich czasów dopasowania (około 0,015–0,085 s) i wyszukania pojedynczego sąsiada nie należy ekstrapolować na większą bazę ani traktować jako stabilnego benchmarku wydajności. Następny krok: większa, zróżnicowana próba i porównanie PCA z LSH oraz rankingiem pełnym na identycznych zapytaniach.

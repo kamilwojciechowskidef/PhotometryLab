@@ -10,6 +10,8 @@ Podział ograniczonego eksportu: `.venv\Scripts\python.exe -m photolab.ml_split 
 
 Trening PCA na tym podziale: `.venv\Scripts\python.exe -m photolab.ml_train_export --source experiments\runs\export-pilot --split experiments\runs\split-pilot --output experiments\runs\pca-export-pilot --components 32`. Zapisuje indeks NPZ, metadane i `run.json`; model dopasowuje tylko na części treningowej. Część testowa nie ma obliczonych metryk. Nowy katalog wyjściowy jest wymagany.
 
+Porównanie PCA-8/16/32/64/128 na tym samym podziale: `.venv\Scripts\python.exe -m photolab.ml_compare_pca --source experiments\runs\export-pilot --split experiments\runs\split-pilot --output experiments\runs\pca-comparison`. Zapisuje modele, `summary.csv`, `per_query.csv` i `comparison.json`. Mierzy odzyskanie dokładnego rankingu RMSE w części walidacyjnej, bez oceny części testowej; zakres wniosków opisuje [dziennik eksperymentów](docs/ML_EXPERIMENTS.md).
+
 Po zamrożeniu ocen próby testowej `.venv\Scripts\python.exe -m photolab.ml_evaluate` porównuje RMSE, cosinus i PCA w obrębie ocenionych kandydatów. Zakres interpretacji i wyniki opisuje [raport](docs/ML_HOLDOUT_RESULTS.md).
 
 Pierwszy offline moduł PCA i eksploracji metod bez nadzoru: `.venv\Scripts\python.exe -m photolab.ml_train --sample-size 2000 --components 32 --output experiments\runs\pca32-v5`, następnie `python -m photolab.ml_explore --artifact experiments\runs\pca32-v5`, `python -m photolab.ml_stability --artifact experiments\runs\pca32-v5` oraz `python -m photolab.ml_benchmark --artifact experiments\runs\pca32-v5`. Trening wymaga lokalnych plików par do wykluczenia ręcznie ocenionych kształtów. Artefakty nie są dodawane do Git. Kontrakt, wyniki i ograniczenia: [docs/ML_SPEC_PROGRESS.md](docs/ML_SPEC_PROGRESS.md).
