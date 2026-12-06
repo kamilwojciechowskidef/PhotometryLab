@@ -2,7 +2,9 @@
 
 Pilotaż ML (2026-12-06): audyt lokalnej bazy, odtwarzalny dobór 16 zapytań i 96 par oraz komplet ręcznych ocen opisano w [ML_PROTOCOL.md](ML_PROTOCOL.md) i [ML_PILOT_RESULTS.md](ML_PILOT_RESULTS.md). Wyniki pilotażu nie są końcowym pomiarem trafności.
 
-Próba testowa (2026-12-06): przygotowano 16 nowych zapytań i 128 nieocenionych par wybranych przez RMSE, cosinus, LSH i pseudolosową kontrolę; szczegóły w [ML_PROTOCOL.md](ML_PROTOCOL.md). Następny krok: ręczna ocena, zamrożenie ocen i analiza rankingu w obrębie ocenionej puli.
+Próba testowa (2026-12-06): przygotowano 16 nowych zapytań i 128 par wybranych przez RMSE, cosinus, LSH i pseudolosową kontrolę; szczegóły w [ML_PROTOCOL.md](ML_PROTOCOL.md).
+
+Aktualizacja (2026-12-06): oceniono 128/128 par i wykonano ograniczone porównanie rankingów RMSE, cosinusa i PCA-16. Wyniki oraz istotny wpływ sposobu doboru kandydatów opisano w [ML_HOLDOUT_RESULTS.md](ML_HOLDOUT_RESULTS.md). Dalszy etap: protokół oceny wyników metod z pełnego katalogu; obecna próba nie wystarcza do końcowych wniosków o skuteczności wyszukiwania.
 
 Ten dokument definiuje proponowaną kolejność działań, a nie zadania wykonane. Aktualny stan wyjściowy: MVP 0.1, 13 testów automatycznych przechodziło 2026-10-10 w środowisku przekazania.
 

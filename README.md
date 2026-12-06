@@ -4,6 +4,8 @@ A prototype application developed for a master's thesis: **“Comparative analys
 
 Lokalny ekran oceny par: `.venv\Scripts\python.exe -m streamlit run review_app.py`. Pozwala wybrać pilotaż lub oddzielną próbę testową, korzysta z lokalnej bazy PostgreSQL i zapisuje oceny każdego zbioru osobno; szczegóły w [protokole ML](docs/ML_PROTOCOL.md).
 
+Po zamrożeniu ocen próby testowej `.venv\Scripts\python.exe -m photolab.ml_evaluate` porównuje RMSE, cosinus i PCA w obrębie ocenionych kandydatów. Zakres interpretacji i wyniki opisuje [raport](docs/ML_HOLDOUT_RESULTS.md).
+
 The application has a Polish interface and runs **locally**. It requires no account or external API. It imports IES (.ies) and EULUMDAT (.ldt) files, aligns luminous intensity distributions, displays similarity rankings and visualizations, and includes an experimental PCA, KMeans, and Isolation Forest module.
 
 **Similarity in distribution shape does not establish luminaire equivalence.** PhotometryLab is a research prototype. It is not certified lighting design software or an automated replacement selection system.
