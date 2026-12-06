@@ -98,27 +98,44 @@ def candidate_file_ids(
     reference: Photometry,
     *,
     max_candidates: int = 10_000,
+    unique_shapes: bool = False,
 ) -> tuple[FeatureSet, list[int]]:
-    """Return an LSH candidate pool, never a claim of exhaustive nearest neighbours."""
+    """Return an LSH pool; optionally keep one file per digest and omit the query shape.
+
+    Unique mode reads at most 10 times the requested count, capped at 20,000 raw
+    rows. Sparse or duplicate-heavy LSH buckets may yield fewer unique shapes.
+    """
     if not 1 <= max_candidates <= 20_000:
         raise ValueError("Candidate limit must be between 1 and 20,000.")
     feature = build_feature(reference)
     bucket_conditions = " OR ".join(f"bucket_{index} = %s" for index in range(8))
     score = " + ".join(f"(bucket_{index} = %s)::int" for index in range(8))
+    raw_limit = min(20_000, max_candidates * 10) if unique_shapes else max_candidates
     try:
         with psycopg.connect(url, connect_timeout=10) as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
                     f"""
-                    SELECT file_id
+                    SELECT file_id, feature_digest
                     FROM photolab.feature_sets
                     WHERE algorithm_version = %s AND ({bucket_conditions})
                     ORDER BY ({score}) DESC, file_id
                     LIMIT %s
                     """,
-                    (FEATURE_VERSION, *feature.buckets, *feature.buckets, max_candidates),
+                    (FEATURE_VERSION, *feature.buckets, *feature.buckets, raw_limit),
                 )
-                return feature, [row[0] for row in cursor.fetchall()]
+                rows = cursor.fetchall()
+                if not unique_shapes:
+                    return feature, [row[0] for row in rows]
+                seen = {feature.digest}
+                selected = []
+                for file_id, digest in rows:
+                    if digest not in seen:
+                        seen.add(digest)
+                        selected.append(file_id)
+                        if len(selected) == max_candidates:
+                            break
+                return feature, selected
     except psycopg.Error as error:
         raise DatabaseError("PostgreSQL candidate lookup failed.") from error
 
@@ -134,7 +151,8 @@ def rank_catalogue(
     """Rank only retrieved candidates with the existing exact comparison code."""
     if not 1 <= result_limit <= 500:
         raise ValueError("Result limit must be between 1 and 500.")
-    _, candidate_ids = candidate_file_ids(url, reference, max_candidates=max_candidates)
+    _, candidate_ids = candidate_file_ids(url, reference, max_candidates=max_candidates,
+                                          unique_shapes=True)
     candidates = load_stored_photometries(url, candidate_ids)
     ranked = [
         (file_id, compare(reference, item, allow_rotation))

@@ -67,3 +67,16 @@ Status: porównanie selekcji kandydatów wykonane na rzeczywistych danych; nie j
 Przy puli 25 sparowana różnica PCA minus LSH wynosi 0,313; bootstrap 10 000 resamplowań 100 zapytań, ziarno 42, dał orientacyjny przedział 95% [0,254; 0,374]. Wynik wspiera PCA jako skuteczniejszą selekcję kandydatów **w tym korpusie i przy tej miarze referencyjnej**. Nie dowodzi zgodności z ocenami ekspertów ani przewagi w całej bazie. Mediana lokalnego pełnego rankingu wyniosła około 0,099 s na zapytanie, mediana wyszukania PCA około 0,0013 s, a lokalnego dopasowania pasm LSH około 0,0022 s przy puli 25; dodatkowy dokładny ranking 25 kandydatów trwał zwykle poniżej 0,001 s. Są to orientacyjne czasy pojedynczego uruchomienia bez odczytu PostgreSQL, ekstrakcji cech, serializacji i części kosztów budowy indeksu; nie należy ich traktować jako porównania produkcyjnej latencji. Dane per zapytanie, rozmiary pul i czasy są w ignorowanym przez Git `per_query.csv`.
 
 Ograniczenia: zredukowany katalog zawiera po jednym reprezentancie `feature_digest`, więc rzeczywista kwerenda LSH na 1,49 mln cech może mieć inną selektywność i czas. Pełny ranking tu oznacza 8874 kształty, a nie całą bazę. Dobór PCA-16 nastąpił na walidacji; część testowa nie była otwierana. Następne kroki: audyt producentów i rodzin względem bazy oraz osobny pomiar online LSH na zamrożonych zapytaniach bez modyfikowania testu.
+
+## 2026-12-06 — audyt kwerendy LSH w PostgreSQL
+
+Status: pomiar wykonany w trybie tylko do odczytu na rzeczywistej bazie; zapytania pochodzą z walidacji, test nie był otwierany. `photolab.ml_lsh_online_audit` używa tych samych ośmiu kodów pasm i kolejności co `candidate_file_ids`, lecz pobiera także `feature_digest` do pomiaru powtórzeń. Polecenia z `--artifact experiments/runs/pca-dimensions-strata-100q-20261206/pca-16 --query-count 30`: osobno `--limit 100 --output experiments/runs/lsh-online-30q-20261206` oraz `--limit 1000 --output experiments/runs/lsh-online-30q-limit1000-20261206`. Wyniki dotyczą 30 zapytań rozłożonych po walidacji i obejmują tylko czas kwerendy po nawiązaniu połączenia.
+
+| Surowy limit | Mediana czasu | 95. percentyl czasu | Mediana różnych kształtów | Minimum różnych kształtów | Zapytania zawierające wzorzec |
+|---:|---:|---:|---:|---:|---:|
+| 100 | 0,465 s | 1,040 s | 30,5 | 1 | 19/30 |
+| 1000 | 0,470 s | 1,109 s | 252,5 | 4 | 27/30 |
+
+Duplikaty `feature_digest` istotnie zajmują pulę wyników pełnego katalogu; zwiększenie limitu nie gwarantuje zadanej liczby różnych kształtów. W `indexing.py` dodano opcję `unique_shapes`, która zachowuje pierwszego reprezentanta skrótu w kolejności LSH i usuwa kształt wzorca. `rank_catalogue` używa jej domyślnie. Odczyt surowy nadal jest dostępny dla dotychczasowych wywołań `candidate_file_ids`. Unikalny tryb pobiera do dziesięciu razy więcej surowych rekordów, maksymalnie 20 000; może zwrócić mniej niż żądany limit. Zmiana nie jest dowodem lepszej trafności fotometrycznej i wymaga osobnego pomiaru latencji aplikacji oraz wpływu na ranking. Nie wykonywano importu ani zapisu do PostgreSQL.
+
+Kontrola rzeczywistego pliku ID `350960`: `candidate_file_ids(..., max_candidates=100, unique_shapes=True)` zwróciło 100 różnych kształtów bez pliku wzorca w 0,331 s. To pojedynczy pomiar po nawiązaniu połączenia i nie zastępuje testu rozkładu czasów dla wielu zapytań.

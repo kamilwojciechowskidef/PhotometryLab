@@ -61,6 +61,19 @@ def test_candidate_lookup_rejects_unbounded_request():
         candidate_file_ids("unused", reference, max_candidates=20_001)
 
 
+def test_unique_candidate_lookup_removes_reference_and_duplicate_shapes(monkeypatch):
+    reference = load_photometry("reference.ies", make_ies("Test", "oval"))
+    from photolab.features import build_feature
+    digest = build_feature(reference).digest
+    cursor = CandidateCursor([(1, digest), (2, "same"), (3, "same"),
+                              (4, "other"), (5, "last")])
+    monkeypatch.setattr("photolab.indexing.psycopg.connect", lambda *args, **kwargs: CandidateConnection(cursor))
+    _, ids = candidate_file_ids("unused", reference, max_candidates=2, unique_shapes=True)
+    assert ids == [2, 4]
+    assert cursor.parameters[-1] == 20
+    assert "feature_digest" in cursor.statement
+
+
 def test_exact_ranking_keeps_same_filename_when_records_differ(monkeypatch):
     reference = load_photometry("same.ies", make_ies("Reference", "narrow"))
     candidate = load_photometry("same.ies", make_ies("Candidate", "wide"))
