@@ -1,0 +1,59 @@
+# Protokół pierwszego eksperymentu ML
+
+Status: plan eksperymentu, bez wyników empirycznych.
+
+## Cel
+
+Sprawdzić, czy reprezentacja uczona na rzeczywistych rozsyłach poprawia wyszukiwanie podobnych kształtów względem istniejącego ważonego RMSE i cosinusa. Grupowanie i wykrywanie anomalii oceniać oddzielnie. Podobieństwo kształtu nie oznacza zamienności opraw.
+
+## Zbiór badawczy
+
+1. Zapisz pochodzenie, warunki wykorzystania, identyfikator pliku SHA-256, producenta, identyfikator produktu, format i wynik kontroli jakości.
+2. Do porównań kształtu dopuszczaj tylko pliki z pełnym zakresem wymaganym przez siatkę C 0–350° co 10° i γ 0–90° co 5°, które przechodzą parser i `shape_matrix`. Raportuj liczbę odrzuconych plików według przyczyny. Nie uzupełniaj brakujących pomiarów.
+3. Usuń identyczne pliki po SHA-256. Wykryj też powtarzające się rozsyły po wersjonowanym `feature.digest`; zachowaj ich metadane do audytu, ale nie licz kopii jako niezależnych przykładów w ocenie.
+4. Oddziel próbę do projektowania i strojenia od zamrożonej próby testowej. Grupuj warianty tego samego produktu i powtarzające się rozsyły po jednej stronie podziału. Raportuj liczbę producentów i produktów w każdym podzbiorze. Jeśli badamy przenoszenie między producentami, zastosuj dodatkowy podział według producenta.
+
+## Reprezentacja i metody
+
+- Punkt odniesienia: istniejący ważony RMSE i cosinus z opcjonalnym obrotem C. Zapisz ustawienie obrotu oraz wersję siatki.
+- Pierwsza reprezentacja ML: obecny 684-wymiarowy wektor `weighted_shape_vector`; porównaj z wariantem redukcji PCA i odległością w przestrzeni PCA. Liczbę składowych dobierz wyłącznie na próbie do strojenia. PCA jest metodą nienadzorowaną, a samo jej użycie nie dowodzi poprawy rankingu.
+- KMeans i Isolation Forest traktuj jako osobne zadania eksploracyjne. Nie używaj etykiet klastrów jako prawdy odniesienia dla wyszukiwania.
+- Obecny indeks LSH jest filtrem kandydatów przed dokładnym rankingiem, a nie modelem oceny podobieństwa. Mierz jego recall względem pełnego rankingu osobno od trafności rankingu.
+
+## Prawda odniesienia i metryki
+
+Przygotuj oceniony przez człowieka zestaw zapytań i kandydatów, z definicją skali podobieństwa kształtu. Zapisz również przypadki sporne i sposób ich rozstrzygnięcia. Dopiero wtedy licz Precision@k, Recall@k lub nDCG@k. Bez ocenionych par raportuj tylko rozkłady odległości, stabilność, czas i przykłady jakościowe, bez deklarowania trafności.
+
+Dla każdego zapytania wyklucz ten sam plik, powtórzenia tego samego rozsyłu oraz warianty tego samego produktu, jeśli nie są przedmiotem pytania badawczego. Porównuj metody na tych samych zapytaniach i zbiorze kandydatów. Raportuj średnią, rozrzut po zapytaniach i przypadki błędów. Czas mierz osobno dla budowy cech, indeksowania i zapytania.
+
+## Odtwarzalność
+
+Zapisz wersję kodu, wersję cech, listę identyfikatorów próby, kryteria filtracji, seed, parametry modeli, wersje bibliotek i konfigurację sprzętu. Próbki `examples/DEMO_*` służą wyłącznie do testów technicznych.
+
+## Warunek rozpoczęcia pomiaru skuteczności
+
+Potwierdzony zbiór rzeczywistych plików, działający eksport identyfikatorów i cech oraz oznaczone zapytania z ocenami ekspertów. Bez tych elementów można uruchomić pilotaż techniczny, ale nie badanie skuteczności.
+
+## Audyt katalogu lokalnego, 6 grudnia 2026
+
+Zapytania tylko do odczytu wykazały 1 551 720 unikalnych plików po SHA-256, 1 491 513 zapisanych fotometrii i 1 486 853 cech bieżącej wersji. Statusy jakości: 1 180 439 `valid`, 306 414 `valid with limitations`, 4 692 `incomplete`, 515 `unsupported`, 59 660 `damaged`. Wszystkie rekordy z cechą mają status dopuszczający porównanie kształtu: 1 314 990 IES oraz 171 863 LDT. W tabeli cech jest 441 413 różnych skrótów znormalizowanego kształtu. Oznacza to wiele powtarzających się reprezentacji i konieczność grupowania ich przy podziale danych. Liczby opisują stan bazy w chwili audytu; nie potwierdzają niezależności produktów ani poprawności etykiet.
+
+Pierwszą, deterministyczną próbkę zapytań eksportuje `python -m photolab.ml_sample --per-format 8 --output benchmark/ml_query_sample.csv`. Skrypt używa tylko odczytu, wybiera jeden plik na skrót kształtu i zapisuje identyfikatory oraz dostępne metadane. Katalog `benchmark/` jest ignorowany przez Git ze względu na dane producentów. Ta próbka służy do ręcznego doboru kandydatów i ocen; samych zapytań nie można użyć do obliczenia Precision@k.
+
+## Pilotaż oceny par
+
+To samo polecenie zapisuje `benchmark/ml_candidate_pairs.csv`: sześć par na zapytanie (dwie bliskie, dwie środkowe i dwie z końca ograniczonej puli LSH). Powtarzające się skróty kształtu i skróty wszystkich zapytań są wykluczone. Kolumna `screening_distance` opisuje odległość używaną do doboru, a nie ocenę ekspercką. Pula LSH jest przybliżona, więc kategoria `pool_edge` nie oznacza odległego sąsiada w całej bazie. Przy ręcznej ocenie warto ukryć `selection_band` i `screening_distance` przed oceniającym.
+
+Proponowana skala pola `human_shape_rating`: 0 — wyraźnie różny kształt, 1 — częściowe podobieństwo, 2 — duże podobieństwo, 3 — praktycznie ten sam kształt rozsyłu. Puste pole oznacza brak oceny, a nie zero. W `review_notes` zapisuj przyczyny wątpliwości, zwłaszcza orientację, asymetrię lub brak metadanych. Przed obliczaniem metryk rankingowych trzeba uzgodnić próg trafności i rozstrzygnąć sporne pary.
+
+## Lokalny ekran oceny
+
+Uruchom w katalogu projektu: `.venv\Scripts\python.exe -m streamlit run review_app.py`. Ekran czyta `benchmark/ml_candidate_pairs.csv` i fotometrie z lokalnej bazy PostgreSQL. Pokazuje dwa wykresy przekrojów C oraz pełne mapy C × γ; obrót kandydata służy wyłącznie oglądaniu. Kategorie doboru i odległość przesiewowa nie są pokazywane oceniającemu. Oceny są zapisywane atomowo do `benchmark/ml_human_ratings.csv`, bez zmiany pliku źródłowego par lub bazy. Ekran wznawia pierwszą nieocenioną parę i pozwala poprawić wcześniejsze wpisy. Zachowaj kopię pliku ocen przed zmianą lub ponownym wygenerowaniem próbki.
+
+## Próba testowa po pilotażu
+
+Po zakończeniu pilotażu przygotowano oddzielną, nieocenioną próbkę: `benchmark/ml_holdout_queries.csv` i `benchmark/ml_holdout_pairs.csv`. Skrypt `python -m photolab.ml_test_sample` wybrał 16 nowych zapytań (8 IES, 8 LDT) oraz po 8 kandydatów na zapytanie. Wykluczył wszystkie skróty kształtu z pilotażu i powtórzenia kształtu w obrębie jednego zapytania. Nie nadpisuje istniejących plików próby.
+
+Na każde zapytanie przypadają 2 kandydaci o najmniejszym ważonym RMSE, 2 o największym cosinusie w deterministycznej puli 1370 rekordów, 2 z puli LSH oraz 2 pseudolosowe kontrole z puli 1370 rekordów. RMSE i cosinus uwzględniają obrót C co 10°; selekcja w puli LSH wykorzystuje dwa pasma indeksu. Dobór nie jest pełnym przeszukaniem 1,5 mln plików. Cztery grupy służą zgromadzeniu zróżnicowanych ocen; ich etykiety są ukryte w ekranie. Po selekcji zweryfikowano: 128 par, 0 wspólnych skrótów z pilotażem, 0 par o identycznym kształcie oraz 0 par o tym samym oznaczeniu produktu.
+
+W ekranie wybierz **Próba testowa**. Oceny zapiszą się osobno do `benchmark/ml_holdout_ratings.csv`. Zamrożone pliki mają SHA-256: zapytania `deea7439e295bc8d482f7cae008ceedde85db6f4ed654e093e90364f7005fc49`, pary `4e41b274e41592655ebda4179c9629117970bbd2dddd8439dedf1ad2bf14ffef`. Ponieważ kandydaci są zebrani przez kilka metod, późniejsza ocena rankingu jest możliwa **w obrębie tych ośmiu ocenionych kandydatów na zapytanie**. Nie utożsamiaj jej z Precision@k ani Recall@k dla całego katalogu; pełna ocena wymaga osobnego protokołu anotacji wyników z całej bazy.

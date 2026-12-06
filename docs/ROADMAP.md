@@ -1,5 +1,9 @@
 # Plan rozwoju PhotometryLab
 
+Pilotaż ML (2026-12-06): audyt lokalnej bazy, odtwarzalny dobór 16 zapytań i 96 par oraz komplet ręcznych ocen opisano w [ML_PROTOCOL.md](ML_PROTOCOL.md) i [ML_PILOT_RESULTS.md](ML_PILOT_RESULTS.md). Wyniki pilotażu nie są końcowym pomiarem trafności.
+
+Próba testowa (2026-12-06): przygotowano 16 nowych zapytań i 128 nieocenionych par wybranych przez RMSE, cosinus, LSH i pseudolosową kontrolę; szczegóły w [ML_PROTOCOL.md](ML_PROTOCOL.md). Następny krok: ręczna ocena, zamrożenie ocen i analiza rankingu w obrębie ocenionej puli.
+
 Ten dokument definiuje proponowaną kolejność działań, a nie zadania wykonane. Aktualny stan wyjściowy: MVP 0.1, 13 testów automatycznych przechodziło 2026-10-10 w środowisku przekazania.
 
 Aktualizacja dokumentacji (2026-10-10): w [README](../README.md) doprecyzowano normalizację, metryki, obrót, ranking, jednostki i ograniczenia walidacji zakresu C. Jest to opis obecnej implementacji, nie ukończenie audytu P0 ani potwierdzenie zgodności formatowej.
