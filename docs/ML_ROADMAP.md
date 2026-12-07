@@ -6,7 +6,7 @@ Stan: 7 grudnia 2026. Statusy oznaczają: wykonane, przetestowane, wymagające w
 
 1. **Zamknąć wybór wariantu** — roboczo Fourier-PCA-32 i 100 kandydatów; ograniczony audyt błędów walidacyjnych opisano w `ML_EXPERIMENTS.md`. Nie rozpoczynać kolejnej szerokiej serii strojenia na tych samych zapytaniach.
 2. **Ustalić i zamrozić protokół** — porównanie pełnego rankingu, LSH i Fourier-PCA na identycznych zapytaniach, korpusie i zasadach wykluczania, z jawnym rozliczeniem czasu i pamięci. Projekt poniżej wymaga implementacji i sprawdzenia przed użyciem zbioru testowego.
-3. **Przeprowadzić niezależną ocenę testową** — po zamrożeniu protokołu wykonać porównanie i opublikować wyniki per zapytanie, rozkład recall oraz ograniczenia; nie dostrajać modelu na podstawie tych wyników.
+3. **Niezależna ocena testowa — wykonana** — po zamrożeniu protokołu porównano 100 zapytań i zapisano wyniki per zapytanie. Fourier-PCA-32 odzyskało pełne top-10 dla każdego z nich; ograniczenia korpusu i metadanych są opisane w `ML_EXPERIMENTS.md`. Nie dostrajać modelu na podstawie tych wyników.
 4. **Sprawdzić skalowalność** — pilot na większej próbce rzeczywistych danych, obejmujący koszt budowy indeksu, pamięć, pobranie danych, wyszukiwanie i dokładny ranking; przed kosztownym rozszerzeniem oszacować zasoby.
 5. **Zbudować kompletny przepływ** — po pozytywnych wynikach połączyć zapisany model i indeks z istniejącym wyszukiwaniem oraz dokładnym rankingiem fotometrycznym.
 6. **Pozostałe cele** — grupowanie, wykrywanie nietypowych rozsyłów i porównanie autoenkodera z PCA; osobno rozszerzyć rzeczywiste oceny eksperckie.

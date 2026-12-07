@@ -237,3 +237,17 @@ Wspólne polecenie walidacyjne: `.venv/Scripts/python.exe -m photolab.ml_validat
 Wersja z dokładnym rankingiem wybranych kandydatów: to samo polecenie z `--output experiments/runs/comparison-shared-rerank-100q-20261207 --query-count 100`. Dla 8840 kształtów treningowych i walidacyjnych, puli do 100 oraz wspólnych wykluczeń uzyskano recall końcowego top-10: PCA 0,695, LSH 0,520 i Fourier-PCA-32 1,000. Recall końcowy jest równy recall puli dla wszystkich zapytań; 11 zapytań LSH miało mniej niż 100 dostępnych kandydatów. Nie jest to ocena ekspercka ani niezależna ocena testowa.
 
 Mediana dokładnego rankingu puli Fourier-PCA to 0,00154 s; mediana lokalnego wyszukiwania wraz z filtrowaniem to 0,00909 s. Utworzenie obiektu wyszukiwania zajęło 0,00152 s, a tablica 8840 embeddingów Fourier-PCA-32 zajmuje 1 131 520 bajtów. Liczba bajtów nie obejmuje indeksu, danych wejściowych, tablic pomocniczych ani pamięci procesu. Pomiar dotyczy pełnego sortowania w RAM, bez PostgreSQL i ekstrakcji; czasy metod nie są w pełni porównywalne, ponieważ dla PCA pomiar wyszukania nie obejmuje filtrowania. Wartości zależą od sprzętu i obciążenia i nie są benchmarkiem całego katalogu.
+
+## 2026-12-07 — niezależna ocena testowa wyszukiwania
+
+Protokół oraz kod zamrożono przed wykonaniem oceny w commicie `cf0e864`. Polecenie: `.venv/Scripts/python.exe -m photolab.ml_validation_comparison --source experiments/runs/export-strata-32x500-20261206 --split experiments/runs/split-strata-rotation-20261206 --artifact experiments/runs/pca16-rotation-current-20261207 --fourier experiments/runs/fourier-pca-100q-final2-20261207 --output experiments/runs/comparison-frozen-test-100q-20261207 --partition test`. Wybrano 100 zapytań równomiernie po uporządkowanych ID ze zbioru testowego; korpus liczył 11 099 kształtów treningowych, walidacyjnych i testowych, bez 112 wykluczonych rekordów. Modele nie były ponownie dopasowane. Raport i wyniki per zapytanie są lokalnie; SHA-256 listy ID zapytań to `fda3093e3ad8eb163459c2ff3b71dacbde5d4e67479969e04c8aa4fa40992a5a`.
+
+| Metoda | Średni recall końcowego top-10 | Zapytania bez pełnego top-10 | Zapytania z pulą poniżej 100 |
+|---|---:|---:|---:|
+| PCA | 0,765 | 40 | 0 |
+| LSH | 0,526 | 74 | 8 |
+| Fourier-PCA-32 | 1,000 | 0 | 0 |
+
+Punkt odniesienia to pełny ranking ważonego RMSE po 36 obrotach na tym samym korpusie, a nie oceny ekspertów. Wynik końcowy i recall kandydatów były jednakowe dla wszystkich zapytań. Znane warianty produktów, identyczne skróty i zapytanie wykluczano przed ograniczeniem puli. W korpusie 516 pozycji nie miało kompletnych metadanych produktu, podobnie jak 6 zapytań; dlatego nie można zagwarantować wykluczenia wszystkich wariantów. Korpus zawiera pozostałe pozycje testowe, w tym potencjalnie bliskie kształty z tej samej grupy; wynik opisuje wyszukiwanie w tym korpusie, nie generalizację do całego katalogu.
+
+Mediana lokalnego wyszukiwania Fourier-PCA wraz z filtrowaniem wyniosła 0,01023 s, a dokładnego rankingu puli 0,00156 s. Tablica 11 099 embeddingów zajmuje 1 420 672 bajty. Nie są to pełne pomiary pamięci ani czasu zapytania do PostgreSQL; metody mają różny zakres pomiaru filtrowania. Oceny eksperckiej ani osobnej próby 128 par nie użyto. Kolejny etap to pomiar na większym rzeczywistym indeksie i kompletna integracja, bez dostrajania modelu do tego testu.
