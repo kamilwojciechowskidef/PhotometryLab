@@ -7,7 +7,7 @@ from photolab.artifacts import save_source
 from photolab.demo import make_ies
 from photolab.identifiers import identify_file
 from photolab.parsers import load_photometry
-from photolab.reprocess import prepare_record, publish_record, PROCESSING_VERSION
+from photolab.reprocess import prepare_record, publish_record, fetch_reverse_page, PROCESSING_VERSION
 from photolab.storage import photometry_to_data
 
 
@@ -37,6 +37,22 @@ def test_prepare_missing_source_and_unknown_schema(tmp_path):
     assert 'schema' in prepare_record(record, str(tmp_path))['error'].lower()
     record['schema'] = 1
     assert 'missing' in prepare_record(record, str(tmp_path / 'missing'))['error'].lower()
+
+
+def test_reverse_page_uses_exclusive_cursor_and_lower_bound():
+    class Cursor:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def execute(self, query, params):
+            assert 'f.id < %s AND f.id > %s' in query
+            assert 'ORDER BY f.id DESC' in query
+            assert params == (101, 10, 2)
+        def fetchall(self):
+            return [(100, 'a', 1, 'f', 'valid', {}, 1, 'v', {}),
+                    (50, 'b', 1, 'f', 'valid', {}, 1, 'v', {})]
+    class Connection:
+        def cursor(self): return Cursor()
+    assert [r['id'] for r in fetch_reverse_page(Connection(), 101, 10, 2)] == [100, 50]
 
 
 class FakeConnection:

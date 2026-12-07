@@ -7,9 +7,11 @@ przy imporcie i brakujące oryginały wymagają osobnego postępowania.
 
 Przed zapisem wykonaj i sprawdź kopię PostgreSQL, archiwum oryginałów i próbek
 badawczych. Zatrzymaj importer, indeksowanie i inne procesy zmieniające katalog
-na cały czas operacji. Uruchom tylko jeden proces nadrzędny reprocess; jego
-procesy potomne służą wyłącznie do odczytu i obliczeń. Nie używaj narzędzia
-współbieżnie z importem, indeksowaniem ani drugim przebiegiem reprocess.
+na cały czas operacji. Procesy potomne reprocess służą wyłącznie do odczytu
+i obliczeń. Nie używaj narzędzia współbieżnie z importem ani indeksowaniem.
+Kilka przebiegów reprocess jest dopuszczalnych tylko dla jawnie rozłącznych
+przedziałów ID oraz osobnych plików raportów; nie uruchamiaj dwóch przebiegów
+o nakładających się zakresach.
 Procedura nie zachowuje zamrożonych migawek badawczych w aplikacji: wyniki ocen
 oparte na starych danych mogą wymagać odtworzenia z kopii. Przywracanie całej
 bazy z kopii wymaga osobnego planu; historia w bazie nie zastępuje backupu.
@@ -32,6 +34,12 @@ rekordów jako całość, a każdy rekord jest zabezpieczony punktem zapisu; awa
 wycofuje niezakończoną partię. Raport jest dopisywany po zatwierdzeniu partii.
 Narzędzie
 nie odtwarza magazynu oryginałów; oryginalne ZIP-y muszą pozostać dostępne.
+Opcja `--reverse` odczytuje ten sam przedział (`--start-after` wyłączne,
+`--end-id` włączne) w kolejności malejącej. Aby wznowić taki przebieg po
+ostatnim zapisanym ID z raportu, ustaw `--end-id` na to ID minus jeden oraz
+zachowaj pierwotne `--start-after`; w przypadku błędów sprawdź i ponów również
+odpowiednie zakresy błędnych rekordów. Zapis bazy może wyprzedzić raport po
+awarii; powtórzenie zakresu jest bezpieczne dzięki historii wersji.
 
 1. Zapisz wersję kodu i zależności oraz stan katalogu. Zastosuj migrację schematu
    `007_reprocessing_history.sql` standardowym mechanizmem projektu dopiero po

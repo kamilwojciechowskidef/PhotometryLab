@@ -15,7 +15,7 @@ from zipfile import ZipFile, BadZipFile
 import psycopg
 
 from .database import database_url
-from .reprocess import PROCESSING_VERSION, fetch_page, prepare_content, publish_record
+from .reprocess import PROCESSING_VERSION, fetch_page, fetch_reverse_page, prepare_content, publish_record
 from .bulk import MAX_FILE_BYTES, MAX_TOTAL_BYTES, MAX_FILES, validate_name
 
 
@@ -100,6 +100,7 @@ def main():
     parser.add_argument('--workers', type=int, default=4)
     parser.add_argument('--report', type=Path, required=True)
     parser.add_argument('--apply', action='store_true', help='Publish verified results; default is dry-run.')
+    parser.add_argument('--reverse', action='store_true', help='Read IDs in descending order within the same bounds.')
     args = parser.parse_args()
     root = args.zip_root.resolve()
     if not root.is_dir() or args.start_after < 0 or args.end_id <= args.start_after:
@@ -108,7 +109,7 @@ def main():
         parser.error('Invalid limit, batch size or worker count.')
     for key in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):
         os.environ[key] = '1'
-    count, last_id, totals = 0, args.start_after, Counter()
+    count, last_id, totals = 0, args.end_id + 1 if args.reverse else args.start_after, Counter()
     url = database_url()
     with ExitStack() as stack:
         output = stack.enter_context(args.report.open('x', encoding='utf-8'))
@@ -121,7 +122,9 @@ def main():
                 raise RuntimeError('Apply schema migration 007 before using --apply.')
         pool = stack.enter_context(ProcessPoolExecutor(max_workers=args.workers))
         while count < args.limit:
-            records = fetch_page(connection, last_id, args.end_id, min(args.batch_size, args.limit - count))
+            page_size = min(args.batch_size, args.limit - count)
+            records = (fetch_reverse_page(connection, last_id, args.start_after, page_size)
+                       if args.reverse else fetch_page(connection, last_id, args.end_id, page_size))
             if not records:
                 break
             links = archive_links(connection, [r['id'] for r in records])

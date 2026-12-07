@@ -106,6 +106,18 @@ def fetch_page(connection, after_id: int, end_id: int, limit: int) -> list[dict]
         return [dict(zip(keys, row)) for row in cursor.fetchall()]
 
 
+def fetch_reverse_page(connection, before_id: int, start_after: int, limit: int) -> list[dict]:
+    """Fetch descending IDs, excluding both the cursor and lower bound."""
+    with connection.cursor() as cursor:
+        cursor.execute('''SELECT f.id, f.sha256, f.size_bytes, f.format, f.quality_status, f.quality_report,
+                                 p.schema_version, p.application_version, p.data
+                          FROM photolab.photometries p JOIN photolab.photometry_files f ON f.id=p.file_id
+                          WHERE f.id < %s AND f.id > %s ORDER BY f.id DESC LIMIT %s''',
+                       (before_id, start_after, limit))
+        keys = ('id', 'sha256', 'size_bytes', 'format', 'status', 'quality', 'schema', 'version', 'data')
+        return [dict(zip(keys, row)) for row in cursor.fetchall()]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--start-after', type=int, default=0, help='Resume after this file ID.')
