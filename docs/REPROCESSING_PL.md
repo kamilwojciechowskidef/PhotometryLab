@@ -23,10 +23,12 @@ bez zapisu i bez rozpakowywania plików na dysk można wykonać poleceniem:
 
 Narzędzie korzysta z powiązań w `zip_bundle_assets` i opisów partii importu;
 sprawdza ścieżkę ZIP, rozmiar i SHA-256 zawartości. Brak powiązania albo
-niezgodność oznacza błąd w raporcie. Jest to wyłącznie odczyt: nie zasila
-magazynu oryginałów i nie obsługuje `--apply`. Aktualizacja bazy wymaga
-oddzielnego udostępnienia zweryfikowanych plików w magazynie źródeł albo
-rozszerzenia procedury zapisu o odczyt ZIP i osobnej walidacji.
+niezgodność oznacza błąd w raporcie. Domyślnie jest to wyłącznie odczyt.
+Po wykonaniu kopii, zastosowaniu migracji 007, zatrzymaniu innych procesów
+zmieniających katalog i zweryfikowaniu próby można uruchomić ten sam zakres
+z `--apply` i nową nazwą raportu. Zapis korzysta z tych samych transakcji,
+historii, wersjonowania i zasad wznowienia co `photolab.reprocess`. Narzędzie
+nie odtwarza magazynu oryginałów; oryginalne ZIP-y muszą pozostać dostępne.
 
 1. Zapisz wersję kodu i zależności oraz stan katalogu. Zastosuj migrację schematu
    `007_reprocessing_history.sql` standardowym mechanizmem projektu dopiero po

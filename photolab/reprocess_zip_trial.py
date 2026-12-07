@@ -1,9 +1,10 @@
-"""Read-only trial reprocessing from original ZIP archives; never extracts files."""
+"""Reprocess original ZIP members without extracting files; dry-run by default."""
 from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import ExitStack
 from hashlib import sha256
 import json
 import os
@@ -14,7 +15,7 @@ from zipfile import ZipFile, BadZipFile
 import psycopg
 
 from .database import database_url
-from .reprocess import PROCESSING_VERSION, fetch_page, prepare_content
+from .reprocess import PROCESSING_VERSION, fetch_page, prepare_content, publish_record
 from .bulk import MAX_FILE_BYTES, MAX_TOTAL_BYTES, MAX_FILES, validate_name
 
 
@@ -90,6 +91,7 @@ def main():
     parser.add_argument('--batch-size', type=int, default=256)
     parser.add_argument('--workers', type=int, default=4)
     parser.add_argument('--report', type=Path, required=True)
+    parser.add_argument('--apply', action='store_true', help='Publish verified results; default is dry-run.')
     args = parser.parse_args()
     root = args.zip_root.resolve()
     if not root.is_dir() or args.start_after < 0 or args.end_id <= args.start_after:
@@ -99,10 +101,17 @@ def main():
     for key in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):
         os.environ[key] = '1'
     count, last_id, totals = 0, args.start_after, Counter()
-    with args.report.open('x', encoding='utf-8') as output, \
-         psycopg.connect(database_url(), autocommit=True, connect_timeout=10,
-                         options='-c default_transaction_read_only=on') as connection, \
-         ProcessPoolExecutor(max_workers=args.workers) as pool:
+    url = database_url()
+    with ExitStack() as stack:
+        output = stack.enter_context(args.report.open('x', encoding='utf-8'))
+        connection = stack.enter_context(psycopg.connect(url, autocommit=True, connect_timeout=10,
+                                         options='-c default_transaction_read_only=on'))
+        writer = None
+        if args.apply:
+            writer = stack.enter_context(psycopg.connect(url, autocommit=True, connect_timeout=10))
+            if writer.execute("SELECT to_regclass('photolab.reprocessing_history')").fetchone()[0] is None:
+                raise RuntimeError('Apply schema migration 007 before using --apply.')
+        pool = stack.enter_context(ProcessPoolExecutor(max_workers=args.workers))
         while count < args.limit:
             records = fetch_page(connection, last_id, args.end_id, min(args.batch_size, args.limit - count))
             if not records:
@@ -130,6 +139,11 @@ def main():
                         new_to_cd=result['data'].get('to_cd'), old_quality=record['status'],
                         new_quality=result['quality']['status'], photometry_changed=record['data'] != result['data'],
                         comparison_ready=result['quality']['comparison_ready'], issues=result['quality']['issues'])
+                    if writer is not None:
+                        try:
+                            entry['status'] = publish_record(writer, record, result)
+                        except psycopg.Error as error:
+                            entry.update(status='database_error', error=str(error))
                 output.write(json.dumps(entry, ensure_ascii=False, allow_nan=False) + '\n')
                 totals[entry['status']] += 1
                 count += 1
@@ -138,7 +152,7 @@ def main():
             if count % 4096 == 0:
                 print(f'processed={count} last_id={last_id} statuses={dict(totals)}', flush=True)
     print(f'processed={count} last_id={last_id} statuses={dict(totals)} report={args.report}', flush=True)
-    if totals['error']:
+    if totals['error'] or totals['database_error'] or totals['changed_concurrently']:
         raise SystemExit(1)
 
 
