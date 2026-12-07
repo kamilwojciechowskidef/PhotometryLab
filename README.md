@@ -52,6 +52,8 @@ kontrolowanej migracji po zmianie parsera. Dla LDT przeliczenie bezwzględne
 wykorzystuje łączny strumień pojedynczego zestawu; dla wielu zestawów pozostaje
 niedostępne. Niezerowe, niejednostkowe współczynniki balastu IES wymagają
 weryfikacji i wyłączają wartości bezwzględne.
+Procedurę kontrolowanego ponownego przetwarzania opisuje
+[instrukcja migracji danych](docs/REPROCESSING_PL.md).
 
 `Catalogue and data quality` zawiera read-only podgląd domyślnego checkpointu workera ZIP;
 znaczenie liczników i ograniczenia opisuje [import wsadowy](docs/BULK_IMPORT.md).
