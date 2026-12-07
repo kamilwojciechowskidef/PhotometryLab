@@ -22,6 +22,8 @@ Etap wyszukiwania uznajemy za zamknięty po utrwaleniu protokołu, niezależnej 
 - Raportować recall dokładnego top-10, rozkład i wyniki dla każdego zapytania, czas ekstrakcji, budowy indeksu, wyszukiwania i rankingu oraz pamięć; wyniki i konfigurację zapisać z wersjami, skrótami i środowiskiem. Metryka ta nie jest oceną ekspercką.
 - Przed zamrożeniem sprawdzić, czy implementacja LSH i metadane pozwalają zastosować powyższe wykluczenia identycznie dla wszystkich metod; w przeciwnym razie opisać ograniczenie i poprawić protokół. Zbiór 128 par eksperckich pozostaje odrębny.
 
+**Stan wdrożenia:** wspólna reguła jest dostępna w `ml_candidate_policy` i w opcjonalnym parametrze porównań walidacyjnych PCA/LSH i Fourier-PCA. Filtruje przed limitem puli i zlicza braki metadanych. Istniejące CLI nie podają jeszcze metadanych do porównania; nie jest to gotowy protokół testowy. Przed oceną testową trzeba dodać wspólne, weryfikowane wejście eksportu, jeden przebieg wszystkich metod i trwały raport. Pobieranie pełnej kolejności sąsiadów na potrzeby poprawnego filtrowania jest implementacją badawczą, nie pomiarem wydajności produkcyjnej.
+
 ## Punkt wyjścia
 
 Istnieją: wersjonowana cecha `shape-v2` (684 wartości dolnej półprzestrzeni), indeks LSH, odczyt próbki z PostgreSQL, grupowy podział bliskich kształtów i produktów, trening PCA poza Streamlit, artefakt NPZ z manifestem, wyszukiwanie PCA z dokładnym rankingiem, pilot 96 par oraz zamrożona próba 128 par. Działają testy numeryczne strumienia, interpolacji i porównania. Wersja NumPy dopuszcza 1.24; całkowanie używa teraz funkcji dostępnej także w tej wersji. Wyniki pilota i jego ograniczenia są w `ML_SPEC_PROGRESS.md`, `ML_PILOT_RESULTS.md` i `ML_HOLDOUT_RESULTS.md`.

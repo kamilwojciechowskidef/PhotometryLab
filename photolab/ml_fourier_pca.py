@@ -17,6 +17,7 @@ from sklearn.decomposition import PCA
 from sklearn.neighbors import NearestNeighbors
 
 from .features import FEATURE_DIMENSIONS, FEATURE_VERSION
+from .ml_candidate_policy import eligible_candidates, filter_candidate_order
 from .ml_pipeline import load_index
 from .ml_split import _digest
 from .ml_test_sample import _scores
@@ -63,7 +64,7 @@ def fit_fourier_pca(base: dict, components: int, *, seed: int = 42) -> dict:
 
 
 def compare_fourier(base: dict, models: dict[int, dict], *, query_count: int = 100,
-                    top_k: int = 10, candidate_sizes=(25, 50, 100)):
+                    top_k: int = 10, candidate_sizes=(25, 50, 100), candidate_metadata=None):
     ids = base["file_ids"]
     corpus = np.flatnonzero(np.isin(ids, np.r_[base["training_ids"], base["validation_ids"]]))
     validation = np.flatnonzero(np.isin(ids, base["validation_ids"]))
@@ -74,10 +75,31 @@ def compare_fourier(base: dict, models: dict[int, dict], *, query_count: int = 1
     queries = validation[np.linspace(0, len(validation) - 1, query_count, dtype=int)]
     rows = [(int(ids[i]), str(base["digests"][i]), base["vectors"][i], None, None)
             for i in corpus]
+    if candidate_metadata is not None:
+        metadata_by_id = {int(row["file_id"]): row for row in candidate_metadata}
+        if len(metadata_by_id) != len(candidate_metadata):
+            raise ValueError("Duplicate metadata file ID")
+        try:
+            metadata = [metadata_by_id[int(ids[i])] for i in corpus]
+        except KeyError as exc:
+            raise ValueError("Missing candidate metadata") from exc
+        if any(str(row["feature_digest"]) != str(base["digests"][i])
+               for row, i in zip(metadata, corpus)):
+            raise ValueError("Candidate metadata digest mismatch")
     exact = {}
+    eligibility = {}
     for query in queries:
+        own = int(np.flatnonzero(corpus == query)[0])
+        if candidate_metadata is None:
+            mask = np.ones(len(corpus), dtype=bool)
+            mask[own] = False
+        else:
+            mask, _ = eligible_candidates(metadata, own)
+        if int(mask.sum()) < top_k:
+            raise ValueError("Too few eligible reference candidates")
+        eligibility[int(query)] = mask
         rmse, cosine = _scores(base["vectors"][query], rows)
-        rmse[corpus == query] = np.inf
+        rmse[~mask] = np.inf
         exact[int(query)] = set(np.lexsort((ids[corpus], -cosine, rmse))[:top_k].tolist())
     summaries, per_query = [], []
     for dimensions, arrays in sorted(models.items()):
@@ -90,9 +112,10 @@ def compare_fourier(base: dict, models: dict[int, dict], *, query_count: int = 1
         for query in queries:
             start = perf_counter()
             _, neighbours = nn.kneighbors(embedding[query].reshape(1, -1),
-                                          n_neighbors=max(candidate_sizes) + 1)
+                                          n_neighbors=len(corpus) if candidate_metadata is not None
+                                          else max(candidate_sizes) + 1)
             lookup_seconds.append(perf_counter() - start)
-            positions = [int(i) for i in neighbours[0] if corpus[i] != query]
+            positions = filter_candidate_order(neighbours[0], eligibility[int(query)], len(corpus))
             for size in candidate_sizes:
                 value = len(exact[int(query)].intersection(positions[:size])) / top_k
                 recalls[size].append(value)

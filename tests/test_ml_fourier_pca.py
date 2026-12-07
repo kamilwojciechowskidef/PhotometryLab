@@ -50,6 +50,21 @@ def test_fourier_pca_fit_ignores_validation_and_test_vectors():
     assert second["validation_reconstruction_rmse"] > first["validation_reconstruction_rmse"]
 
 
+def test_fourier_comparison_accepts_same_product_policy_and_checks_digests():
+    base = _base()
+    model = fit_fourier_pca(base, 2)
+    metadata = [dict(file_id=i, feature_digest=str(i), manufacturer="m",
+                     catalogue_number="shared" if i in (0, 8) else str(i))
+                for i in range(12)]
+    summary, queries = compare_fourier(base, {2: model}, query_count=1, top_k=2,
+                                       candidate_sizes=(3,), candidate_metadata=metadata)
+    assert len(summary) == len(queries) == 1
+    metadata[0]["feature_digest"] = "wrong"
+    with pytest.raises(ValueError, match="digest mismatch"):
+        compare_fourier(base, {2: model}, query_count=1, top_k=2,
+                        candidate_sizes=(3,), candidate_metadata=metadata)
+
+
 def test_fourier_experiment_writes_versioned_nonpickle_artifacts(tmp_path):
     base = _base()
     source = tmp_path / "source"

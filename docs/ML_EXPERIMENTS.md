@@ -223,3 +223,9 @@ Dla dziesięciu zapytań z brakami przy puli 25 porównano pozycje tych samych d
 | 1460722 | 2 | 3 | 46 / 44 |
 
 Pełny FFT daje 11 braków, PCA-32 daje 18. W czterech zapytaniach pełny FFT odzyskuje całe top-10 przy puli 25, a PCA nie; w pozostałych błędy występują już przed redukcją. Sama różnica odległości FFT i dokładnego RMSE nie dowodzi kolizji fazowej konkretnej pary. Pula 100 odzyskuje w tej próbie komplet także po PCA, lecz wymaga dalszej niezależnej oceny i pomiaru kosztu.
+
+### Pilot wspólnych wykluczeń na walidacji
+
+Wprowadzono wspólną regułę wykluczającą samo zapytanie, identyczny `feature_digest` i znany produkt o tej samej parze producent/numer katalogowy. Brak któregokolwiek pola produktu nie jest uznawany za dopasowanie i jest zliczany. Filtr działa przed ograniczeniem puli, również w pełnym rankingu odniesienia; sprawdzana jest zgodność identyfikatorów i skrótów z metadanymi. Ta sama reguła jest dostępna w funkcjach porównania PCA/LSH oraz Fourier-PCA, ale nie jest jeszcze podłączona do ich CLI.
+
+Pilotaż na zweryfikowanym eksporcie i trzech dotychczasowych zapytaniach walidacyjnych: spośród 8840 pozycji korpusu 411 nie ma kompletnej pary pól produktu; jedno z trzech zapytań również ma niepełne dane. Żadne z trzech nie miało w korpusie znanego wariantu tego samego produktu. Dla puli 100 recall wyniósł 1,0 dla PCA i Fourier-PCA oraz 0,767 dla LSH. Trzy zapytania służą wyłącznie kontroli działania, a nie porównaniu jakości. Test pozostaje nieoceniony. Z powodu braków metadanych nie da się zagwarantować usunięcia wszystkich wariantów produktów.

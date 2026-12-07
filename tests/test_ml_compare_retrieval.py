@@ -33,6 +33,25 @@ def test_lsh_order_matches_band_count_then_file_id():
     assert _lsh_order(buckets, 0, ids) == [2, 1, 3]
 
 
+def test_comparison_applies_product_exclusions_before_filling_pool():
+    rng = np.random.default_rng(16)
+    ids = np.arange(30)
+    labels = np.asarray(["train"] * 20 + ["validation"] * 5 + ["test"] * 5)
+    arrays = fit_index(ids, [str(i) for i in ids], rng.random((30, 684), dtype=np.float32),
+                       components=4, split_labels=labels)
+    metadata = [dict(file_id=int(i), feature_digest=str(i), manufacturer="m",
+                     catalogue_number="shared" if i in (0, 20) else str(i)) for i in ids]
+    _, rows = compare_retrieval(arrays, query_count=1, top_k=2,
+                                candidate_sizes=(3,), candidate_metadata=metadata)
+    assert all(row["policy_same_product"] == 1 for row in rows)
+    assert all(row["policy_eligible"] == 23 for row in rows)
+    assert next(row for row in rows if row["method"] == "PCA")["retrieved_candidates"] == 3
+    metadata[0]["feature_digest"] = "wrong"
+    with pytest.raises(ValueError, match="digest mismatch"):
+        compare_retrieval(arrays, query_count=1, top_k=2, candidate_sizes=(3,),
+                          candidate_metadata=metadata)
+
+
 def test_rotation_pca_recovers_rotated_vector_with_bounded_chunks():
     rng = np.random.default_rng(42)
     base = rng.random((36, 19), dtype=np.float32)

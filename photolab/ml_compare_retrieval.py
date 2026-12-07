@@ -12,6 +12,7 @@ import numpy as np
 from sklearn.neighbors import NearestNeighbors
 
 from .features import feature_bucket_matrix
+from .ml_candidate_policy import eligible_candidates, filter_candidate_order
 from .ml_pipeline import load_index
 from .ml_test_sample import _scores
 
@@ -41,7 +42,8 @@ def _rotation_pca_order(query_vector: np.ndarray, arrays: dict, corpus: np.ndarr
 
 
 def compare_retrieval(arrays: dict, *, query_count: int = 100, top_k: int = 10,
-                      candidate_sizes=(25, 50, 100), rotation_pca: bool = False):
+                      candidate_sizes=(25, 50, 100), rotation_pca: bool = False,
+                      candidate_metadata=None):
     """Use identical queries, candidate IDs, shape vectors and exact RMSE reference."""
     ids = arrays["file_ids"]
     if query_count < 1 or top_k < 1 or not candidate_sizes or any(m < top_k for m in candidate_sizes):
@@ -57,30 +59,51 @@ def compare_retrieval(arrays: dict, *, query_count: int = 100, top_k: int = 10,
     nn = NearestNeighbors(metric="euclidean").fit(embeddings)
     rows = [(int(ids[i]), str(arrays["digests"][i]), vectors[pos], None, None)
             for pos, i in enumerate(corpus)]
+    if candidate_metadata is not None:
+        metadata_by_id = {int(row["file_id"]): row for row in candidate_metadata}
+        if len(metadata_by_id) != len(candidate_metadata):
+            raise ValueError("Duplicate metadata file ID")
+        try:
+            metadata = [metadata_by_id[int(ids[i])] for i in corpus]
+        except KeyError as exc:
+            raise ValueError("Missing candidate metadata") from exc
+        if any(str(row["feature_digest"]) != str(arrays["digests"][i])
+               for row, i in zip(metadata, corpus)):
+            raise ValueError("Candidate metadata digest mismatch")
     per_query = []
     for query in queries:
         own = int(np.flatnonzero(corpus == query)[0])
+        if candidate_metadata is None:
+            eligible = np.ones(len(corpus), dtype=bool)
+            eligible[own] = False
+            audit = {}
+        else:
+            eligible, audit = eligible_candidates(metadata, own)
+        if int(eligible.sum()) < top_k:
+            raise ValueError("Too few eligible reference candidates")
         start = perf_counter()
         exact_rmse, exact_cosine = _scores(arrays["vectors"][query], rows)
         exact_seconds = perf_counter() - start
-        exact_rmse[own] = np.inf
+        exact_rmse[~eligible] = np.inf
         exact_order = np.lexsort((ids[corpus], -exact_cosine, exact_rmse))
         exact_top = set(exact_order[:top_k].tolist())
 
         start = perf_counter()
         _, neighbours = nn.kneighbors(arrays["embedding"][query].reshape(1, -1),
-                                      n_neighbors=max(candidate_sizes) + 1)
+                                      n_neighbors=len(corpus) if candidate_metadata is not None
+                                      else max(candidate_sizes) + 1)
         pca_seconds = perf_counter() - start
-        pca_order = [int(i) for i in neighbours[0] if i != own]
+        pca_order = filter_candidate_order(neighbours[0], eligible, len(corpus))
 
         if rotation_pca:
             start = perf_counter()
-            rotated_order = [i for i in _rotation_pca_order(arrays["vectors"][query], arrays, corpus)
-                             if i != own]
+            rotated_order = filter_candidate_order(
+                _rotation_pca_order(arrays["vectors"][query], arrays, corpus), eligible, len(corpus))
             rotated_seconds = perf_counter() - start
 
         start = perf_counter()
-        lsh_order = _lsh_order(buckets, own, ids[corpus])
+        lsh_order = filter_candidate_order(_lsh_order(buckets, own, ids[corpus]),
+                                           eligible, len(corpus))
         lsh_seconds = perf_counter() - start
         methods = [("PCA", pca_order, pca_seconds), ("LSH", lsh_order, lsh_seconds)]
         if rotation_pca:
@@ -104,6 +127,7 @@ def compare_retrieval(arrays: dict, *, query_count: int = 100, top_k: int = 10,
                     "reranked_recall_top_k": len(exact_top.intersection(final)) / top_k,
                     "exact_seconds": exact_seconds, "lookup_seconds": lookup_seconds,
                     "rerank_seconds": rerank_seconds,
+                    **{f"policy_{key}": value for key, value in audit.items()},
                 })
     summary = []
     for method in (("PCA", "LSH", "PCA-rotation") if rotation_pca else ("PCA", "LSH")):
