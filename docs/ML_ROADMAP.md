@@ -1,6 +1,26 @@
 # Plan dalszych badań ML
 
-Stan: 6 grudnia 2026. Statusy oznaczają: wykonane, przetestowane, wymagające walidacji na większej próbie.
+Stan: 7 grudnia 2026. Statusy oznaczają: wykonane, przetestowane, wymagające walidacji na większej próbie.
+
+## Plan prowadzący do zakończenia badań wyszukiwania
+
+1. **Zamknąć wybór wariantu** — roboczo Fourier-PCA-32 i 100 kandydatów; ograniczony audyt błędów walidacyjnych opisano w `ML_EXPERIMENTS.md`. Nie rozpoczynać kolejnej szerokiej serii strojenia na tych samych zapytaniach.
+2. **Ustalić i zamrozić protokół** — porównanie pełnego rankingu, LSH i Fourier-PCA na identycznych zapytaniach, korpusie i zasadach wykluczania, z jawnym rozliczeniem czasu i pamięci. Projekt poniżej wymaga implementacji i sprawdzenia przed użyciem zbioru testowego.
+3. **Przeprowadzić niezależną ocenę testową** — po zamrożeniu protokołu wykonać porównanie i opublikować wyniki per zapytanie, rozkład recall oraz ograniczenia; nie dostrajać modelu na podstawie tych wyników.
+4. **Sprawdzić skalowalność** — pilot na większej próbce rzeczywistych danych, obejmujący koszt budowy indeksu, pamięć, pobranie danych, wyszukiwanie i dokładny ranking; przed kosztownym rozszerzeniem oszacować zasoby.
+5. **Zbudować kompletny przepływ** — po pozytywnych wynikach połączyć zapisany model i indeks z istniejącym wyszukiwaniem oraz dokładnym rankingiem fotometrycznym.
+6. **Pozostałe cele** — grupowanie, wykrywanie nietypowych rozsyłów i porównanie autoenkodera z PCA; osobno rozszerzyć rzeczywiste oceny eksperckie.
+
+Etap wyszukiwania uznajemy za zamknięty po utrwaleniu protokołu, niezależnej ocenie, pomiarze większego indeksu i przygotowaniu działającego przepływu. Wynik niekorzystny dla ML również jest prawidłowym wynikiem badawczym.
+
+### Projekt protokołu testowego — jeszcze niezamrożony
+
+- Model: istniejący Fourier-PCA-32 wytrenowany na 6768 kształtach treningowych; pula 100, dokładny ranking top-10 po obrotach C. Bez ponownego dopasowania na teście.
+- Zapytania: 100 identyfikatorów ze zbioru testowego wybranych deterministycznie i równomiernie po uporządkowanych ID; zapisać listę i skrót. Korpus: trening, walidacja i test z poprawionego podziału, bez 112 wykluczonych rekordów. Wszystkie metody używają tego samego korpusu.
+- Wykluczyć zapytanie, identyczne skróty i znane warianty tego samego produktu przed ustaleniem rankingu oraz limitu puli. Sprawdzić dostępność metadanych i jawnie policzyć braki; grupy podobieństwa stosowane przy podziale nie są automatycznie tożsame z wariantami produktu.
+- Punkt odniesienia: pełne ważone RMSE po 36 obrotach, przy remisach malejący cosinus i rosnący identyfikator. LSH i Fourier-PCA wybierają do 100 dopuszczonych kandydatów i stosują identyczny ranking końcowy; raportować także przypadki z mniejszą pulą.
+- Raportować recall dokładnego top-10, rozkład i wyniki dla każdego zapytania, czas ekstrakcji, budowy indeksu, wyszukiwania i rankingu oraz pamięć; wyniki i konfigurację zapisać z wersjami, skrótami i środowiskiem. Metryka ta nie jest oceną ekspercką.
+- Przed zamrożeniem sprawdzić, czy implementacja LSH i metadane pozwalają zastosować powyższe wykluczenia identycznie dla wszystkich metod; w przeciwnym razie opisać ograniczenie i poprawić protokół. Zbiór 128 par eksperckich pozostaje odrębny.
 
 ## Punkt wyjścia
 
@@ -19,4 +39,4 @@ Przegląd migracji potwierdza kolumny `file_id`, `algorithm_version`, `vector`, 
 
 ## Bramki interpretacji
 
-Próg bliskości `1e-4` jest roboczą regułą podziału, nie miarą zamienności. Istniejące wyniki PCA pochodzą z 2000 kształtów; nie dowodzą przewagi ML ani skalowalności do katalogu. Zbiorów 96 i 128 ocen nie zmieniać. Wnioski o jakości rankingu dla całego katalogu wymagają nowego protokołu oceny kandydatów przez ekspertów.
+Próg bliskości `1e-4` jest roboczą regułą podziału, nie miarą zamienności. Aktualne wyniki walidacyjne dotyczą próbki 11 211 kształtów, a nie całego katalogu; starsze wyniki z 2000 kształtów są historyczne. Zbiorów 96 i 128 ocen nie zmieniać. Wnioski o jakości rankingu dla całego katalogu wymagają nowego protokołu oceny kandydatów przez ekspertów.

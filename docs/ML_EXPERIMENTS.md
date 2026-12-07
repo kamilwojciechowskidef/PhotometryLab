@@ -204,3 +204,22 @@ Ponowna analiza `per_query.csv` pokazuje, ile zapytań nie odzyskało całego do
 | 128 | 5 / 10 | 0 / 0 | 0 / 0 |
 
 Dla 32 składowych najtrudniejsze zapytanie (file_id 643634) odzyskało 6 z 10 sąsiadów przy puli 25, a wszystkich przy puli 50. Jedyny brak przy puli 50 dotyczył file_id 1038767; przy puli 100 odzyskano całe top-10. Pula 100 wymaga jednak dokładnego porównania większej liczby kandydatów. Wyniki opisują wyłącznie tę próbę walidacyjną; same nie rozstrzygają, czy źródłem błędów jest utrata fazy, redukcja PCA czy ograniczenie puli. Te przypadki należy zbadać przed zamrożeniem protokołu i oceną testową.
+
+### Audyt dziesięciu zapytań z brakami
+
+Dla dziesięciu zapytań z brakami przy puli 25 porównano pozycje tych samych dokładnych sąsiadów w pełnej przestrzeni 361 modułów FFT i w zapisanym Fourier-PCA-32. Korpus i dokładny ranking są takie same jak wyżej; w obu przestrzeniach użyto odległości euklidesowej i rozstrzygania remisów według ID. To analiza walidacyjna, bez użycia testu.
+
+| ID zapytania | Braki w top-10 przy puli 25: pełny FFT | Braki: PCA-32 | Najdalsza pozycja w FFT / PCA |
+|---:|---:|---:|---:|
+| 197720 | 0 | 1 | 25 / 27 |
+| 356589 | 0 | 1 | 25 / 28 |
+| 612889 | 1 | 1 | 39 / 40 |
+| 643634 | 4 | 4 | 32 / 37 |
+| 654662 | 0 | 3 | 21 / 32 |
+| 842716 | 1 | 1 | 27 / 28 |
+| 856866 | 1 | 1 | 26 / 26 |
+| 1038767 | 2 | 2 | 50 / 51 |
+| 1360795 | 0 | 1 | 11 / 28 |
+| 1460722 | 2 | 3 | 46 / 44 |
+
+Pełny FFT daje 11 braków, PCA-32 daje 18. W czterech zapytaniach pełny FFT odzyskuje całe top-10 przy puli 25, a PCA nie; w pozostałych błędy występują już przed redukcją. Sama różnica odległości FFT i dokładnego RMSE nie dowodzi kolizji fazowej konkretnej pary. Pula 100 odzyskuje w tej próbie komplet także po PCA, lecz wymaga dalszej niezależnej oceny i pomiaru kosztu.
