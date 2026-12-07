@@ -24,6 +24,8 @@ Opcja `--rotation-pca` dodaje wariant badawczy sprawdzający 36 obrotów zapytan
 
 Koszt skanu wariantu obrotowego można odtworzyć poleceniem `.venv\Scripts\python.exe -m photolab.ml_rotation_scaling --artifact experiments\runs\pca-comparison\pca-16 --output experiments\runs\rotation-scaling --query-count 3`. Używa powtórzonych rzeczywistych embeddingów wyłącznie do pomiaru kosztu obliczeń; nie mierzy trafności ani latencji pełnej bazy.
 
+Trening osobnej reprezentacji niezmienniczej względem obrotu C: `.venv\Scripts\python.exe -m photolab.ml_fourier_pca --artifact experiments\runs\pca16-rotation-current-20261207 --output experiments\runs\fourier-pca --query-count 100`. Wykorzystuje 361 modułów FFT istniejącej ważonej siatki, dopasowuje PCA tylko na treningu i zapisuje modele NPZ oraz wyniki CSV/JSON. Moduły FFT tracą fazę, więc wynik służy wyłącznie do doboru kandydatów przed dokładnym rankingiem; szczegóły w [dzienniku eksperymentów](docs/ML_EXPERIMENTS.md).
+
 Audyt rzeczywistej kwerendy LSH: `.venv\Scripts\python.exe -m photolab.ml_lsh_online_audit --artifact experiments\runs\pca-comparison\pca-16 --output experiments\runs\lsh-online-audit --query-count 30 --limit 100`. Raportuje czas i liczbę różnych skrótów kształtu w surowej puli. Ranking katalogowy wybiera teraz unikalne kształty i pomija kształt wzorca; przy silnie zduplikowanych pasmach może zwrócić mniej kandydatów niż podany limit.
 
 Opcja audytu `--unique-shapes` mierzy także adaptacyjne uzupełnianie puli: jeśli pierwszy odczyt zawiera za mało unikalnych kształtów, kwerenda jest raz ponawiana z limitem 20 000 surowych rekordów. `rank_catalogue` korzysta z tej zasady domyślnie.

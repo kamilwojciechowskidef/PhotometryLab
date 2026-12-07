@@ -170,3 +170,23 @@ Status: pomiar kosztu obliczeń na powtórzonych rzeczywistych embeddingach, **b
 | 1 486 853 | 90,75 MiB | 6,676 s |
 
 Wzrost jest bliski liniowemu dla tego algorytmu i tych tablic. Pojedynczy wcześniejszy pomiar dla 1 486 853 powtórzonych embeddingów dał 2,452 s, więc nawet koszt samego skanu jest wrażliwy na warunki uruchomienia. Pamięć w tabeli obejmuje tylko embeddingi, bez tablic pomocniczych, identyfikatorów i procesu Pythona. Powtórzone embeddingi nie odtwarzają struktury ani selektywności rzeczywistej bazy; liczby nie są benchmarkiem produkcyjnym. Na tej podstawie pełne skanowanie 36 obrotów dla każdego zapytania wymaga dalszej optymalizacji lub indeksowania przed integracją z katalogiem 1,49 mln cech. Zbioru testowego nie otwierano.
+
+## 2026-12-07 — trening PCA na niezmienniczych modułach Fouriera
+
+Status: nowy wariant reprezentacji zaimplementowany, przetestowany i porównany na walidacji; nie jest jeszcze modelem docelowym ani pomiarem pełnej bazy. Po zmianie kontraktu `analysis.py` w commicie `c74c1a3` stary artefakt PCA odmawiał załadowania. Przebudowano PCA-16 na niezmienionym eksporcie i poprawionym podziale: `.venv/Scripts/python.exe -m photolab.ml_train_export --source experiments/runs/export-strata-32x500-20261206 --split experiments/runs/split-strata-rotation-20261206 --output experiments/runs/pca16-rotation-current-20261207 --components 16`. Nowsza zmiana `analysis.py` dodaje odrzucanie zerowej normy, bez zmiany wartości poprawnych wektorów. Starych artefaktów nie ładowano z pominięciem kontroli zgodności.
+
+Reprezentacja `fourier-magnitude-rfft-c36-g19-ortho-v1`: dla każdego z 19 kątów γ oblicza moduł 19 współczynników rzeczywistego FFT po 36 płaszczyznach C, z normalizacją ortogonalną. Daje to 361 wartości na plik. Wejście stanowią istniejące wektory `shape-v2`, już znormalizowane do maksimum i ważone. Moduł FFT jest niezmienniczy względem cyklicznego obrotu C, ale **traci informację o fazie**: odbicia lustrzane mogą mieć identyczną reprezentację mimo różnego rozsyłu po dopuszczonych obrotach. Dlatego jest to cecha do wyboru kandydatów, po której nadal potrzebny jest dokładny ranking fotometryczny. Nie zmieniono indeksu cech PostgreSQL.
+
+Polecenie treningu i porównania: `.venv/Scripts/python.exe -m photolab.ml_fourier_pca --artifact experiments/runs/pca16-rotation-current-20261207 --output experiments/runs/fourier-pca-100q-final2-20261207 --query-count 100`. PCA-8/16/32/64/128 dopasowano wyłącznie na tych samych 6768 kształtach treningowych. Walidacja obejmuje 2072 kształty; 100 zapytań rozłożono po jej zakresie ID. Katalog dokładnego rankingu obejmuje 8840 kształtów treningowych i walidacyjnych. 2259 kształtów testowych nie użyto do dopasowania, doboru wariantu ani obliczania metryk. Każdy model jest zapisany bez pickle w NPZ; `run.json` zawiera wersję reprezentacji, skróty źródła i modeli, parametry, ziarno, wersje bibliotek i środowisko.
+
+| Składowe Fourier-PCA | Wariancja w przestrzeni Fouriera | RMSE rekonstrukcji Fouriera | Recall top-10, pula 25 | Pula 50 | Pula 100 |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 97,09% | 0,002138 | 0,916 | 0,972 | 0,994 |
+| 16 | 99,08% | 0,001232 | 0,963 | 0,997 | 1,000 |
+| 32 | 99,75% | 0,000671 | 0,982 | 0,999 | 1,000 |
+| 64 | 99,94% | 0,000336 | 0,987 | 1,000 | 1,000 |
+| 128 | 99,99% | 0,000152 | 0,990 | 1,000 | 1,000 |
+
+Recall oznacza udział dokładnego top-10 ważonego RMSE z dopasowaniem obrotu C odzyskany przez pulę sąsiadów Fourier-PCA; nie mierzy zgodności z ocenami ekspertów. RMSE rekonstrukcji w tabeli dotyczy **modułów FFT**, nie pierwotnego rozsyłu 684D, więc nie należy porównywać go liczbowo z RMSE rekonstrukcji zwykłego PCA. Mediana lokalnego wyszukania Fourier-PCA-32 wyniosła około 0,0015 s na tym indeksie; czas nie obejmuje PostgreSQL, ekstrakcji cechy ani dokładnego ponownego rankingu. Trening tego wariantu trwał około 0,34 s, bez pełnego kosztu odczytu i zapisu artefaktów.
+
+Na identycznych 100 zapytaniach Fourier-PCA-32 uzyskało przy puli 25 wynik 0,982, a wcześniejszy wariant PCA-16 sprawdzający 36 obrotów zapytania 0,965. Sparowana różnica 0,017 ma orientacyjny przedział bootstrap 95% [-0,006; 0,044] (10 000 resamplowań zapytań, ziarno 42), więc przewaga nie została potwierdzona. Obie metody powstały po analizie tej walidacji. Wariant Fourier jest obiecujący pod względem kosztu wyszukania, ale wymaga sprawdzenia kolizji fazowych, skalowalności indeksu i niezależnej oceny testowej przed wyborem modelu końcowego.
