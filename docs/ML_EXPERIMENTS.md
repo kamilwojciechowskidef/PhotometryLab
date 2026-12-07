@@ -190,3 +190,17 @@ Polecenie treningu i porównania: `.venv/Scripts/python.exe -m photolab.ml_fouri
 Recall oznacza udział dokładnego top-10 ważonego RMSE z dopasowaniem obrotu C odzyskany przez pulę sąsiadów Fourier-PCA; nie mierzy zgodności z ocenami ekspertów. RMSE rekonstrukcji w tabeli dotyczy **modułów FFT**, nie pierwotnego rozsyłu 684D, więc nie należy porównywać go liczbowo z RMSE rekonstrukcji zwykłego PCA. Mediana lokalnego wyszukania Fourier-PCA-32 wyniosła około 0,0015 s na tym indeksie; czas nie obejmuje PostgreSQL, ekstrakcji cechy ani dokładnego ponownego rankingu. Trening tego wariantu trwał około 0,34 s, bez pełnego kosztu odczytu i zapisu artefaktów.
 
 Na identycznych 100 zapytaniach Fourier-PCA-32 uzyskało przy puli 25 wynik 0,982, a wcześniejszy wariant PCA-16 sprawdzający 36 obrotów zapytania 0,965. Sparowana różnica 0,017 ma orientacyjny przedział bootstrap 95% [-0,006; 0,044] (10 000 resamplowań zapytań, ziarno 42), więc przewaga nie została potwierdzona. Obie metody powstały po analizie tej walidacji. Wariant Fourier jest obiecujący pod względem kosztu wyszukania, ale wymaga sprawdzenia kolizji fazowych, skalowalności indeksu i niezależnej oceny testowej przed wyborem modelu końcowego.
+
+### Rozkład błędów w 100 zapytaniach walidacyjnych
+
+Ponowna analiza `per_query.csv` pokazuje, ile zapytań nie odzyskało całego dokładnego top-10. Liczba brakujących sąsiadów dotyczy łącznie 1000 pozycji odniesienia.
+
+| Składowe | Pula 25: zapytania z brakami / brakujący sąsiedzi | Pula 50: zapytania z brakami / brakujący sąsiedzi | Pula 100: zapytania z brakami / brakujący sąsiedzi |
+|---:|---:|---:|---:|
+| 8 | 25 / 84 | 11 / 28 | 3 / 6 |
+| 16 | 13 / 37 | 3 / 3 | 0 / 0 |
+| 32 | 10 / 18 | 1 / 1 | 0 / 0 |
+| 64 | 7 / 13 | 0 / 0 | 0 / 0 |
+| 128 | 5 / 10 | 0 / 0 | 0 / 0 |
+
+Dla 32 składowych najtrudniejsze zapytanie (file_id 643634) odzyskało 6 z 10 sąsiadów przy puli 25, a wszystkich przy puli 50. Jedyny brak przy puli 50 dotyczył file_id 1038767; przy puli 100 odzyskano całe top-10. Pula 100 wymaga jednak dokładnego porównania większej liczby kandydatów. Wyniki opisują wyłącznie tę próbę walidacyjną; same nie rozstrzygają, czy źródłem błędów jest utrata fazy, redukcja PCA czy ograniczenie puli. Te przypadki należy zbadać przed zamrożeniem protokołu i oceną testową.
