@@ -165,6 +165,8 @@ próbek nie oznaczają FWHM. Opis i wpływ na odtwarzalność benchmarków:
 
 Comparison covers only the lower hemisphere: C = 0–350° in 10° steps (36 planes), γ = 0–90° in 5° steps (19 angles). Luminous intensities are interpolated linearly using the symmetry stored in the data model. Each matrix is then divided by its own maximum **after interpolation onto this grid**. Normalization removes intensity scale differences; it does not compare luminaire flux or power.
 
+A file is comparison ready only when its weighted shape has a positive norm. The current point weights are proportional to `sin(γ)`, so emission confined to the γ=0° sample is excluded from ranking and indexing. Finite solid-angle cell weights remain a research alternative and would require a separately versioned feature definition.
+
 For normalized values `x_i`, `y_i` and weights `w_i = sin(γ_i) / Σ sin(γ_i)`, summed over all grid points:
 
 - Cosine similarity: `Σ(w_i x_i y_i) / sqrt(Σ(w_i x_i²) Σ(w_i y_i²))`; higher values indicate greater similarity, and 1 indicates matching vector directions.
@@ -173,6 +175,8 @@ For normalized values `x_i`, `y_i` and weights `w_i = sin(γ_i) / Σ sin(γ_i)`,
 These metrics are dimensionless and do not represent a percentage of luminaire equivalence. Weights at γ = 0° are zero. Discrete `sin(γ)` weights approximate solid-angle contributions; they do not exactly integrate individual grid cells.
 
 With rotation alignment enabled, the candidate matrix is shifted along the C axis by 0–350° in 10° steps. The rotation with the lowest RMSE is selected, followed by the higher cosine similarity (using a numerical tolerance of `1e-12`). Ties retain the first rotation found. The reported angle describes the shift applied to the candidate data. Candidates are ranked by ascending RMSE, descending cosine similarity, and then filename.
+
+The interactive PCA, KMeans and Isolation Forest embedding uses the original C orientation. The retrieval feature is canonicalized over C rotations, while pair ranking can search rotations. Interpret clusters with this orientation difference in mind; changing the embedding would change experimental results.
 
 ## Units and luminous flux
 

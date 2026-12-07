@@ -62,7 +62,10 @@ def shape_matrix(item: Photometry) -> np.ndarray:
     maximum = a.max()
     if maximum <= 0:
         raise ValueError("No emission in the lower hemisphere (0–90°).")
-    return a / maximum
+    result = a / maximum
+    if not np.any(result * _angular_weights() > 0):
+        raise ValueError("No positive weighted norm on the comparison grid.")
+    return result
 
 
 def _angular_weights() -> np.ndarray:

@@ -70,6 +70,19 @@ def test_ies_invalid_tilt_and_type():
         load_photometry("x.ies", data.replace(b"19 37 1 2", b"19 37 2 2"))
 
 
+def test_unsupported_ies_type_keeps_parser_status():
+    data = make_ies("Test", "narrow").replace(b"19 37 1 2", b"19 37 2 2")
+    with pytest.raises(PhotometryError) as caught:
+        load_photometry("x.ies", data)
+    assert rejected_file_report("x.ies", caught.value).status == "unsupported"
+
+
+def test_missing_ies_section_keeps_incomplete_status():
+    with pytest.raises(PhotometryError) as caught:
+        load_photometry("x.ies", b"IESNA91\n")
+    assert rejected_file_report("x.ies", caught.value).status == "incomplete"
+
+
 def test_broken_data_rejected():
     with pytest.raises(PhotometryError):
         load_photometry("bad.ies", b"IESNA:LM-63-2002\nTILT=NONE\n1 2 3\n")
@@ -164,6 +177,17 @@ def test_no_data_in_downward_hemisphere_excluded():
                     'radial', 'cd', 1).validate()
     with pytest.raises(ValueError, match='not extrapolated'):
         shape_matrix(up)
+
+
+def test_axis_only_emission_is_not_comparison_ready():
+    axis = Photometry("axis.ies", "test", "a", "b", np.array([0.]),
+                      np.array([0., 5., 90.]), np.array([[10., 0., 0.]]),
+                      "radial", "cd", 1).validate()
+    report = assess_quality(axis)
+    assert not report.comparison_ready
+    assert report.status == "incomplete"
+    with pytest.raises(ValueError, match="weighted norm"):
+        compare(axis, axis)
 
 
 def test_quality_report_distinguishes_comparison_and_absolute_flux_readiness():

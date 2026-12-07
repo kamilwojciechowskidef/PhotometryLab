@@ -152,7 +152,7 @@ def _import_batch_files(url, files, source_root, version, progress, batch_id, co
                     quality = assess_quality(item)
                 except PhotometryError as error:
                     item = None
-                    quality = rejected_file_report(entry.name, str(error))
+                    quality = rejected_file_report(entry.name, error)
                 connection_args = {'connection': connection} if connection is not None else {}
                 stored = register_file_import(url, original_filename=entry.name, content=entry.content,
                     format_name=item.format if item else None, quality_report=quality,

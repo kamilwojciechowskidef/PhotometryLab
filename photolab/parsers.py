@@ -16,6 +16,10 @@ from .models import Photometry
 class PhotometryError(ValueError):
     """A user-facing parsing or validation error."""
 
+    def __init__(self, message: str, status: str = "damaged") -> None:
+        super().__init__(message)
+        self.status = status
+
 
 def _decode(content: bytes) -> str:
     if len(content) > 5_000_000:
@@ -54,7 +58,7 @@ def load_photometry(filename: str, content: bytes) -> Photometry:
             return _ies(filename, _decode(content)).validate()
         if suffix == ".ldt":
             return _ldt(filename, _decode(content)).validate()
-        raise PhotometryError("Supported formats are limited to .ies and .ldt.")
+        raise PhotometryError("Supported formats are limited to .ies and .ldt.", status="unsupported")
     except PhotometryError:
         raise
     except (ValueError, IndexError, OverflowError, TypeError) as ex:
@@ -65,9 +69,9 @@ def _ies(filename: str, text: str) -> Photometry:
     lines = _lines(text)
     tilt_pos = next((i for i, line in enumerate(lines) if line.upper().startswith("TILT=")), None)
     if tilt_pos is None:
-        raise PhotometryError("IES: the TILT= section was not found.")
+        raise PhotometryError("IES: the TILT= section was not found.", status="incomplete")
     if lines[tilt_pos].upper() != "TILT=NONE":
-        raise PhotometryError("IES: version 0.1 only supports TILT=NONE (not TILT=INCLUDE or an external file).")
+        raise PhotometryError("IES: version 0.1 only supports TILT=NONE (not TILT=INCLUDE or an external file).", status="unsupported")
     attributes: dict[str, str] = {}
     for line in lines[:tilt_pos]:
         match = re.match(r"\[([^\]]+)\]\s*(.*)", line)
@@ -75,7 +79,7 @@ def _ies(filename: str, text: str) -> Photometry:
             attributes[match.group(1).upper()] = match.group(2).strip()
     nums = [piece for line in lines[tilt_pos+1:] for piece in line.split()]
     if len(nums) < 13:
-        raise PhotometryError("IES: required fields are missing after TILT=NONE.")
+        raise PhotometryError("IES: required fields are missing after TILT=NONE.", status="incomplete")
     values = [_num(x) for x in nums[:13]]
     lamps = _integer(nums[0], "number of lamps")
     multiplier = values[2]
@@ -83,14 +87,14 @@ def _ies(filename: str, text: str) -> Photometry:
     nh = _integer(nums[4], "number of horizontal angles")
     photometric_type = _integer(nums[5], "photometric type")
     if photometric_type != 1:
-        raise PhotometryError("IES: only Type C is supported at this stage (photometric type = 1).")
+        raise PhotometryError("IES: only Type C is supported at this stage (photometric type = 1).", status="unsupported")
     if not (2 <= nv <= 1000 and 1 <= nh <= 1000 and nv * nh <= 200_000):
         raise PhotometryError("IES: invalid angular-grid dimensions.")
     if multiplier <= 0:
         raise PhotometryError("IES: the candela multiplier must be positive.")
     needed = 13 + nv + nh + nv * nh
     if len(nums) < needed:
-        raise PhotometryError(f"IES: too few data values (need {needed}, found {len(nums)}).")
+        raise PhotometryError(f"IES: too few data values (need {needed}, found {len(nums)}).", status="incomplete")
     gamma = np.array([_num(v) for v in nums[13:13+nv]], dtype=float)
     c = np.array([_num(v) for v in nums[13+nv:13+nv+nh]], dtype=float)
     raw = np.array([_num(v) for v in nums[13+nv+nh:needed]], dtype=float)
@@ -112,7 +116,7 @@ def _ies(filename: str, text: str) -> Photometry:
     elif periodic_without_endpoint:
         symmetry = "none"
     else:
-        raise PhotometryError("IES: unknown horizontal angle range (0, 90, 180, or 360°).")
+        raise PhotometryError("IES: unknown horizontal angle range (0, 90, 180, or 360°).", status="unsupported")
     if symmetry == "none" and np.isclose(c[-1], 360, atol=1e-5):
         if not np.allclose(intensity[0], intensity[-1], rtol=0.01, atol=0.1):
             raise PhotometryError("IES: the C=0° and C=360° data are inconsistent.")
@@ -145,7 +149,7 @@ def _ldt(filename: str, text: str) -> Photometry:
     sym = _integer(lines[2], "Isym")
     nsets = _integer(lines[25], "number of lamp sets")
     if sym not in range(5):
-        raise PhotometryError("LDT: unknown Isym symmetry code.")
+        raise PhotometryError("LDT: unknown Isym symmetry code.", status="unsupported")
     if not ((4 <= mc <= 1000 or (sym == 1 and mc == 1))
             and 2 <= ng <= 1000 and mc*ng <= 200_000):
         raise PhotometryError("LDT: invalid grid dimensions.")
@@ -153,13 +157,13 @@ def _ldt(filename: str, text: str) -> Photometry:
         raise PhotometryError("LDT: the number of lamp sets must be between 1 and 20.")
     base = 26 + 6 * nsets
     if len(lines) < base:
-        raise PhotometryError("LDT: lamp-set data are missing.")
+        raise PhotometryError("LDT: lamp-set data are missing.", status="incomplete")
     try:
         lamp_counts = [_integer(lines[26+6*i], "lamp count") for i in range(nsets)]
         fluxes = [_num(lines[26+6*i+2]) for i in range(nsets)]
         powers = [_num(lines[26+6*i+5]) for i in range(nsets)]
     except IndexError as ex:
-        raise PhotometryError("LDT: lamp-set rows are missing.") from ex
+        raise PhotometryError("LDT: lamp-set rows are missing.", status="incomplete") from ex
     conv = _num(lines[23])
     if conv <= 0:
         raise PhotometryError("LDT: the conversion factor must be positive.")
@@ -167,7 +171,7 @@ def _ldt(filename: str, text: str) -> Photometry:
     tokens = " ".join(lines[base:]).split()
     fixed_count = 10 + mc + ng
     if len(tokens) < fixed_count:
-        raise PhotometryError("LDT: direct ratios or angle tables are missing.")
+        raise PhotometryError("LDT: direct ratios or angle tables are missing.", status="incomplete")
     nums = [_num(item) for item in tokens]
     c = np.array(nums[10:10+mc], dtype=float)
     gamma = np.array(nums[10+mc:10+mc+ng], dtype=float)
@@ -208,7 +212,7 @@ def _ldt(filename: str, text: str) -> Photometry:
             )
     count = len(indices) * ng
     if count == 0 or len(nums) < fixed_count + count:
-        raise PhotometryError(f"LDT: intensity values are missing for symmetry code {sym} (need {count} values).")
+        raise PhotometryError(f"LDT: intensity values are missing for symmetry code {sym} (need {count} values).", status="incomplete")
     required_c_ranges = {
         "plane0": (0.0, 180.0),
         "plane90": (90.0, 270.0),
