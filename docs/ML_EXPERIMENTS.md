@@ -1,5 +1,15 @@
 # Dziennik eksperymentów ML
 
+**Uwaga dotycząca jakości danych:** po zgłoszeniu błędnych wartości w bazie wszystkie poniższe wyniki zależne od bazy lub eksportów wymagają ponownego sprawdzenia po ustaleniu zakresu błędu i zakończeniu aktualizacji. Nie stwierdzono jeszcze, które konkretne wyniki są dotknięte. Nowych dużych eksportów ani treningu nie uruchamiać podczas aktualizacji.
+
+## 2026-12-07 — zabezpieczenie aktualnego stanu istniejących ocenianych prób
+
+W read-only transakcjach `REPEATABLE READ` odczytano wyłącznie rekordy już istniejących par: 108 rekordów pilotażu i 138 próby holdout. Lokalne pliki `benchmark/ml_pilot_snapshot_current_20261207.json` i `benchmark/ml_holdout_snapshot_current_20261207.json` zapisują aktualne dane fotometryczne, wektory, wersje, skróty ich zawartości oraz skróty źródłowych plików par i zapytań; są prywatne i wyłączone z Git. SHA-256 migawek wynosi odpowiednio `005cde85dcb971e88b6dc5f219283d78041fd1f5f3f54e75d5d9a845d6a3ee60` i `9dd042144464ff8a5f8f8f964722f0eb082c55cf85739b737109f5055f465084`.
+
+W obu próbach bieżące identyfikatory plików i skróty cech odpowiadały wartościom zapisanym w plikach par; kontrola powtórzona bezpośrednio po zapisie nie wykazała zmian. Migawki wykonano osobnymi transakcjami w trakcie aktualizacji bazy, więc nie tworzą jednego wspólnego punktu w czasie. Zgodność skrótu pliku i cechy nie dowodzi, że pełna fotometria była identyczna przy pierwotnej ocenie ani że bieżące dane są poprawne; brak historycznego skrótu treści fotometrii uniemożliwia takie porównanie. Od chwili wykonania migawki można wykrywać kolejne zmiany jej zawartości, wersji lub skrótu cechy. Ocena holdout wymaga teraz migawki i przerywa pracę przy wykrytej niezgodności.
+
+Wstępny audyt między wszystkimi 108 i 138 aktualnie zapisanymi wektorami obu prób nie wykazał wspólnych ID, skrótów plików, skrótów cech ani znanych par producent/numer katalogowy zapisanych w plikach par. Po sprawdzeniu 36 obrotów C wykryto natomiast **trzy pary** o odległości do `1e-4`: pilot `952044` i holdout `892215` (0,00000539), pilot `990034` i holdout `892215` (0,00000490), pilot `1187049` i holdout `1241937` (0,00002383). Próby nie są więc w pełni niezależne pod względem prawie identycznych rozsyłów. Wniosek opiera się na aktualnych zapisanych cechach, których zgodność z bieżącą poprawioną fotometrią wymaga osobnego sprawdzenia; brak metadanych ogranicza audyt produktów. Żadnych par ani ocen nie zmieniono.
+
 **Korekta metodyczna (6 grudnia 2026):** Wyniki podziałów sprzed uwzględnienia obrotu C pozostają zapisem historycznym. Ich trening i walidacja mogły zawierać rozsyły niemal identyczne po obrocie. Do oceny generalizacji używaj podziału `split-strata-rotation-20261206` i późniejszych artefaktów; starych wyników nie porównuj liczbowo z nowymi, ponieważ zmieniły się także zapytania i składy zbiorów.
 
 ## 2026-12-06 — audyt kontraktu i zależności

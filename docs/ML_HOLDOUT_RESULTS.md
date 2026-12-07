@@ -1,5 +1,9 @@
 # Ocena rankingów na drugiej próbce par
 
+**Status po zgłoszeniu błędnych danych:** wyniki wymagają ponownej weryfikacji po ustaleniu zakresu błędu w bazie. Migawka sporządzona później zabezpiecza bieżący stan, ale nie potwierdza historycznej zawartości fotometrii użytej przy ocenianiu.
+
+**Audyt niezależności prób:** na aktualnie zapisanych wektorach wykryto trzy pary niemal identycznych kształtów po obrocie między pilotażem a holdout. Ogranicza to niezależność porównania; szczegóły i identyfikatory podaje `ML_EXPERIMENTS.md`. Ocen i par nie zmieniono.
+
 **Uwaga po audycie obrotu C (6 grudnia 2026):** Wcześniejszy dobór puli treningowej PCA wykluczał dokładne skróty z próby testowej, lecz nie gwarantował wykluczenia rozsyłów niemal identycznych po obrocie. Zamrożonych par i ocen nie zmieniono. Liczby poniżej pozostają historycznym wynikiem pilota, a interpretacja generalizacji PCA wymaga ponownego audytu izolacji względem rodzin obrotowych.
 
 Stan: 6 grudnia 2026. Oceny wykonała jedna osoba. Wynik dotyczy wyłącznie rankingu wśród ośmiu ocenionych kandydatów na każde z 16 zapytań.

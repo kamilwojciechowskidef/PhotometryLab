@@ -2,6 +2,8 @@
 
 Stan: 7 grudnia 2026. Statusy oznaczają: wykonane, przetestowane, wymagające walidacji na większej próbie.
 
+**Wstrzymanie badań:** zgłoszono błędne wartości w bazie oraz trwającą korektę. Wyniki oparte na bazie i wcześniejszych eksportach traktować jako wymagające ponownej weryfikacji po ustaleniu zakresu błędu; nie zakładać, że migawka obecnego stanu odtwarza dane z chwili wcześniejszych ocen. Nie tworzyć nowych dużych próbek ani nie uruchamiać kosztownego treningu podczas aktualizacji. Priorytety: zabezpieczyć istniejące pary, sprawdzić przeciek między ocenianymi próbami oraz zgodność sposobu uwzględnienia obrotu i pochodzenia danych.
+
 ## Plan prowadzący do zakończenia badań wyszukiwania
 
 1. **Zamknąć wybór wariantu** — roboczo Fourier-PCA-32 i 100 kandydatów; ograniczony audyt błędów walidacyjnych opisano w `ML_EXPERIMENTS.md`. Nie rozpoczynać kolejnej szerokiej serii strojenia na tych samych zapytaniach.

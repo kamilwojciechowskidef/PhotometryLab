@@ -15,6 +15,7 @@ from sklearn.decomposition import PCA
 from .database import database_url
 from .features import FEATURE_VERSION
 from .ml_review import load_pairs, load_reviews, pair_key
+from .ml_snapshot import capture, compare_snapshots
 from .ml_test_sample import _scores, SEED
 
 
@@ -94,14 +95,22 @@ def main():
     parser = argparse.ArgumentParser(description="Evaluate rankings within rated holdout pools")
     parser.add_argument("--pairs", type=Path, default=Path("benchmark/ml_holdout_pairs.csv"))
     parser.add_argument("--ratings", type=Path, default=Path("benchmark/ml_holdout_ratings_frozen.csv"))
+    parser.add_argument("--queries", type=Path, default=Path("benchmark/ml_holdout_queries.csv"))
+    parser.add_argument("--snapshot", type=Path, required=True,
+                        help="Previously captured snapshot with no historical mismatches")
     parser.add_argument("--output", type=Path, default=Path("benchmark/ml_holdout_evaluation.json"))
     args = parser.parse_args()
     pairs = load_pairs(args.pairs)
     reviews = load_reviews(args.ratings, pairs)
     if len(reviews) != len(pairs):
         raise ValueError("All holdout pairs must be rated before evaluation")
+    saved = json.loads(args.snapshot.read_text(encoding="utf-8"))
     with psycopg.connect(database_url(), connect_timeout=5,
                          options="-c default_transaction_read_only=on -c statement_timeout=120000") as connection:
+        current = capture(connection, args.pairs, args.queries)
+        changes = compare_snapshots(saved, current)
+        if changes or saved.get("historical_mismatches") or current["historical_mismatches"]:
+            raise ValueError("Snapshot mismatch or historical inconsistency; evaluation stopped")
         rows, training_size, variance = evaluate(connection, pairs, reviews)
     methods = sorted({row["method"] for row in rows})
     metrics = [key for key in rows[0] if key.startswith(("precision@", "ndcg@"))]
@@ -112,6 +121,7 @@ def main():
               "pca_components": 16, "pca_random_state": 42,
               "pca_training_size": training_size, "pca_explained_variance_sum": variance,
               "pairs_sha256": _sha(args.pairs), "ratings_sha256": _sha(args.ratings),
+              "snapshot_sha256": _sha(args.snapshot),
               "summary": summary, "per_query": rows}
     if args.output.exists():
         raise FileExistsError(f"Evaluation output already exists: {args.output}")
