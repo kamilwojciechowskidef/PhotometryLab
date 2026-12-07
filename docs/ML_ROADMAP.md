@@ -4,6 +4,8 @@ Stan: 7 grudnia 2026. Statusy oznaczają: wykonane, przetestowane, wymagające w
 
 **Wstrzymanie badań:** zgłoszono błędne wartości w bazie oraz trwającą korektę. Wyniki oparte na bazie i wcześniejszych eksportach traktować jako wymagające ponownej weryfikacji po ustaleniu zakresu błędu; nie zakładać, że migawka obecnego stanu odtwarza dane z chwili wcześniejszych ocen. Nie tworzyć nowych dużych próbek ani nie uruchamiać kosztownego treningu podczas aktualizacji. Priorytety: zabezpieczyć istniejące pary, sprawdzić przeciek między ocenianymi próbami oraz zgodność sposobu uwzględnienia obrotu i pochodzenia danych.
 
+**Kontrola prób:** `ml_review_independence` automatyzuje porównanie zapisanych migawek i plików par bez odczytu bazy. Po zakończeniu korekty potrzebne będą nowe migawki, porównanie z wcześniejszym stanem i powtórzenie audytu; osobnym zadaniem pozostaje kontrola zgodności obrotów we wszystkich metodach.
+
 ## Plan prowadzący do zakończenia badań wyszukiwania
 
 1. **Zamknąć wybór wariantu** — roboczo Fourier-PCA-32 i 100 kandydatów; ograniczony audyt błędów walidacyjnych opisano w `ML_EXPERIMENTS.md`. Nie rozpoczynać kolejnej szerokiej serii strojenia na tych samych zapytaniach.
