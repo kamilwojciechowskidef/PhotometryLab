@@ -6,7 +6,7 @@ from photolab.demo import make_ies
 from photolab.identifiers import identify_file
 from photolab.parsers import load_photometry
 from photolab.storage import photometry_to_data
-from photolab.reprocess_zip_trial import prepare_group, resolve_archive
+from photolab.reprocess_zip_trial import archive_links, prepare_group, resolve_archive
 
 
 def test_zip_trial_verifies_hash_before_parsing(tmp_path):
@@ -30,3 +30,15 @@ def test_zip_trial_rejects_archive_outside_root(tmp_path):
     outside = tmp_path / 'outside.zip'
     outside.write_bytes(b'')
     assert resolve_archive(root.resolve(), 'batch / ../outside.zip') is None
+
+
+def test_archive_links_include_import_aliases_when_assets_are_missing():
+    class Connection:
+        def execute(self, query, params):
+            if 'zip_bundle_assets' in query:
+                return [(1, 'linked.ies', 'batch / linked.zip')]
+            return [(2, 'older.ldt', 'batch / older.zip')]
+
+    links = archive_links(Connection(), [1, 2])
+    assert links[1] == [('linked.ies', 'batch / linked.zip')]
+    assert links[2] == [('older.ldt', 'batch / older.zip')]

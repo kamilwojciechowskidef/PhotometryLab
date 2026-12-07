@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from hashlib import sha256
 import json
 import os
@@ -79,6 +79,14 @@ def archive_links(connection, ids):
     for file_id, member, description in rows:
         if description:
             result[file_id].append((member, description))
+    # Older or partially imported archives may have aliases but no ZIP asset
+    # association.  Their source bytes still have to match the stored SHA-256.
+    rows = connection.execute('''SELECT a.file_id, a.original_filename, b.source_description
+        FROM photolab.file_aliases a JOIN photolab.import_batches b ON b.id=a.import_batch_id
+        WHERE a.file_id = ANY(%s) ORDER BY a.file_id, b.id DESC''', (ids,))
+    for file_id, member, description in rows:
+        if description:
+            result[file_id].append((member, description))
     return result
 
 
@@ -96,7 +104,7 @@ def main():
     root = args.zip_root.resolve()
     if not root.is_dir() or args.start_after < 0 or args.end_id <= args.start_after:
         parser.error('Invalid ZIP directory or ID range.')
-    if not 1 <= args.limit <= 1_000_000 or not 1 <= args.batch_size <= 1000 or not 1 <= args.workers <= 20:
+    if not 1 <= args.limit <= 10_000_000 or not 1 <= args.batch_size <= 1000 or not 1 <= args.workers <= 20:
         parser.error('Invalid limit, batch size or worker count.')
     for key in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):
         os.environ[key] = '1'
@@ -129,23 +137,29 @@ def main():
             for group in pool.map(prepare_group, groups.items()):
                 results.extend(group)
             by_id = {record['id']: (record, result) for record, result in results}
-            for original in records:
-                record, result = by_id[original['id']]
-                entry = {'file_id': record['id'], 'sha256': record['sha256'], 'processing_version': PROCESSING_VERSION}
-                if 'error' in result:
-                    entry.update(status='error', error=result['error'])
-                else:
-                    entry.update(status='dry_run', old_to_cd=record['data'].get('to_cd'),
-                        new_to_cd=result['data'].get('to_cd'), old_quality=record['status'],
-                        new_quality=result['quality']['status'], photometry_changed=record['data'] != result['data'],
-                        comparison_ready=result['quality']['comparison_ready'], issues=result['quality']['issues'])
-                    if writer is not None:
-                        try:
-                            entry['status'] = publish_record(writer, record, result)
-                        except psycopg.Error as error:
-                            entry.update(status='database_error', error=str(error))
-                output.write(json.dumps(entry, ensure_ascii=False, allow_nan=False) + '\n')
-                totals[entry['status']] += 1
+            entries = []
+            # One durable commit per bounded page; publish_record uses a savepoint
+            # so an individual database error cannot leave a partial record.
+            with (writer.transaction() if writer is not None else nullcontext()):
+                for original in records:
+                    record, result = by_id[original['id']]
+                    entry = {'file_id': record['id'], 'sha256': record['sha256'], 'processing_version': PROCESSING_VERSION}
+                    if 'error' in result:
+                        entry.update(status='error', error=result['error'])
+                    else:
+                        entry.update(status='dry_run', old_to_cd=record['data'].get('to_cd'),
+                            new_to_cd=result['data'].get('to_cd'), old_quality=record['status'],
+                            new_quality=result['quality']['status'], photometry_changed=record['data'] != result['data'],
+                            comparison_ready=result['quality']['comparison_ready'], issues=result['quality']['issues'])
+                        if writer is not None:
+                            try:
+                                entry['status'] = publish_record(writer, record, result)
+                            except psycopg.Error as error:
+                                entry.update(status='database_error', error=str(error))
+                    entries.append((entry['status'], json.dumps(entry, ensure_ascii=False, allow_nan=False)))
+            for status, serialized in entries:
+                output.write(serialized + '\n')
+                totals[status] += 1
                 count += 1
             output.flush()
             last_id = records[-1]['id']

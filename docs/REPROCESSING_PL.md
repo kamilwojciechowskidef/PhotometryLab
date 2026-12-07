@@ -26,8 +26,11 @@ sprawdza ścieżkę ZIP, rozmiar i SHA-256 zawartości. Brak powiązania albo
 niezgodność oznacza błąd w raporcie. Domyślnie jest to wyłącznie odczyt.
 Po wykonaniu kopii, zastosowaniu migracji 007, zatrzymaniu innych procesów
 zmieniających katalog i zweryfikowaniu próby można uruchomić ten sam zakres
-z `--apply` i nową nazwą raportu. Zapis korzysta z tych samych transakcji,
-historii, wersjonowania i zasad wznowienia co `photolab.reprocess`. Narzędzie
+z `--apply` i nową nazwą raportu. Zapis korzysta z tej samej historii i zasad
+wznowienia co `photolab.reprocess`. Wariant ZIP zatwierdza ograniczone partie
+rekordów jako całość, a każdy rekord jest zabezpieczony punktem zapisu; awaria
+wycofuje niezakończoną partię. Raport jest dopisywany po zatwierdzeniu partii.
+Narzędzie
 nie odtwarza magazynu oryginałów; oryginalne ZIP-y muszą pozostać dostępne.
 
 1. Zapisz wersję kodu i zależności oraz stan katalogu. Zastosuj migrację schematu
