@@ -59,6 +59,10 @@ def test_fourier_comparison_accepts_same_product_policy_and_checks_digests():
     summary, queries = compare_fourier(base, {2: model}, query_count=1, top_k=2,
                                        candidate_sizes=(3,), candidate_metadata=metadata)
     assert len(summary) == len(queries) == 1
+    assert queries[0]["retrieved_candidates"] == 3
+    assert queries[0]["reranked_recall_top_k"] == queries[0]["recall_top_k"]
+    assert queries[0]["rerank_seconds"] >= 0
+    assert summary[0]["embedding_corpus_bytes"] == 10 * 2 * 4
     metadata[0]["feature_digest"] = "wrong"
     with pytest.raises(ValueError, match="digest mismatch"):
         compare_fourier(base, {2: model}, query_count=1, top_k=2,

@@ -93,14 +93,20 @@ def run(source: Path, split: Path, artifact: Path, fourier: Path, output: Path,
     for item in comparisons:
         combined.append({"query_file_id": item["query_file_id"], "method": item["method"],
                          "recall_top_k": item["candidate_recall_top_k"],
+                         "reranked_recall_top_k": item["reranked_recall_top_k"],
                          "retrieved_candidates": item["retrieved_candidates"],
+                         "lookup_seconds": item["lookup_seconds"],
+                         "rerank_seconds": item["rerank_seconds"],
                          "query_missing_product_metadata": item["policy_query_missing_product_metadata"],
                          "excluded_same_product": item["policy_same_product"]})
     for item in fqueries:
         audit = by_id[item["query_file_id"]]
         combined.append({"query_file_id": item["query_file_id"], "method": "Fourier-PCA-32",
                          "recall_top_k": item["recall_top_k"],
-                         "retrieved_candidates": min(pool, audit["policy_eligible"]),
+                         "reranked_recall_top_k": item["reranked_recall_top_k"],
+                         "retrieved_candidates": item["retrieved_candidates"],
+                         "lookup_seconds": item["lookup_seconds"],
+                         "rerank_seconds": item["rerank_seconds"],
                          "query_missing_product_metadata": audit["policy_query_missing_product_metadata"],
                          "excluded_same_product": audit["policy_same_product"]})
     corpus_ids = set(map(int, np.r_[base["training_ids"], base["validation_ids"]]))
@@ -120,7 +126,8 @@ def run(source: Path, split: Path, artifact: Path, fourier: Path, output: Path,
               "sklearn": sklearn.__version__, "platform": platform.platform(),
               "recall": {method: float(np.mean([r["recall_top_k"] for r in combined if r["method"] == method]))
                          for method in ("PCA", "LSH", "Fourier-PCA-32")},
-              "timing_scope": "diagnostic only; Fourier and PCA sort full corpus; no PostgreSQL or extraction",
+              "timing_scope": "diagnostic only; Fourier and PCA sort full corpus; no PostgreSQL or extraction; lookup timings include eligibility filtering only for Fourier",
+              "memory_scope": "Fourier embedding array bytes only; excludes model, index overhead, temporaries and process memory",
               "pca_lsh_summary": summary, "fourier_summary": fsummary}
     output.mkdir(parents=True)
     with (output / "per_query.csv").open("w", encoding="utf-8", newline="") as handle:

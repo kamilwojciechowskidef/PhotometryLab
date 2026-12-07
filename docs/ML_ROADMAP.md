@@ -22,7 +22,7 @@ Etap wyszukiwania uznajemy za zamknięty po utrwaleniu protokołu, niezależnej 
 - Raportować recall dokładnego top-10, rozkład i wyniki dla każdego zapytania, czas ekstrakcji, budowy indeksu, wyszukiwania i rankingu oraz pamięć; wyniki i konfigurację zapisać z wersjami, skrótami i środowiskiem. Metryka ta nie jest oceną ekspercką.
 - Przed zamrożeniem sprawdzić, czy implementacja LSH i metadane pozwalają zastosować powyższe wykluczenia identycznie dla wszystkich metod; w przeciwnym razie opisać ograniczenie i poprawić protokół. Zbiór 128 par eksperckich pozostaje odrębny.
 
-**Stan wdrożenia:** `ml_validation_comparison` łączy porównania PCA, LSH i Fourier-PCA z metadanymi sprawdzonego eksportu, weryfikuje powiązanie podziału i modeli oraz zapisuje wspólny raport walidacyjny. Wspólna reguła filtruje przed limitem puli i zlicza braki metadanych. Przed oceną testową trzeba przygotować i zweryfikować osobny zamrożony przebieg testowy, uwzględnić pełne pomiary zasobów i dokładny ranking Fourier-PCA. Pobieranie pełnej kolejności sąsiadów na potrzeby poprawnego filtrowania jest implementacją badawczą, nie pomiarem wydajności produkcyjnej.
+**Stan wdrożenia:** `ml_validation_comparison` łączy porównania PCA, LSH i Fourier-PCA z metadanymi sprawdzonego eksportu, weryfikuje powiązanie podziału i modeli oraz zapisuje wspólny raport walidacyjny. Wszystkie trzy metody wykonują dokładny ranking wybranej puli, a reguła wykluczeń działa przed jej ograniczeniem. Przed oceną testową trzeba przygotować i zweryfikować osobny zamrożony przebieg testowy oraz uzupełnić pełne pomiary zasobów. Pobieranie pełnej kolejności sąsiadów na potrzeby poprawnego filtrowania jest implementacją badawczą, nie pomiarem wydajności produkcyjnej.
 
 ## Punkt wyjścia
 

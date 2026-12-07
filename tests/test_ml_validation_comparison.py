@@ -1,3 +1,4 @@
+import csv
 import json
 
 import numpy as np
@@ -49,6 +50,10 @@ def test_verified_comparison_and_provenance_rejection(tmp_path, monkeypatch):
     assert result["corpus_size"] == 16
     assert set(result["recall"]) == {"PCA", "LSH", "Fourier-PCA-32"}
     assert len((output / "per_query.csv").read_text().splitlines()) == 7
+    with (output / "per_query.csv").open(encoding="utf-8", newline="") as handle:
+        measured = list(csv.DictReader(handle))
+    assert all(row["recall_top_k"] == row["reranked_recall_top_k"] for row in measured)
+    assert all(float(row["rerank_seconds"]) >= 0 for row in measured)
     with pytest.raises(FileExistsError):
         run(source, split, artifact, fourier, output, query_count=2, pool=3, top_k=2)
     with (fourier / "pca-32.npz").open("ab") as handle:

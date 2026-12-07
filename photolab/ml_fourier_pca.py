@@ -106,26 +106,52 @@ def compare_fourier(base: dict, models: dict[int, dict], *, query_count: int = 1
         if not np.array_equal(arrays["file_ids"], ids):
             raise ValueError("Model ID order differs from frozen corpus")
         embedding = arrays["embedding"]
+        start = perf_counter()
         nn = NearestNeighbors(metric="euclidean").fit(embedding[corpus])
+        build_seconds = perf_counter() - start
         recalls = {size: [] for size in candidate_sizes}
+        reranked_recalls = {size: [] for size in candidate_sizes}
+        rerank_times = {size: [] for size in candidate_sizes}
         lookup_seconds = []
         for query in queries:
             start = perf_counter()
             _, neighbours = nn.kneighbors(embedding[query].reshape(1, -1),
                                           n_neighbors=len(corpus) if candidate_metadata is not None
                                           else max(candidate_sizes) + 1)
-            lookup_seconds.append(perf_counter() - start)
             positions = filter_candidate_order(neighbours[0], eligibility[int(query)], len(corpus))
+            lookup_time = perf_counter() - start
+            lookup_seconds.append(lookup_time)
             for size in candidate_sizes:
-                value = len(exact[int(query)].intersection(positions[:size])) / top_k
+                selected = positions[:size]
+                value = len(exact[int(query)].intersection(selected)) / top_k
                 recalls[size].append(value)
+                start = perf_counter()
+                final = set()
+                if selected:
+                    rmse, cosine = _scores(base["vectors"][query], [rows[i] for i in selected])
+                    order = np.lexsort((ids[corpus][selected], -cosine, rmse))
+                    final = {selected[i] for i in order[:top_k]}
+                rerank_time = perf_counter() - start
+                rerank_value = len(exact[int(query)].intersection(final)) / top_k
+                reranked_recalls[size].append(rerank_value)
+                rerank_times[size].append(rerank_time)
                 per_query.append({"components": dimensions, "query_file_id": int(ids[query]),
-                                  "candidate_pool": size, "recall_top_k": value})
+                                  "candidate_pool": size, "recall_top_k": value,
+                                  "retrieved_candidates": len(selected),
+                                  "reranked_recall_top_k": rerank_value,
+                                  "lookup_seconds": lookup_time,
+                                  "rerank_seconds": rerank_time})
         summaries.append({"components": dimensions,
                           "explained_variance_ratio": float(arrays["explained_variance_ratio"].sum()),
                           "validation_reconstruction_rmse": float(arrays["validation_reconstruction_rmse"]),
                           **{f"recall_top_{top_k}_pool_{size}": float(np.mean(recalls[size]))
                              for size in candidate_sizes},
+                          **{f"reranked_recall_top_{top_k}_pool_{size}": float(np.mean(reranked_recalls[size]))
+                             for size in candidate_sizes},
+                          **{f"median_rerank_seconds_pool_{size}": float(np.median(rerank_times[size]))
+                             for size in candidate_sizes},
+                          "index_build_seconds": build_seconds,
+                          "embedding_corpus_bytes": int(embedding[corpus].nbytes),
                           "median_lookup_seconds": float(np.median(lookup_seconds))})
     return summaries, per_query
 
