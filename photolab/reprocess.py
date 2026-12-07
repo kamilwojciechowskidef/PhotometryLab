@@ -29,6 +29,16 @@ def prepare_record(record: dict, root: str) -> dict:
         if record['schema'] != 1:
             raise ValueError('Unsupported stored photometry schema version.')
         content = read_source(Path(root), record['sha256'], record['size_bytes'])
+        return prepare_content(record, content)
+    except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError) as error:
+        return {'id': record['id'], 'error': str(error)}
+
+
+def prepare_content(record: dict, content: bytes) -> dict:
+    """Build a result from source bytes that have already passed integrity checks."""
+    try:
+        if record['schema'] != 1:
+            raise ValueError('Unsupported stored photometry schema version.')
         item = load_photometry(record['data']['filename'], content)
         quality = assess_quality(item)
         feature = build_feature(item) if quality.comparison_ready else None

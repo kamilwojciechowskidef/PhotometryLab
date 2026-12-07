@@ -14,6 +14,20 @@ Procedura nie zachowuje zamrożonych migawek badawczych w aplikacji: wyniki ocen
 oparte na starych danych mogą wymagać odtworzenia z kopii. Przywracanie całej
 bazy z kopii wymaga osobnego planu; historia w bazie nie zastępuje backupu.
 
+Gdy oryginały są dostępne w ZIP-ach powiązanych z partiami importu, próbę
+bez zapisu i bez rozpakowywania plików na dysk można wykonać poleceniem:
+
+```powershell
+.venv\Scripts\python.exe -m photolab.reprocess_zip_trial --zip-root E:\zip --end-id 1000 --limit 1000 --workers 8 --report benchmark/zip-dry.jsonl
+```
+
+Narzędzie korzysta z powiązań w `zip_bundle_assets` i opisów partii importu;
+sprawdza ścieżkę ZIP, rozmiar i SHA-256 zawartości. Brak powiązania albo
+niezgodność oznacza błąd w raporcie. Jest to wyłącznie odczyt: nie zasila
+magazynu oryginałów i nie obsługuje `--apply`. Aktualizacja bazy wymaga
+oddzielnego udostępnienia zweryfikowanych plików w magazynie źródeł albo
+rozszerzenia procedury zapisu o odczyt ZIP i osobnej walidacji.
+
 1. Zapisz wersję kodu i zależności oraz stan katalogu. Zastosuj migrację schematu
    `007_reprocessing_history.sql` standardowym mechanizmem projektu dopiero po
    wykonaniu kopii. Dry-run nie wymaga migracji 007.
