@@ -13,16 +13,16 @@ Stan: 7 grudnia 2026. Statusy oznaczają: wykonane, przetestowane, wymagające w
 
 Etap wyszukiwania uznajemy za zamknięty po utrwaleniu protokołu, niezależnej ocenie, pomiarze większego indeksu i przygotowaniu działającego przepływu. Wynik niekorzystny dla ML również jest prawidłowym wynikiem badawczym.
 
-### Projekt protokołu testowego — jeszcze niezamrożony
+### Zamrożony protokół testowy — 7 grudnia 2026
 
 - Model: istniejący Fourier-PCA-32 wytrenowany na 6768 kształtach treningowych; pula 100, dokładny ranking top-10 po obrotach C. Bez ponownego dopasowania na teście.
 - Zapytania: 100 identyfikatorów ze zbioru testowego wybranych deterministycznie i równomiernie po uporządkowanych ID; zapisać listę i skrót. Korpus: trening, walidacja i test z poprawionego podziału, bez 112 wykluczonych rekordów. Wszystkie metody używają tego samego korpusu.
 - Wykluczyć zapytanie, identyczne skróty i znane warianty tego samego produktu przed ustaleniem rankingu oraz limitu puli. Sprawdzić dostępność metadanych i jawnie policzyć braki; grupy podobieństwa stosowane przy podziale nie są automatycznie tożsame z wariantami produktu.
 - Punkt odniesienia: pełne ważone RMSE po 36 obrotach, przy remisach malejący cosinus i rosnący identyfikator. LSH i Fourier-PCA wybierają do 100 dopuszczonych kandydatów i stosują identyczny ranking końcowy; raportować także przypadki z mniejszą pulą.
-- Raportować recall dokładnego top-10, rozkład i wyniki dla każdego zapytania, czas ekstrakcji, budowy indeksu, wyszukiwania i rankingu oraz pamięć; wyniki i konfigurację zapisać z wersjami, skrótami i środowiskiem. Metryka ta nie jest oceną ekspercką.
-- Przed zamrożeniem sprawdzić, czy implementacja LSH i metadane pozwalają zastosować powyższe wykluczenia identycznie dla wszystkich metod; w przeciwnym razie opisać ograniczenie i poprawić protokół. Zbiór 128 par eksperckich pozostaje odrębny.
+- Raportować recall dokładnego top-10, rozkład i wyniki dla każdego zapytania, lokalne czasy dostępne w implementacji i pamięć tablicy embeddingów; wyniki i konfigurację zapisać z wersjami, skrótami i środowiskiem. Ekstrakcja, PostgreSQL, pełna pamięć procesu i pełna budowa indeksu katalogowego wymagają osobnego benchmarku. Metryka nie jest oceną ekspercką.
+- Ten sam filtr jest stosowany przed limitem we wszystkich metodach; brak metadanych produktu uniemożliwia pełne wykluczenie jego wariantów. LSH może zwrócić mniej niż 100 kandydatów. Zbiór 128 par eksperckich pozostaje odrębny.
 
-**Stan wdrożenia:** `ml_validation_comparison` łączy porównania PCA, LSH i Fourier-PCA z metadanymi sprawdzonego eksportu, weryfikuje powiązanie podziału i modeli oraz zapisuje wspólny raport walidacyjny. Wszystkie trzy metody wykonują dokładny ranking wybranej puli, a reguła wykluczeń działa przed jej ograniczeniem. Przed oceną testową trzeba przygotować i zweryfikować osobny zamrożony przebieg testowy oraz uzupełnić pełne pomiary zasobów. Pobieranie pełnej kolejności sąsiadów na potrzeby poprawnego filtrowania jest implementacją badawczą, nie pomiarem wydajności produkcyjnej.
+**Stan wdrożenia:** `ml_validation_comparison` weryfikuje powiązanie podziału i modeli oraz obsługuje oddzielny tryb testowy o stałych parametrach. Wszystkie trzy metody wykonują dokładny ranking wybranej puli. Pobieranie pełnej kolejności sąsiadów na potrzeby poprawnego filtrowania jest implementacją badawczą, nie pomiarem wydajności produkcyjnej.
 
 ## Punkt wyjścia
 

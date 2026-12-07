@@ -50,6 +50,7 @@ def compare_retrieval(arrays: dict, *, query_count: int = 100, top_k: int = 10,
         raise ValueError("Invalid comparison parameters")
     corpus = np.flatnonzero(np.isin(ids, np.r_[arrays["training_ids"], arrays["validation_ids"]]))
     validation = np.flatnonzero(np.isin(ids, arrays["validation_ids"]))
+    validation = validation[np.argsort(ids[validation], kind="stable")]
     if len(validation) < query_count or len(corpus) <= max(candidate_sizes):
         raise ValueError("Comparison corpus is too small")
     queries = validation[np.linspace(0, len(validation) - 1, query_count, dtype=int)]

@@ -68,6 +68,7 @@ def compare_fourier(base: dict, models: dict[int, dict], *, query_count: int = 1
     ids = base["file_ids"]
     corpus = np.flatnonzero(np.isin(ids, np.r_[base["training_ids"], base["validation_ids"]]))
     validation = np.flatnonzero(np.isin(ids, base["validation_ids"]))
+    validation = validation[np.argsort(ids[validation], kind="stable")]
     if (query_count < 1 or len(validation) < query_count or top_k < 1 or
             not candidate_sizes or any(m < top_k for m in candidate_sizes) or
             len(corpus) <= max(candidate_sizes)):

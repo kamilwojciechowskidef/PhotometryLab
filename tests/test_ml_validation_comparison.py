@@ -10,6 +10,33 @@ from photolab.ml_split import _digest
 from photolab.ml_validation_comparison import load_inputs, run
 
 
+def test_test_partition_uses_all_splits_without_refitting(tmp_path, monkeypatch):
+    base = {"training_ids": np.array([1]), "validation_ids": np.array([2]),
+            "test_ids": np.array([3])}
+    rows = [dict(file_id=i, feature_digest=str(i)) for i in (1, 2, 3)]
+    monkeypatch.setattr("photolab.ml_validation_comparison.load_inputs", lambda *a: (rows, base, {}))
+    monkeypatch.setattr("photolab.ml_validation_comparison._digest", lambda _: "hash")
+    def compare(arrays, **kwargs):
+        assert arrays["training_ids"].tolist() == [1, 2]
+        assert arrays["validation_ids"].tolist() == [3]
+        item = dict(query_file_id=3, candidate_recall_top_k=1.0, reranked_recall_top_k=1.0,
+                    retrieved_candidates=2, lookup_seconds=0.0, rerank_seconds=0.0,
+                    policy_query_missing_product_metadata=1, policy_same_product=0)
+        return [], [dict(item, method="PCA"), dict(item, method="LSH")]
+    def fourier(arrays, models, **kwargs):
+        assert arrays["validation_ids"].tolist() == [3]
+        return [], [dict(query_file_id=3, recall_top_k=1.0, reranked_recall_top_k=1.0,
+                         retrieved_candidates=2, lookup_seconds=0.0, rerank_seconds=0.0)]
+    monkeypatch.setattr("photolab.ml_validation_comparison.compare_retrieval", compare)
+    monkeypatch.setattr("photolab.ml_validation_comparison.compare_fourier", fourier)
+    with pytest.raises(ValueError, match="Frozen test protocol"):
+        run(tmp_path, tmp_path, tmp_path, tmp_path, tmp_path / "bad", partition="test", query_count=1)
+    report = run(tmp_path, tmp_path, tmp_path, tmp_path, tmp_path / "out", partition="test")
+    assert report["corpus_size"] == 3
+    assert base["validation_ids"].tolist() == [2]
+    assert report["partition"] == "test"
+
+
 def test_verified_comparison_and_provenance_rejection(tmp_path, monkeypatch):
     source, split, artifact, fourier, output = [tmp_path / name for name in
                                                  ("source", "split", "artifact", "fourier", "output")]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+from hashlib import sha256
 import json
 import platform
 import sys
@@ -78,10 +79,20 @@ def load_inputs(source: Path, split: Path, artifact: Path, fourier: Path):
 
 
 def run(source: Path, split: Path, artifact: Path, fourier: Path, output: Path,
-        *, query_count: int = 100, pool: int = 100, top_k: int = 10):
+        *, query_count: int = 100, pool: int = 100, top_k: int = 10,
+        partition: str = "validation"):
     if output.exists():
         raise FileExistsError(output)
     rows, base, model = load_inputs(source, split, artifact, fourier)
+    if partition not in ("validation", "test"):
+        raise ValueError("Invalid query partition")
+    if partition == "test":
+        if (query_count, pool, top_k) != (100, 100, 10):
+            raise ValueError("Frozen test protocol requires 100 queries, pool 100 and top-10")
+        # Reuse the validation-only evaluators without refitting either model.
+        base = dict(base)
+        base["training_ids"] = np.r_[base["training_ids"], base["validation_ids"]]
+        base["validation_ids"] = base["test_ids"]
     summary, comparisons = compare_retrieval(base, query_count=query_count, top_k=top_k,
                                               candidate_sizes=(pool,), candidate_metadata=rows)
     fsummary, fqueries = compare_fourier(base, {32: model}, query_count=query_count, top_k=top_k,
@@ -111,8 +122,11 @@ def run(source: Path, split: Path, artifact: Path, fourier: Path, output: Path,
                          "excluded_same_product": audit["policy_same_product"]})
     corpus_ids = set(map(int, np.r_[base["training_ids"], base["validation_ids"]]))
     corpus_rows = [row for row in rows if int(row["file_id"]) in corpus_ids]
-    report = {"scope": "validation only; train+validation corpus; test not evaluated",
+    report = {"scope": ("test queries; train+validation+test corpus; no model refit" if partition == "test"
+                        else "validation only; train+validation corpus; test not evaluated"),
+              "partition": partition,
               "query_count": query_count, "top_k": top_k, "candidate_pool": pool,
+              "query_ids_sha256": sha256("\n".join(map(str, sorted(by_id))).encode("ascii")).hexdigest(),
               "corpus_size": len(corpus_rows),
               "corpus_missing_product_key": sum(product_key(row) is None for row in corpus_rows),
               "source_manifest_sha256": _digest(source / "manifest.json"),
@@ -143,9 +157,10 @@ def main():
     for name in ("source", "split", "artifact", "fourier", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--query-count", type=int, default=100)
+    parser.add_argument("--partition", choices=("validation", "test"), default="validation")
     args = parser.parse_args()
     report = run(args.source, args.split, args.artifact, args.fourier, args.output,
-                 query_count=args.query_count)
+                 query_count=args.query_count, partition=args.partition)
     print(json.dumps(report["recall"], indent=2))
 
 
