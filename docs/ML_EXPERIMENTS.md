@@ -269,3 +269,19 @@ Eksport 32 × 8500 plików dał 124 023 unikalne kształty ze 272 000 plików. W
 Przygotowanie embeddingów i obiektu wyszukiwania trwało 1,239 s; mediana wyszukania i filtrowania 0,0616 s, mediana dokładnego rankingu 0,00478 s. Same tablice embeddingów i wektorów zajmują odpowiednio 12 800 000 i 273 600 000 bajtów. W trakcie obliczeń odnotowano jednorazowy bieżący odczyt pamięci roboczej procesu około 0,72 GiB; nie jest to pomiar szczytu. Czasy nie obejmują odczytu PostgreSQL ani ekstrakcji cech, a wyszukiwanie sortuje pełną tablicę w RAM.
 
 Dla trzech zapytań z brakami przy puli 100 ponownie wyznaczono pełny ranking i porównano pozycje jego top-10 z pierwszymi 200 i 500 dopuszczonymi sąsiadami Fourier-PCA. Pozostałe 97 zapytań miały już pełny recall przy puli 100. W efekcie średni recall na tych samych 100 zapytaniach wyniósł: dla indeksu 50 000 — 0,996 / 0,998 / 0,998; dla 100 000 — 0,995 / 0,995 / 0,997, odpowiednio dla pul 100 / 200 / 500. Przy indeksie 100 000 najtrudniejsze zapytanie `991396` odzyskało tylko 7 z 10 nawet w puli 500. Diagnoza jest eksploracyjna; indywidualne wyniki zapisano w `larger_pools_diagnostic.json` obok odpowiednich indeksów. Czasu ponownego rankingu większych pul nie zmierzono.
+
+### Analiza zapytania 991396
+
+Porównano pozycje dokładnego top-10 w pełnej przestrzeni 361 modułów FFT oraz w zapisanym indeksie Fourier-PCA-32. Korpus, filtr wykluczeń i ważona odległość z dopasowaniem 36 obrotów C są takie same jak w eksperymencie 100 000; sumę indeksu i kolejność ID sprawdzono przed analizą. Trzy pominięte pozycje wyglądają następująco:
+
+| Pozycja w dokładnym rankingu | ID kandydata | Odległość dokładna | Pozycja w pełnym FFT | Pozycja w Fourier-PCA-32 |
+|---:|---:|---:|---:|---:|
+| 3 | 99857 | 0,020273 | 1604 | 1604 |
+| 4 | 204084 | 0,020366 | 1594 | 1594 |
+| 5 | 505212 | 0,020601 | 1597 | 1597 |
+
+**W tym przypadku problem występuje już przed redukcją PCA.** Wśród pierwszych 1600 dopuszczonych kandydatów Fourier-PCA aż 1591 znajduje się w odległości co najwyżej `1e-3` od kandydata `1024981` po optymalnym obrocie; 115 jest w odległości co najwyżej `1e-4`. W pierwszych 500 takich bardzo bliskich kandydatów względem tego samego wzorca jest 114 przy progu `1e-4`. Są to odległości względem jednego wzorca, a nie liczby niezależnie wyznaczonych grup. Ich odległość od zapytania skupia się wokół 0,02072–0,02073; trzech pominiętych kandydatów ma nieco mniejsze odległości dokładne, lecz zostaje wyprzedzonych w reprezentacji Fouriera.
+
+Odbicie każdego kandydata z dokładnego top-10 dało w tym przypadku tę samą odległość od zapytania z dokładnością numeryczną. Nie ustala to przyczyny kolejności ani nie dowodzi konkretnej kolizji fazowej; wynik wskazuje na zatłoczenie puli licznymi podobnymi kształtami oraz różnicę między odległością FFT i dokładną miarą. Zapytanie jest oznaczone `valid with limitations`; ze względu na braki metadanych produktu filtr nie gwarantuje wykluczenia wszystkich wariantów. Wyniki szczegółowe zapisano lokalnie w `query-991396-analysis.json` i `query-991396-crowding.json` obok indeksu 100 000.
+
+Następny eksperyment powinien sprawdzić dobór kandydatów uwzględniający powtarzające się podobne kształty, zachowując istniejący dokładny ranking jako punkt odniesienia i mierząc również koszt. Sama deduplikacja względem wybranego wzorca lub podniesienie progu `1e-4` nie gwarantuje zachowania wszystkich pozycji dokładnego top-10 i nie może być automatycznie uznana za równoważność fotometryczną.
