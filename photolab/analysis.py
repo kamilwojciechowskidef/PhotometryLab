@@ -59,7 +59,11 @@ def shape_matrix(item: Photometry) -> np.ndarray:
     maximum = a.max()
     if maximum <= 0:
         raise ValueError("No emission in the lower hemisphere (0–90°).")
-    return a / maximum
+    result = a / maximum
+    norm = float(np.linalg.norm(result * np.sqrt(_angular_weights())))
+    if not np.isfinite(norm) or norm <= 0:
+        raise ValueError("Distribution has zero or non-finite weighted norm on the comparison grid.")
+    return result
 
 
 def _angular_weights() -> np.ndarray:
@@ -92,7 +96,7 @@ def compare(reference: Photometry, candidate: Photometry, allow_rotation: bool =
     for shift in (range(len(C_GRID)) if allow_rotation else [0]):
         z = np.roll(y, shift, axis=0)
         nz = np.sqrt(np.sum(w * z*z))
-        cos = float(np.sum(w * x * z) / (nx * nz))
+        cos = float(np.clip(np.sum(w * x * z) / (nx * nz), -1.0, 1.0))
         rms = float(np.sqrt(np.sum(w * (x-z)**2)))
         # Choose minimum error, then cosine; stable 0 degree on exact ties.
         result = Similarity(candidate.filename, cos, rms, int(C_GRID[shift]),

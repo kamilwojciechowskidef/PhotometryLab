@@ -13,6 +13,15 @@ def read_ies(kind="narrow"):
     return load_photometry(f"{kind}.ies", make_ies(kind, kind))
 
 
+def test_axis_only_distribution_is_not_comparison_ready():
+    item = load_photometry('axis.ldt', make_ldt_with_c_symmetry(
+        1, [0], [0, 5, 90], [[100, 0, 0]]))
+    report = assess_quality(item)
+    assert not report.comparison_ready
+    with pytest.raises(ValueError, match='weighted norm'):
+        compare(item, item)
+
+
 def make_ldt_with_c_symmetry(isym, c_angles, gamma_angles, intensities):
     """Minimal LDT: consecutive intensity rows are read by the parser."""
     lines = ["TEST", "1", str(isym), str(len(c_angles)), "0", str(len(gamma_angles)), "0",

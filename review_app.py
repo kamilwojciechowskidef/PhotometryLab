@@ -73,6 +73,9 @@ if index_key not in st.session_state:
     st.session_state[index_key] = next(
         (i for i, row in enumerate(pairs) if pair_key(row) not in reviews), 0
     )
+pending_key = "pending_" + index_key
+if pending_key in st.session_state:
+    st.session_state[number_key] = st.session_state.pop(pending_key) + 1
 index = st.number_input("Numer pary", min_value=1, max_value=len(pairs),
                         value=st.session_state[index_key] + 1, step=1, key=number_key)
 st.session_state[index_key] = index - 1
@@ -114,10 +117,10 @@ st.caption("Linie pokazują przekroje C=0°, 90°, 180° i 270° w zakresie γ=0
            "Pełna mapa C × γ pozwala obejrzeć asymetrię pomiędzy tymi przekrojami.")
 
 with st.form("rating_form"):
-    rating = st.radio("Ocena podobieństwa kształtu", options=list(SCALE),
+    rating = st.radio("Ocena podobieństwa kształtu", key=f"rating_{dataset}_{index}", options=list(SCALE),
                       index=int(existing["human_shape_rating"]) if existing else None,
                       format_func=lambda value: SCALE[value], horizontal=True)
-    notes = st.text_area("Uwagi (opcjonalnie)", value=existing["review_notes"] if existing else "",
+    notes = st.text_area("Uwagi (opcjonalnie)", key=f"notes_{dataset}_{index}", value=existing["review_notes"] if existing else "",
                          help="Zapisz wątpliwości dotyczące orientacji, asymetrii lub jakości danych.")
     submitted = st.form_submit_button("Zapisz ocenę i przejdź dalej", type="primary")
 if submitted:
@@ -134,7 +137,7 @@ if submitted:
                 (i for i, item in enumerate(pairs) if pair_key(item) not in updated),
                 min(index, len(pairs) - 1),
             )
-            st.session_state[number_key] = st.session_state[index_key] + 1
+            st.session_state[pending_key] = st.session_state[index_key]
             st.rerun()
 
 if REVIEWS_PATH.exists():

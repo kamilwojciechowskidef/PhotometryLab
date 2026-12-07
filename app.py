@@ -52,6 +52,7 @@ with st.sidebar:
     st.caption("Supported: IES LM-63 Type C with TILT=NONE and selected EULUMDAT LDT variants. Unsupported files are explicitly rejected.")
 
 payload: dict[str, bytes] = {}
+reference_hashes: dict[str, str] = {}
 uploaded_records: dict[str, tuple[str, bytes]] = {}
 for upload in files or []:
     original_name = upload.name
@@ -64,6 +65,7 @@ for upload in files or []:
         name = f"{stem} ({counter}).{suffix}"
     content = upload.getvalue()
     payload[name] = content
+    reference_hashes[name] = identify_file(content).sha256
     uploaded_records[name] = (original_name, content)
 
 parsed = []
@@ -155,6 +157,7 @@ if selected_catalogue:
                 name = '[DB] ' + name
             used_names.add(name)
             saved = replace(saved, filename=name)
+            reference_hashes[name] = record['sha256']
             parsed.append(saved)
             quality_reports.append(assess_quality(saved))
             loaded_hashes.add(record['sha256'])
@@ -327,7 +330,8 @@ with t1:
         st.caption(f'Reference: {product_label(ref)}')
         if st.button("Search indexed catalogue", key="search_indexed_catalogue"):
             try:
-                catalogue_search = rank_catalogue(database_url(), ref, allow_rotation=allow_rotation)
+                catalogue_search = rank_catalogue(database_url(), ref, allow_rotation=allow_rotation,
+                                                  reference_sha256=reference_hashes.get(ref.filename))
                 indexed_df = pd.DataFrame([{
                     "Catalogue ID": file_id,
                     "Candidate": score.filename,
