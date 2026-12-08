@@ -92,3 +92,65 @@ Po zakończeniu porównaj raporty, liczbę źródeł i rekordów oraz spójnoś�
 fotometrii i aktywnego indeksu. Zachowaj raporty wraz z wersją kodu i kopią.
 Walidacja syntetyczna i sam udany przebieg nie dowodzą zgodności z rzeczywistymi
 plikami producentów ani poprawności wyników wcześniejszych badań.
+
+## Wyniki kontroli lokalnego katalogu — 8 grudnia 2026
+
+Kontrolę wykonano po ponownym przetworzeniu katalogu kodem z gałęzi `Audit`
+(`bac7e66`, wersja przetwarzania `reparse-2026-12-audit-v1`). Liczby opisują
+stan lokalnej bazy i archiwum w dniu kontroli; nie są wynikiem pomiarów nowej
+instalacji ani potwierdzeniem jakości każdego źródła przez producenta.
+
+W przebiegu wyłącznie do odczytu odczytano z powiązanych archiwów ZIP wszystkie
+**1 551 720 źródeł** i sprawdzono ich rozmiar i SHA-256 względem bazy. Nie
+stwierdzono niezgodności ani błędów dostępu. Sprawdzono jedną odnalezioną kopię
+każdego źródła, nie wszystkie kopie w archiwach. Przed przebiegiem nie wykryto
+działającego importera ani indeksowania; nie wykonano zamrożonej migawki całej
+bazy, dlatego wynik zakłada brak równoczesnych zmian danych w trakcie odczytu.
+
+| Kontrola | Wynik |
+|---|---:|
+| Zapisane fotometrie ponownie odczytane i zgodne z bazą | 1 491 513 / 1 491 513 |
+| Raporty jakości zgodne z ponowną oceną | 1 491 513 / 1 491 513 |
+| Wektory cech zgodne po ponownym obliczeniu | 1 486 853 / 1 486 853 |
+| Fotometrie, dla których zgodnie z oceną nie utworzono cech | 4 660 |
+| Źródła bez zapisanej fotometrii, ponownie odrzucone przez parser | 60 207 / 60 207 |
+
+Porównanie cech obejmowało wartości wektora, skrót, obrót kanoniczny i kody
+indeksu; normę sprawdzono z tolerancją numeryczną. Przebiegi zakresów miały
+1 255 wspólnie sprawdzonych rekordów, które odjęto przy zliczaniu unikalnych
+wyników. Dla źródeł bez fotometrii bieżący parser zachował wcześniejszą
+klasyfikację: 59 660 `damaged`, 515 `unsupported` i 32 `incomplete`. Są to
+kategorie programu, a nie niezależne potwierdzenie fizycznego uszkodzenia pliku.
+
+Porównanie ze stanem sprzed aktualizacji wykazało zmianę przelicznika `to_cd`
+w 20 661 rekordach: w 19 369 zmieniła się wartość liczbowa, a w 1 292
+przelicznik stał się niedostępny. Natywne macierze światłości, kąty i symetrie
+pozostały bez zmian. Pełny zestaw testów programu przeszedł: **217 testów**.
+W dodatkowych testach analitycznych odchylenie całkowanego strumienia wyniosło
+około 0,016% dla rozsyłu stałego i 0,063% dla rozsyłu lambertowskiego.
+
+Porównanie z DIALux evo 14.1 objęło trzy zaakceptowane pliki i dotyczyło
+wartości dostępnych w interfejsie; dwóch kolejnych plików nie zaimportowano ze
+względu na ograniczenia licencji. W jednym przypadku LDT widoczny w DIALux
+strumień 5 513 lm zgadzał się z wartością w nagłówku, a numeryczna całka
+PhotometryLab wyniosła około 5 509,2 lm. W jednym pliku IES DIALux pokazał
+5 136 lm, a kontrolna całka PhotometryLab przy hipotetycznym pominięciu pola
+balastu wyniosła około 5 134,4 lm; parser zachował dla niego brak wiarygodnej
+konwersji bezwzględnej. Nie uzyskano niezależnej tabeli światłości według kątów
+ani dowodu interpretacji balastu dla innych plików i wersji IES.
+
+Wyniki dają mocne podstawy do stwierdzenia, że zapis i przetwarzanie katalogu
+są spójne i powtarzalne w sprawdzonym zakresie. Testy nie wykazały w nim
+niezgodności, ale ponowny odczyt wykorzystywał ten sam parser i algorytm cech
+co przetwarzanie, więc nie dowodzi niezależnie poprawności ich założeń.
+Porównanie kilku plików w DIALux nie potwierdza pełnej zgodności wszystkich
+wariantów IES/LDT. Nadal potrzebne są niezależne pliki referencyjne i testy
+zwłaszcza balastu IES, wielu zestawów lamp oraz orientacji asymetrycznych
+rozsyłów. Nie należy przedstawiać tych wyników jako certyfikacji narzędzia.
+
+Szczegółowe raporty, skrypty kontrolne i próbki producentów pozostają lokalnie
+w ignorowanym przez Git katalogu `benchmark/`, m.in. `validation-final-20261208.json`,
+`validation-combined-20261208.json`, `validation-no-photometry-20261208.json`
+i `dialux-validation/results.json`. Nie są częścią repozytorium i nie należy
+traktować ich jako dostępnych odbiorcy klona. Dane w bazie i oryginały ZIP nie
+były zmieniane podczas kontroli.

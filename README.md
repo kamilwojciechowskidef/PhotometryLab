@@ -53,7 +53,8 @@ wykorzystuje łączny strumień pojedynczego zestawu; dla wielu zestawów pozost
 niedostępne. Niezerowe, niejednostkowe współczynniki balastu IES wymagają
 weryfikacji i wyłączają wartości bezwzględne.
 Procedurę kontrolowanego ponownego przetwarzania opisuje
-[instrukcja migracji danych](docs/REPROCESSING_PL.md).
+[instrukcja migracji danych](docs/REPROCESSING_PL.md), wraz z wynikami kontroli
+lokalnego katalogu z 8 grudnia 2026 r. i ograniczeniami niezależnej walidacji.
 
 `Catalogue and data quality` zawiera read-only podgląd domyślnego checkpointu workera ZIP;
 znaczenie liczników i ograniczenia opisuje [import wsadowy](docs/BULK_IMPORT.md).
