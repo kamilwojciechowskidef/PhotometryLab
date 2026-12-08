@@ -1,6 +1,16 @@
 # Dziennik eksperymentów ML
 
-**Uwaga dotycząca jakości danych:** po zgłoszeniu błędnych wartości w bazie wszystkie poniższe wyniki zależne od bazy lub eksportów wymagają ponownego sprawdzenia po ustaleniu zakresu błędu i zakończeniu aktualizacji. Nie stwierdzono jeszcze, które konkretne wyniki są dotknięte. Nowych dużych eksportów ani treningu nie uruchamiać podczas aktualizacji.
+**Uwaga dotycząca jakości danych:** po zgłoszeniu błędnych wartości w bazie wyniki zależne od bazy lub eksportów wymagają weryfikacji zakresu wpływu. Użytkownik zgłosił zakończenie korekty 8 grudnia 2026; poniższy audyt obejmuje istniejące próby oraz ograniczoną próbkę eksportu, nie całą bazę.
+
+## 2026-12-08 — audyt migawek po korekcie danych
+
+Wykonano nowe migawki pilot i holdout w osobnych transakcjach tylko do odczytu, odpowiednio `benchmark/ml_pilot_snapshot_postfix_20261208.json` (SHA-256 `6a62cad8e78bfb654f0374b3646ed56b3f8d2be01a061f00ab3946a46147c417`) i `benchmark/ml_holdout_snapshot_postfix_20261208.json` (`4fa872fba68511be6ed49fbfeeb544d5b12f7ce501be3d7a4b3a38508c993a4b`). W obu skróty plików i cech odpowiadają zapisom pierwotnych próbek. Narzędzie `ml_snapshot_audit` weryfikuje sumy migawek, porównuje pola i osobno wylicza cechę obecnym kodem z zapisanej fotometrii. Raporty per rekord są w lokalnym `benchmark/ml_pilot_snapshot_audit_20261208.json` i `benchmark/ml_holdout_snapshot_audit_20261208.json`.
+
+W pilotażu zmieniły się dane fotometryczne i wersja aplikacji w 31 ze 108 rekordów: numer katalogowy w 29, ostrzeżenia w 3. W holdout wersja zmieniła się w 85 ze 138, a treść fotometrii w 82: numer katalogowy w 73, ostrzeżenia w 18, `source_flux_lm` i `to_cd` po jednym (liczby pól mogą dotyczyć tych samych rekordów). We wszystkich **108 + 138** rekordach wektor i skrót cechy ponownie wyliczone z nowszej fotometrii były identyczne z zapisanymi. Zmiany pól bezwzględnych nadal wymagają osobnej interpretacji; zgodność znormalizowanej cechy nie dowodzi poprawności strumienia ani mocy.
+
+Audyt między nowymi migawkami ponownie wykrył te same trzy niemal identyczne pary po obrocie; raport `benchmark/ml_review_independence_postfix_20261208.json`. Identyfikację produktów wykonano na historycznych metadanych w plikach par. Dodatkowe porównanie aktualnych pól producent/numer katalogowy w samej fotometrii również nie wykryło wspólnych znanych kluczy; brakowało ich dla 31 i 18 rekordów. Próby nadal nie są w pełni niezależne.
+
+Ograniczona kontrola wcześniejszego eksportu 124 023 kształtów: po sprawdzeniu sumy metadanych wybrano deterministycznie 128 ID równomiernie po ich kolejności (116 IES i 12 LDT), odczytano bieżącą fotometrię i cechę w jednej transakcji tylko do odczytu. Wszystkie 128 skrótów plików i cech odpowiadało eksportowi, a 128 ponownie obliczonych wektorów i skrótów odpowiadało bieżącej bazie. To kontrola próbki, nie dowód dla pozostałych rekordów ani ocena wcześniej wytrenowanego modelu. Poprzednie wyniki nadal należy interpretować z uwzględnieniem wykrytego przecieku między próbami, zakresu błędu danych oraz zmian metadanych.
 
 ## 2026-12-07 — zabezpieczenie aktualnego stanu istniejących ocenianych prób
 

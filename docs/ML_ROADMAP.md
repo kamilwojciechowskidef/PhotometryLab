@@ -2,9 +2,9 @@
 
 Stan: 7 grudnia 2026. Statusy oznaczają: wykonane, przetestowane, wymagające walidacji na większej próbie.
 
-**Wstrzymanie badań:** zgłoszono błędne wartości w bazie oraz trwającą korektę. Wyniki oparte na bazie i wcześniejszych eksportach traktować jako wymagające ponownej weryfikacji po ustaleniu zakresu błędu; nie zakładać, że migawka obecnego stanu odtwarza dane z chwili wcześniejszych ocen. Nie tworzyć nowych dużych próbek ani nie uruchamiać kosztownego treningu podczas aktualizacji. Priorytety: zabezpieczyć istniejące pary, sprawdzić przeciek między ocenianymi próbami oraz zgodność sposobu uwzględnienia obrotu i pochodzenia danych.
+**Stan po korekcie, 8 grudnia 2026:** użytkownik zgłosił zakończenie poprawy plików. Powtórne migawki i przeliczenie cech potwierdziły zgodność bieżącej fotometrii i wektorów w 246 rekordach ocenianych prób oraz w kontrolnej próbce 128 rekordów większego eksportu. Wynik próbki nie potwierdza całej bazy ani historycznej fotometrii. Trzy niemal identyczne pary między pilotem a holdout nadal występują; ocena niezależności oraz dalsze wyniki wymagają uwzględnienia tego ograniczenia. Szczegóły w `ML_EXPERIMENTS.md`.
 
-**Kontrola prób:** `ml_review_independence` automatyzuje porównanie zapisanych migawek i plików par bez odczytu bazy. Po zakończeniu korekty potrzebne będą nowe migawki, porównanie z wcześniejszym stanem i powtórzenie audytu; osobnym zadaniem pozostaje kontrola zgodności obrotów we wszystkich metodach.
+**Kontrola prób:** nowe migawki porównano automatycznie przy użyciu `ml_snapshot_audit`, a `ml_review_independence` powtórzono na nowych migawkach. Osobnym zadaniem pozostaje kontrola zgodności obrotów we wszystkich metodach oraz ocena zakresu danych spoza prób.
 
 ## Plan prowadzący do zakończenia badań wyszukiwania
 
