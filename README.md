@@ -46,6 +46,15 @@ Przygotowany worker importu ZIP z podfolderów i punktem wznowienia opisano w
 [dokumentacji importu](docs/BULK_IMPORT.md); wymaga migracji `006`.
 Ponowny import może uzupełnić wynik dla wcześniej odrzuconego pliku, który
 odczytuje nowszy parser; nie nadpisuje istniejącej zapisanej fotometrii.
+Przy ponownym imporcie cechy nie są tworzone z nowego odczytu: indeksowanie
+uzupełnia je na podstawie zapisanej fotometrii. Istniejące dane wymagają osobnej
+kontrolowanej migracji po zmianie parsera. Dla LDT przeliczenie bezwzględne
+wykorzystuje łączny strumień pojedynczego zestawu; dla wielu zestawów pozostaje
+niedostępne. Niezerowe, niejednostkowe współczynniki balastu IES wymagają
+weryfikacji i wyłączają wartości bezwzględne.
+Procedurę kontrolowanego ponownego przetwarzania opisuje
+[instrukcja migracji danych](docs/REPROCESSING_PL.md), wraz z wynikami kontroli
+lokalnego katalogu z 8 grudnia 2026 r. i ograniczeniami niezależnej walidacji.
 
 `Catalogue and data quality` zawiera read-only podgląd domyślnego checkpointu workera ZIP;
 znaczenie liczników i ograniczenia opisuje [import wsadowy](docs/BULK_IMPORT.md).

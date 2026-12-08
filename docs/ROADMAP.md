@@ -140,3 +140,11 @@ pozostają do wykonania.
 ## Notatka dla agenta
 
 Nie zaczynaj fazy P3 od trenowania „zaawansowanej AI” na ośmiu próbkach `DEMO_*`. Największy zysk na tym etapie przyniesie rzetelna walidacja P0 i porządek w zbiorze P1.
+# Audyt techniczny 2026-12-07
+
+Poprawiono przeliczenie pojedynczego zestawu LDT, zabezpieczono niejednostkowe
+współczynniki IES, stan nawigacji ocen, zerową normę, wykluczenie SHA-256
+referencji i spójność nowych cech przy ponownym imporcie. Istniejące dane nie
+zostały zmigrowane. Pozostają do wykonania kontrolowana migracja i weryfikacja
+pozostałych ustaleń audytu, w tym testy na niezależnych danych producentów,
+badania przecieku, recall i wydajności oraz walidacja konwencji formatów.
