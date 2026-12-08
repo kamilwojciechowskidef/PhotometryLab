@@ -4,6 +4,14 @@
 
 ## 2026-12-08 — audyt migawek po korekcie danych
 
+### Rozszerzenie kontroli i oceny obrotu
+
+Kontrolę większego eksportu rozszerzono z 128 do **2048 rekordów** (1935 IES, 113 LDT), równomiernie po uporządkowanych ID z eksportu 124 023 kształtów. W jednej transakcji odczytu wszystkie identyfikatory plików i skróty cech odpowiadały eksportowi; wszystkie 2048 ponownie obliczonych wektorów i skrótów odpowiadało bazie. Wyniki per rekord zapisano w `benchmark/ml_export_consistency_2048_20261208.json`. Jest to większa próba kontroli danych, nie nowa pula ocen eksperckich ani dowód dla całej bazy.
+
+Trzy pary przecinające pilot i holdout objęły dwa rekordy holdout, występujące w pulach zapytań `646876` i `900731`. Zgodnie z poprawionym protokołem wyłączono całe obie pule: z 16 zapytań i 128 ocenionych par pozostaje 14 i 112. Pliki źródłowe pozostały bez zmian. Z pierwotnych 1600 potencjalnych wektorów treningowych odrzucono 194 należące do grup bliskich ocenianym rozsyłom; PCA wytrenowano na 1406. Obie migawki sprawdzono względem bazy w tej samej transakcji. Ograniczeniem pozostają nieznane warianty produktów i wcześniejsze wykorzystanie ocen holdout.
+
+W analizie wrażliwości `benchmark/ml_holdout_evaluation_rotation_guard_v2_20261208.json` Precision@1 wyniosło 0,857 dla każdej z metod; nDCG@3 wyniosło 0,904 dla RMSE, 0,895 dla cosinusa i 0,896 dla PCA-16 z 36 obrotami. To ranking w obrębie ośmiu wcześniej ocenionych kandydatów, niewystarczający do stwierdzenia przewagi metody w pełnym katalogu. Zmieniono protokół obrotu PCA i liczbę zapytań, dlatego wyników nie porównuje się bezpośrednio z historycznym raportem PCA.
+
 Wykonano nowe migawki pilot i holdout w osobnych transakcjach tylko do odczytu, odpowiednio `benchmark/ml_pilot_snapshot_postfix_20261208.json` (SHA-256 `6a62cad8e78bfb654f0374b3646ed56b3f8d2be01a061f00ab3946a46147c417`) i `benchmark/ml_holdout_snapshot_postfix_20261208.json` (`4fa872fba68511be6ed49fbfeeb544d5b12f7ce501be3d7a4b3a38508c993a4b`). W obu skróty plików i cech odpowiadają zapisom pierwotnych próbek. Narzędzie `ml_snapshot_audit` weryfikuje sumy migawek, porównuje pola i osobno wylicza cechę obecnym kodem z zapisanej fotometrii. Raporty per rekord są w lokalnym `benchmark/ml_pilot_snapshot_audit_20261208.json` i `benchmark/ml_holdout_snapshot_audit_20261208.json`.
 
 W pilotażu zmieniły się dane fotometryczne i wersja aplikacji w 31 ze 108 rekordów: numer katalogowy w 29, ostrzeżenia w 3. W holdout wersja zmieniła się w 85 ze 138, a treść fotometrii w 82: numer katalogowy w 73, ostrzeżenia w 18, `source_flux_lm` i `to_cd` po jednym (liczby pól mogą dotyczyć tych samych rekordów). We wszystkich **108 + 138** rekordach wektor i skrót cechy ponownie wyliczone z nowszej fotometrii były identyczne z zapisanymi. Zmiany pól bezwzględnych nadal wymagają osobnej interpretacji; zgodność znormalizowanej cechy nie dowodzi poprawności strumienia ani mocy.

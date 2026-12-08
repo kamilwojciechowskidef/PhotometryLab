@@ -53,9 +53,10 @@ def expected_records(pairs_path, queries_path):
     return result
 
 
-def read_records(connection, ids):
+def read_records(connection, ids, *, begin_transaction=True):
     with connection.cursor() as cursor:
-        cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        if begin_transaction:
+            cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         cursor.execute("""
             SELECT f.id, f.sha256, f.quality_status, p.schema_version,
                    p.application_version, p.data, s.algorithm_version,
@@ -96,9 +97,9 @@ def historical_mismatches(expected, records):
     return issues
 
 
-def capture(connection, pairs_path, queries_path):
+def capture(connection, pairs_path, queries_path, *, begin_transaction=True):
     expected = expected_records(pairs_path, queries_path)
-    records = read_records(connection, expected)
+    records = read_records(connection, expected, begin_transaction=begin_transaction)
     return {"schema_version": 1, "captured_at_utc": datetime.now(timezone.utc).isoformat(),
             "scope": "current state only; historical photometry content cannot be reconstructed from pair hashes",
             "pairs_sha256": file_hash(pairs_path), "queries_sha256": file_hash(queries_path),

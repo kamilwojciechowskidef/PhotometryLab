@@ -50,6 +50,9 @@ def test_snapshot_detects_historical_and_later_data_changes(tmp_path):
     saved = capture(connection, pairs, queries)
     assert not saved["historical_mismatches"]
     assert "REPEATABLE READ READ ONLY" in connection.c.commands[0]
+    nested = Connection(db_rows)
+    capture(nested, pairs, queries, begin_transaction=False)
+    assert len(nested.c.commands) == 1 and "SELECT" in nested.c.commands[0]
     restored = json.loads(json.dumps(saved))
     changed = list(db_rows)
     changed[1] = (2, "sha2", "valid", 1, "v2", {"intensity": [3]}, "shape", "new", [2.0])

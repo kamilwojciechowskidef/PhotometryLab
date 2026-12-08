@@ -1,5 +1,13 @@
 # Protokół pierwszego eksperymentu ML
 
+## Korekta protokołu porównania ocen — 8 grudnia 2026
+
+Audyt migawek wykrył trzy pary bliskich rozsyłów między pilotem a holdout, obejmujące rekordy holdout `892215` i `1241937`. W analizie wrażliwości wyłącza się całe pule zapytań `646876` i `900731`; pozostaje 14 zapytań i 112 ocenionych par. Oryginalnych plików par i ocen nie zmienia się. Jest to ponowna analiza wcześniej oglądanej próby, nie nowy niezależny test. Powiększenie liczby ocenianych par wymaga nowych rzeczywistych ocen człowieka.
+
+Obie migawki i bieżący stan bazy są sprawdzane w tej samej transakcji tylko do odczytu. Z 1600 potencjalnych treningowych wektorów wyklucza się grupy połączone ze wszystkimi rozsyłami pilota i holdout przy odległości `1e-4` po obrocie; wykluczenia dokładnych skrótów obu prób obowiązują wcześniej. To nie gwarantuje wykluczenia nieznanych wariantów produktów. Powiązanie produktów zależy od dostępnych metadanych.
+
+RMSE i cosinus z `_scores` wybierają najlepsze z 36 cyklicznych obrotów C; wariant `pca16_rotation` stosuje tę samą liczbę obrotów zapytania i wybiera najmniejszą odległość w przestrzeni PCA. Fourier-PCA korzysta z modułów FFT niezmienniczych względem tych przesunięć; LSH używa kanonicznego ustawienia i nie wykonuje 36 prób, więc jego selekcja może zachowywać się inaczej przy niestabilnym ustawieniu kanonicznym. Końcowy dokładny ranking kandydatów LSH uwzględnia obrót. Miara `_scores` jest normą ważonej różnicy siatek, określaną we wcześniejszych raportach jako ważony RMSE. Testy syntetyczne sprawdzają przypadek dokładnego obrotu; nie dowodzą równoważności wszystkich metod dla rzeczywistych danych.
+
 Status: plan eksperymentu, bez wyników empirycznych.
 
 ## Cel
