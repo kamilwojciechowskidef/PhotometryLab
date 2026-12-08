@@ -99,6 +99,7 @@ def _ies(filename: str, text: str) -> Photometry:
     c = np.array([_num(v) for v in nums[13+nv:13+nv+nh]], dtype=float)
     raw = np.array([_num(v) for v in nums[13+nv+nh:needed]], dtype=float)
     intensity = raw.reshape(nh, nv) * multiplier
+    factors_reliable = all(np.isfinite(v) and np.isclose(v, 1.0) for v in values[10:12])
     if not np.isclose(c[0], 0, atol=0.001):
         raise PhotometryError("IES: the first horizontal angle must be C=0°.")
     endpoint = float(c[-1])
@@ -126,6 +127,8 @@ def _ies(filename: str, text: str) -> Photometry:
     watts = values[12]
     flux = lamps * values[1] if lamps > 0 and values[1] > 0 else None
     warnings = ["The flux in an IES header may describe the lamp flux rather than the luminaire flux; it is not a confirmed luminaire flux."] if flux else []
+    if not factors_reliable:
+        warnings.append("IES ballast-related factors are non-unit or invalid; absolute intensity is unavailable until their interpretation is verified.")
     if periodic_without_endpoint:
         warnings.append("The evenly spaced horizontal grid omits the duplicate 360° plane; values across 0° are interpolated periodically.")
     return Photometry(
@@ -133,7 +136,7 @@ def _ies(filename: str, text: str) -> Photometry:
         manufacturer=attributes.get("MANUFAC", "Niepodany"),
         luminaire=attributes.get("LUMCAT", attributes.get("LUMINAIRE", attributes.get("TEST", Path(filename).stem))),
         c_angles=c, gamma_angles=gamma, intensity=intensity, symmetry=symmetry,
-        unit="cd", to_cd=1.0, power_w=watts if watts > 0 else None,
+        unit="cd", to_cd=1.0 if factors_reliable else None, power_w=watts if watts > 0 else None,
         source_flux_lm=flux,
         warnings=warnings,
         catalogue_number=attributes.get("LUMCAT", "").strip() or None,
@@ -232,22 +235,25 @@ def _ldt(filename: str, text: str) -> Photometry:
     order = np.argsort(selected_c)
     matrix = matrix[order]
     selected_c = selected_c[order]
-    flux = sum((abs(n) if n != 0 else 0)*f for n, f in zip(lamp_counts, fluxes) if f > 0)
+    # Field 26c is the total flux for the set, not a per-lamp value.
+    reliable_flux = (nsets == 1 and lamp_counts[0] != 0
+                     and np.isfinite(fluxes[0]) and fluxes[0] > 0)
+    flux = fluxes[0] if reliable_flux else None
     warnings = []
-    if flux <= 0:
+    if flux is None:
         scale = None
-        warnings.append("No reliable flux is available to convert cd/klm to cd. Shape comparison remains possible.")
+        warnings.append("No reliable single-set flux is available to convert cd/klm to cd; multiple sets require verification.")
     else:
         scale = flux / 1000.0 * conv
-        warnings.append("The cd/klm→cd conversion assumes correctly populated lamp-count and flux fields; verify the manufacturer data.")
-    if nsets > 1:
-        warnings.append("Multiple lamp sets: the sum of their reference fluxes was used.")
+        warnings.append("The cd/klm→cd conversion uses the total reference flux of the lamp set; verify manufacturer data.")
+        if lamp_counts[0] < 0:
+            warnings.append("Negative emitter count indicates absolute photometry; verify the luminaire flux convention.")
     power = sum(x for x in powers if x > 0)
     return Photometry(
         filename=filename, format="EULUMDAT LDT", manufacturer=lines[0] or "Not provided",
         luminaire=lines[9] or lines[8] or Path(filename).stem,
         c_angles=selected_c, gamma_angles=gamma, intensity=matrix, symmetry=mode,
         unit="cd/klm", to_cd=scale, power_w=power if power > 0 else None,
-        source_flux_lm=flux if flux > 0 else None, warnings=warnings,
+        source_flux_lm=flux, warnings=warnings,
         catalogue_number=lines[9].strip() or None,
     )

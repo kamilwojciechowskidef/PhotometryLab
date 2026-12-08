@@ -179,6 +179,7 @@ def test_app_saves_uploaded_file_to_catalogue(monkeypatch):
 def test_app_searches_indexed_catalogue_with_one_uploaded_reference(monkeypatch):
     from photolab.demo import make_ies
     import photolab.indexing as indexing
+    monkeypatch.setenv('DATABASE_URL', 'postgresql://test.invalid/test')
 
     stub = ModuleType('streamlit')
     stub.sidebar = nullcontext()

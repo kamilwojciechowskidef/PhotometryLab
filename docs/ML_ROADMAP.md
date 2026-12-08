@@ -46,3 +46,9 @@ Przegląd migracji potwierdza kolumny `file_id`, `algorithm_version`, `vector`, 
 ## Bramki interpretacji
 
 Próg bliskości `1e-4` jest roboczą regułą podziału, nie miarą zamienności. Aktualne wyniki walidacyjne dotyczą próbki 11 211 kształtów, a nie całego katalogu; starsze wyniki z 2000 kształtów są historyczne. Zbiorów 96 i 128 ocen nie zmieniać. Wnioski o jakości rankingu dla całego katalogu wymagają nowego protokołu oceny kandydatów przez ekspertów.
+
+## Audyt integracyjny 2026-12-08 — kolejność dalszych prac
+
+Punktem wyjścia jest ML `7816c297` i lokalna referencja `origin/main` `61b23ee`; lokalny `main` jest o osiem commitów starszy. Na osobnej gałęzi integracyjnej połączono zmiany obu linii, zachowując historię i artefakty. Zmiany parserów LDT i IES wpływają na wiarygodność parametrów bezwzględnych; zgodność `shape-v2`, zapisanych modeli i wcześniej przetworzonej fotometrii wymaga pomiaru, nie wynika z samej nazwy wersji. Migracja 007 nie została uruchomiona w ramach audytu.
+
+Etap I pozostaje otwarty: konieczne są pełne sprawdzenie 11 211 identyfikatorów i 6768 rekordów treningowych w partiach read-only, kontrola wektorów, skrótów, metadanych i parametrów bezwzględnych, wpływu na grupy oraz testy numeryczne fotometrii. Trzeba także wyjaśnić użycie historycznego `pca32-v5` w aplikacji i CLI. Po zakończeniu audytu i ocenie wpływu na istniejące modele można przejść do porównań walidacyjnych strategii wyszukiwania. Zamrożony test nie służy do strojenia, a nowa metoda wymaga niezależnego testu.

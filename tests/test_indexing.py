@@ -49,10 +49,20 @@ def test_candidate_lookup_uses_all_lsh_buckets_as_parameters(monkeypatch):
     assert ids == [7, 11]
     assert cursor.parameters[0].startswith("shape-v2-")
     assert cursor.parameters[1:9] == feature.buckets
-    assert cursor.parameters[9:17] == feature.buckets
+    assert cursor.parameters[9:11] == (None, None)
+    assert cursor.parameters[11:19] == feature.buckets
     assert cursor.parameters[-1] == 123
     assert "bucket_0 = %s" in cursor.statement
     assert "ORDER BY" in cursor.statement
+
+
+def test_candidate_lookup_excludes_reference_hash_before_limit(monkeypatch):
+    cursor = CandidateCursor([])
+    monkeypatch.setattr("photolab.indexing.psycopg.connect", lambda *args, **kwargs: CandidateConnection(cursor))
+    reference = load_photometry("reference.ies", make_ies("Test", "oval"))
+    candidate_file_ids("unused", reference, reference_sha256="abc")
+    assert cursor.parameters[9:11] == ("abc", "abc")
+    assert cursor.statement.index("sha256 = %s") < cursor.statement.index("LIMIT %s")
 
 
 def test_candidate_lookup_rejects_unbounded_request():
@@ -68,8 +78,10 @@ def test_unique_candidate_lookup_removes_reference_and_duplicate_shapes(monkeypa
     cursor = CandidateCursor([(1, digest), (2, "same"), (3, "same"),
                               (4, "other"), (5, "last")])
     monkeypatch.setattr("photolab.indexing.psycopg.connect", lambda *args, **kwargs: CandidateConnection(cursor))
-    _, ids = candidate_file_ids("unused", reference, max_candidates=2, unique_shapes=True)
+    _, ids = candidate_file_ids("unused", reference, max_candidates=2, unique_shapes=True,
+                                reference_sha256="reference-sha")
     assert ids == [2, 4]
+    assert cursor.parameters[9:11] == ("reference-sha", "reference-sha")
     assert cursor.parameters[-1] == 20
     assert "feature_digest" in cursor.statement
 

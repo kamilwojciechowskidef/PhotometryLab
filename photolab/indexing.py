@@ -111,6 +111,7 @@ def candidate_file_ids(
     *,
     max_candidates: int = 10_000,
     unique_shapes: bool = False,
+    reference_sha256: str | None = None,
 ) -> tuple[FeatureSet, list[int]]:
     """Return an LSH pool; optionally keep one file per digest and omit the query shape.
 
@@ -131,10 +132,12 @@ def candidate_file_ids(
                     SELECT file_id, feature_digest
                     FROM photolab.feature_sets
                     WHERE algorithm_version = %s AND ({bucket_conditions})
+                      AND (%s::text IS NULL OR file_id NOT IN
+                           (SELECT id FROM photolab.photometry_files WHERE sha256 = %s))
                     ORDER BY ({score}) DESC, file_id
                     LIMIT %s
                     """
-                params = (FEATURE_VERSION, *feature.buckets, *feature.buckets)
+                params = (FEATURE_VERSION, *feature.buckets, reference_sha256, reference_sha256, *feature.buckets)
                 cursor.execute(statement, (*params, raw_limit))
                 rows = cursor.fetchall()
                 if not unique_shapes:
@@ -155,12 +158,13 @@ def rank_catalogue(
     max_candidates: int = 10_000,
     result_limit: int = 50,
     allow_rotation: bool = True,
+    reference_sha256: str | None = None,
 ) -> CatalogueSearch:
     """Rank only retrieved candidates with the existing exact comparison code."""
     if not 1 <= result_limit <= 500:
         raise ValueError("Result limit must be between 1 and 500.")
     _, candidate_ids = candidate_file_ids(url, reference, max_candidates=max_candidates,
-                                          unique_shapes=True)
+                                          unique_shapes=True, reference_sha256=reference_sha256)
     candidates = load_stored_photometries(url, candidate_ids)
     ranked = [
         (file_id, compare(reference, item, allow_rotation))
