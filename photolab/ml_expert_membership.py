@@ -53,19 +53,24 @@ def run(source, split, artifact, fourier, large_export, index_dir, sample_dir, o
         exact = np.lexsort((ids, -cosines, scores)); exact = exact[eligible[exact]]
         transformed = (fourier_magnitude(query)-model['mean']) @ model['components'].T
         distances = np.linalg.norm(embedding-transformed, axis=1)
-        f = np.lexsort((ids, distances)); f = f[eligible[f]][:2000]
-        f = f[np.lexsort((ids[f], -cosines[f], scores[f]))]
+        f_candidates = np.lexsort((ids, distances)); f_candidates = f_candidates[eligible[f_candidates]][:2000]
+        f = f_candidates[np.lexsort((ids[f_candidates], -cosines[f_candidates], scores[f_candidates]))]
         matches = np.count_nonzero(buckets == np.asarray(feature_buckets(query)), axis=1)
-        l = np.lexsort((ids, -matches)); l = l[(matches[l] > 0) & eligible[l]][:2000]
-        l = l[np.lexsort((ids[l], -cosines[l], scores[l]))]
+        l_candidates = np.lexsort((ids, -matches)); l_candidates = l_candidates[(matches[l_candidates] > 0) & eligible[l_candidates]][:2000]
+        l = l_candidates[np.lexsort((ids[l_candidates], -cosines[l_candidates], scores[l_candidates]))]
         pools = {'classic_top10': set(map(int, ids[exact[:10]])), 'fourier_top10': set(map(int, ids[f[:10]])),
                  'fourier_pool2000': set(map(int, ids[f])), 'lsh_top10': set(map(int, ids[l[:10]])),
                  'lsh_pool2000': set(map(int, ids[l]))}
+        def rank_map(order): return {int(ids[pos]): rank for rank, pos in enumerate(order, 1)}
+        ranks = {'classic_rank': rank_map(exact), 'fourier_candidate_rank': rank_map(f_candidates),
+                 'fourier_reranked_rank': rank_map(f), 'lsh_candidate_rank': rank_map(l_candidates),
+                 'lsh_reranked_rank': rank_map(l)}
         for pair in pairs:
             if int(pair['query_file_id']) == qid:
                 candidate = int(pair['candidate_file_id'])
                 membership.append({'query_file_id': qid, 'candidate_file_id': candidate,
-                                   **{name: candidate in values for name, values in pools.items()}})
+                                   **{name: candidate in values for name, values in pools.items()},
+                                   **{name: values.get(candidate) for name, values in ranks.items()}})
     if len(membership) != 500: raise ValueError('Pairs do not match expert queries')
     result = {'scope': 'private method-pool membership audit; no ratings or tuning',
               'pairs_sha256': _digest(sample_dir/'pairs.csv'), 'sample_report_sha256': _digest(sample_dir/'report.json'),

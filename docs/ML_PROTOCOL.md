@@ -175,3 +175,5 @@ Nowa próba używa własnego katalogu i nie nadpisuje par ani ocen pilotażu lub
 Migawka nowej próby przechowuje także znormalizowane klucze produktów. Ekran ponownie pobiera je razem z fotometrią każdej wyświetlanej pary i wstrzymuje ocenę, jeśli znana tożsamość produktu zmieniła się od zamrożenia; nie eliminuje to ryzyka nieznanych aliasów.
 
 Po wygenerowaniu par należy osobno sprawdzić, które pary należą do top-10 lub puli każdej z metod; zbieżność wyników może sprawić, że metoda nie wniesie pary unikalnej, mimo że współtworzy wspólną pulę. Audyt przynależności i źródła par pozostają prywatne i nie są pokazywane w ekranie. Nie zawierają ocen ludzi i nie służą do strojenia modelu.
+
+Prywatny audyt kandydatów zachowuje także pozycję dokładną, pozycję w puli i po ponownym rankingu każdej metody; brak pozycji oznacza kandydata spoza danej puli, nie ocenę 0. Dane te są przeznaczone do późniejszej analizy rzeczywistych ocen i pozostają ukryte w ekranie. Po zebraniu ocen należy jasno określić mianownik Precision@K oraz brakujące oceny; nie zakładać kompletnej prawdy odniesienia poza ocenioną pulą.
