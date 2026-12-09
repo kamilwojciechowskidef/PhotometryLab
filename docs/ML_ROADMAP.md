@@ -1,5 +1,19 @@
 # Plan dalszych badań ML
 
+## Harmonogram zakończenia — decyzja z 9 grudnia 2026
+
+Termin wewnętrzny całego projektu: **27 grudnia 2026**. Dni 28–31 grudnia są rezerwą na poprawki przed nieprzekraczalnym terminem 1 stycznia 2027. Priorytety: kompletność, poprawność naukowa, terminowość i prostota. Poniższe punkty zastępują sprzeczne z nimi historyczne plany w dalszej części dokumentu.
+
+- **10–13 grudnia:** zachować zamrożony Fourier-PCA-32 i pulę 2000; przygotować skalowalną budowę indeksu deduplikowanego katalogu, rozpocząć integrację wyszukiwania z aplikacją i CLI oraz przygotować analizę 500 rzeczywistych ocen. Prace niezależne prowadzić bez oczekiwania na oceniającego.
+- **12–15 grudnia:** grupowanie: KMeans, MiniBatchKMeans, HDBSCAN, uzasadnione reprezentacje, silhouette, stabilność, interpretacja fotometryczna, reprezentanci i wizualizacje.
+- **15–17 grudnia:** Isolation Forest i LOF na danych rzeczywistych oraz kontrolowanych zaburzeniach; rozróżniać błędne dane od poprawnych, nietypowych rozsyłów.
+- **18–19 grudnia:** ograniczony autoencoder względem PCA i Fourier-PCA, bez rozbudowy sieci i szerokiego strojenia. Istotne problemy opisać jako ograniczenie zamiast blokować projekt.
+- **Do 21 grudnia:** integracja zweryfikowanych metod, zapisanych modeli i indeksów; pełne testy regresyjne i integracyjne.
+- **Do 24 grudnia:** zamknięcie badań, raportów, tabel, wykresów i wniosków oraz zamrożenie aplikacji.
+- **Do 27 grudnia:** ukończenie całości pracy i projektu; 28–31 grudnia pozostają rezerwą na poprawki.
+
+Nie dostrajać na zamrożonych zbiorach testowych, nie tworzyć fikcyjnych ocen ani nie prowadzić dalszych eksperymentów wyszukiwania bez konkretnej potrzeby rozwiązania końcowego. Oceny wykonuje użytkownik; pojedynczy oceniający nie pozwala oszacować zgodności między ekspertami. Wyniki z próby o częściowym pokryciu rankingu wymagają podania pokrycia. Jeśli termin jest zagrożony, zastosować minimalny poprawny wariant i jasno opisać jego ograniczenia.
+
 Stan: 7 grudnia 2026. Statusy oznaczają: wykonane, przetestowane, wymagające walidacji na większej próbie.
 
 **Stan po korekcie, 8 grudnia 2026:** użytkownik zgłosił zakończenie poprawy plików. Powtórne migawki i przeliczenie cech potwierdziły zgodność bieżącej fotometrii i wektorów w 246 rekordach ocenianych prób oraz w kontrolnej próbce 128 rekordów większego eksportu. Wynik próbki nie potwierdza całej bazy ani historycznej fotometrii. Trzy niemal identyczne pary między pilotem a holdout nadal występują; ocena niezależności oraz dalsze wyniki wymagają uwzględnienia tego ograniczenia. Szczegóły w `ML_EXPERIMENTS.md`.

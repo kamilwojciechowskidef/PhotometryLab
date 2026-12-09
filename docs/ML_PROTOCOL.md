@@ -177,3 +177,12 @@ Migawka nowej próby przechowuje także znormalizowane klucze produktów. Ekran 
 Po wygenerowaniu par należy osobno sprawdzić, które pary należą do top-10 lub puli każdej z metod; zbieżność wyników może sprawić, że metoda nie wniesie pary unikalnej, mimo że współtworzy wspólną pulę. Audyt przynależności i źródła par pozostają prywatne i nie są pokazywane w ekranie. Nie zawierają ocen ludzi i nie służą do strojenia modelu.
 
 Prywatny audyt kandydatów zachowuje także pozycję dokładną, pozycję w puli i po ponownym rankingu każdej metody; brak pozycji oznacza kandydata spoza danej puli, nie ocenę 0. Dane te są przeznaczone do późniejszej analizy rzeczywistych ocen i pozostają ukryte w ekranie. Po zebraniu ocen należy jasno określić mianownik Precision@K oraz brakujące oceny; nie zakładać kompletnej prawdy odniesienia poza ocenioną pulą.
+
+
+## Analiza próby eksperckiej v1 — przygotowanie
+
+Użytkownik wykonuje 500 ocen samodzielnie. Po zapisaniu ocen można uruchomić `python -m photolab.ml_expert_analysis --pairs benchmark/ml_expert_v1/pairs.csv --membership benchmark/ml_expert_v1/membership_private_v2.json --ratings benchmark/ml_expert_v1/ratings_<kod>/vNNNNNN.csv --output <nowy-prywatny-katalog>`, wybierając ostatnią wersję pliku. Wyniki zawierają skróty danych wejściowych, pokrycie pozycji top-10 i tabelę dla zapytań. Pliki członkostwa i wyniki pozostają lokalne.
+
+Opisowa reguła trafności to ocena 2 lub 3 w skali 0–3. Precision@10 jest liczone wyłącznie dla zapytania i metody z ocenami wszystkich dziesięciu pozycji; pozostałych ocen nie zastępuje się zerami. Średnia oraz percentylowy bootstrap 95% po zapytaniach dotyczą wyłącznie tak wybranej podgrupy i nie są nieobciążonym oszacowaniem dla całości. Przedziały wymagają co najmniej dwóch pełnych zapytań. Jeden oceniający nie pozwala obliczyć zgodności między ekspertami. nDCG i wnioski porównawcze wymagają osobnego określenia ograniczeń niepełnych ocen; nie są dotąd policzone.
+
+Kontrola członkostwa przed ujawnieniem ocen: z 500 możliwych pozycji top-10 próba obejmuje 224 dla rankingu klasycznego, 224 dla Fourier i 172 dla LSH; żadna z metod nie ma kompletnej dziesiątki dla żadnego zapytania. W związku z tym pełne Precision@10 nie będzie dostępne po ocenie tej próby. Raport dodatkowo podaje średnią ocen dostępnych pozycji w każdym zapytaniu i średnią po zapytaniach oraz przedział bootstrap; są to statystyki celowo wyselekcjonowanych, ocenionych pozycji, a nie metryki pełnego rankingu.
