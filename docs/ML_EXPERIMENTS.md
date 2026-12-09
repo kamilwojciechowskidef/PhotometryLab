@@ -341,3 +341,18 @@ Pełna kontrola ZIP objęła 11 211/11 211 oryginałów: wszystkie spełniły ko
 Pilot na 10 zapytaniach walidacyjnych: średni Recall@10 stałej puli 1,0; adaptacyjnej 1,0; samych reprezentantów 0,56; rodzin po rozwinięciu 1,0. Maksymalna wielkość puli po rozwinięciu rodzin wyniosła 301, mediana 138,5. Próba jest zbyt mała do wyboru metody. Pomiary w pamięci nie zawierają PostgreSQL ani ekstrakcji; czas selekcji liczony jest łącznie dla wszystkich strategii. Raport szczegółowy i identyfikatory są lokalne w `experiments/runs/crowding-validation-pilot-20261209`. Pilot nie zawiera zapytania 991396, którego nie ma w tym eksporcie; wymaga ono osobnej analizy większego indeksu.
 
 Przed kolejnym przebiegiem ustalono 100 zapytań wybieranych równomiernie z uporządkowanych ID walidacyjnych, korpus 8840 kształtów, tę samą regułę, ranking i modele. Macierz float32 8840 × 684 zajmuje około 23,1 MiB, embedding 8840 × 32 około 1,08 MiB; całkowite zużycie procesu będzie większe. Pilot trwał około 6 s wraz z uruchomieniem; dla 100 zapytań koszt szacunkowo poniżej kilku minut. Dane historyczne i model pozostaną bez zmian.
+
+### Wynik z góry ustalonego przebiegu 100 zapytań walidacyjnych
+
+Kod i protokół zapisano przed uruchomieniem w commicie `c64024b`. Te same 100 zapytań z części walidacyjnej i ten sam korpus 8840 kształtów porównano ze wspólnym dokładnym rankingiem kształtów. SHA-256 listy zapytań: `5cae4ae0e2f386cb361f7c0505902cff766bdcbfc07a643c6be25a30d29c9bb5`. Szczegóły per zapytanie, CSV, parametry i sumy wejść zapisano w prywatnym katalogu `experiments/runs/crowding-validation-100q-20261209`.
+
+| Strategia | Średni Recall@10 | Niepełne zapytania | Mediana / maksimum liczby kandydatów |
+|---|---:|---:|---:|
+| Stała pula 100 | 1,000 | 0 | 100 / 100 |
+| Adaptacja 100 lub 400 | 1,000 | 0 | 100 / 400 |
+| 100 reprezentantów grup | 0,633 | 78 | 100 / 100 |
+| 100 grup z rozwinięciem do kształtów | 1,000 | 0 | 162,5 / 301 |
+
+Adaptacja zwiększyła pulę dla jednego zapytania. W każdym zapytaniu recall puli i po ponownym rankingu były jednakowe. Reprezentanci tracą istotne elementy referencyjnego rankingu *kształtów*, ponieważ wiele z nich należy do tej samej grupy; rozwijanie grup je przywraca, lecz podnosi liczbę dokładnych porównań. Sam fakt, że rozwinięcie uzyskało ten sam recall co punkt odniesienia, nie dowodzi jego przewagi. Wyniki dotyczą wybranej walidacji, nie oceny eksperckiej ani całego katalogu. Z 500 wcześniejszych zapytań walidacyjnych uzyskano wcześniej recall 0,9992 dla puli 100, a więc wynik 1,0 na obecnych 100 nie oznacza braku trudnych przypadków.
+
+Czas selekcji liczony jest łącznie dla wszystkich strategii, a czas ponownego rankingu tylko lokalnie w RAM; nie można na tej podstawie wyciągać wniosków o pełnej latencji. Badanie nie obejmuje PostgreSQL, ekstrakcji ani pomiaru szczytu pamięci. Przypadek 991396 pozostaje poza tym korpusem i musi zostać sprawdzony osobno na 100 tys. kształtów. Nie użyto zamrożonej części testowej do strojenia ani wyboru progu.
