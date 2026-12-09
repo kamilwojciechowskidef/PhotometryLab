@@ -65,8 +65,13 @@ def test_expert_pair_rejects_changed_photometry(monkeypatch):
              'feature_vector_sha256': 'f', 'photometry': photometry_to_data(item)}
     current = {1: dict(saved), 2: dict(saved)}
     monkeypatch.setattr('photolab.ml_snapshot.read_records', lambda *args: current)
-    snapshot = {'records': {'1': saved, '2': saved}}
+    monkeypatch.setattr('photolab.ml_groups.load_product_keys', lambda *args: [('m', 'n'), ('m', 'n')])
+    snapshot = {'records': {'1': saved, '2': saved}, 'product_keys': {'1': ['m', 'n'], '2': ['m', 'n']}}
     assert set(load_verified_pair(None, [1, 2], snapshot)) == {1, 2}
     current[2]['photometry_sha256'] = 'changed'
     with pytest.raises(ValueError, match='zmieniły'):
+        load_verified_pair(None, [1, 2], snapshot)
+    current[2]['photometry_sha256'] = 'p'
+    snapshot['product_keys']['2'] = ['m', 'other']
+    with pytest.raises(ValueError, match='Metadane'):
         load_verified_pair(None, [1, 2], snapshot)

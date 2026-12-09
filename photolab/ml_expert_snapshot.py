@@ -28,6 +28,8 @@ def run(connection, source: Path, pairs: Path, queries: Path, snapshot_path: Pat
     current_keys = load_product_keys(connection, ids)
     changed = [i for i, key in zip(ids, current_keys)
                if product_key({'manufacturer': key[0], 'catalogue_number': key[1]}) != product_key(metadata[i])]
+    snapshot['product_keys'] = {str(i): product_key({'manufacturer': key[0], 'catalogue_number': key[1]})
+                                for i, key in zip(ids, current_keys)}
     result = audit(snapshot, snapshot)
     ok = (not snapshot['historical_mismatches'] and not changed and
           result['feature_recompute_status'] == {'match': len(ids)})

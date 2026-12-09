@@ -24,16 +24,23 @@ def expert_review_path(directory: Path, reviewer: str) -> Path:
 def load_verified_pair(connection, file_ids, snapshot):
     """Reject changed photometry or features before displaying an expert pair."""
     from .ml_snapshot import read_records
+    from .ml_candidate_policy import product_key
+    from .ml_groups import load_product_keys
     from .storage import photometry_from_data
     current = read_records(connection, file_ids)
+    current_keys = load_product_keys(connection, file_ids)
     result = {}
-    for file_id in file_ids:
+    for file_id, key in zip(file_ids, current_keys):
         saved = snapshot['records'].get(str(file_id))
         now = current.get(file_id)
         if saved is None or now is None or any(saved.get(field) != now.get(field) for field in
             ('sha256', 'quality_status', 'photometry_schema_version', 'photometry_application_version',
              'photometry_sha256', 'feature_version', 'feature_digest', 'feature_vector_sha256')):
             raise ValueError('Fotometria lub cechy pary zmieniły się względem zamrożonej migawki.')
+        frozen_key = snapshot.get('product_keys', {}).get(str(file_id))
+        if (frozen_key is None or
+                tuple(frozen_key) != product_key({'manufacturer': key[0], 'catalogue_number': key[1]})):
+            raise ValueError('Metadane produktu zmieniły się względem zamrożonej migawki.')
         result[file_id] = photometry_from_data(now['photometry'])
     return result
 

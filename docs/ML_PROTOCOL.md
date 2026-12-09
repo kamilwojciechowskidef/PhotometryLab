@@ -171,3 +171,5 @@ Pilot jednego zapytania utworzył 10 pustych par w 14,99 s i osiągnął szczyt 
 ### Zabezpieczenie ręcznej oceny — przed udostępnieniem
 
 Nowa próba używa własnego katalogu i nie nadpisuje par ani ocen pilotażu lub holdout. Po utworzeniu 500 par `ml_expert_snapshot` w jednej transakcji read-only sprawdza historyczne ID i skróty z plików par, ponownie oblicza zapisane wektory i weryfikuje znane klucze produktów względem eksportu; wyłącznie po pomyślnej kontroli tworzy migawkę. Przy każdym wyświetleniu pary ekran sprawdza bieżący stan fotometrii, cechy i jakości względem migawki, a przy rozbieżności blokuje wyświetlenie. Ekran nie ujawnia sposobu doboru, odległości ani tożsamości producenta. Każdy oceniający używa innego kodu; zapisy trafiają do osobnych lokalnych plików CSV, ze skalą 0–3 i miejscem na uwagi. Kod, pliki par i migawkę należy zachować razem; nie generować ocen automatycznie.
+
+Migawka nowej próby przechowuje także znormalizowane klucze produktów. Ekran ponownie pobiera je razem z fotometrią każdej wyświetlanej pary i wstrzymuje ocenę, jeśli znana tożsamość produktu zmieniła się od zamrożenia; nie eliminuje to ryzyka nieznanych aliasów.
