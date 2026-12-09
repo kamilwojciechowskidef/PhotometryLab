@@ -21,6 +21,7 @@ def freeze(candidates: Path, audit: Path, model: Path, index: Path, output: Path
     checks = checked.get('records', [])
     if (screened.get('accepted_count') != 100 or len(ids) != 100 or len(set(ids)) != 100 or
             checked.get('candidate_report_sha256') != _digest(candidates) or
+            checked.get('source_manifest_sha256') != screened.get('large_export_sha256') or
             screened.get('index_sha256') != _digest(index) or
             _digest(model) != '168385aa925f9720ddd8bd7d4e45290e3a65bc1115efcd433dd0c71947de165e' or
             checked.get('counts') != {'ok': 100} or len(checks) != 100 or
