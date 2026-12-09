@@ -18,7 +18,7 @@ from .features import FEATURE_VERSION, build_feature, feature_bucket_matrix
 from .ml_candidate_policy import eligible_candidates
 from .ml_fourier_pca import fourier_magnitude
 from .ml_large_crowding import peak_memory, read_query_file
-from .ml_split import _digest
+from .ml_split import _digest, load_export
 from .ml_test_sample import _scores
 from .ml_validation_comparison import load_inputs
 from .storage import photometry_from_data
@@ -45,7 +45,8 @@ def fetch_vectors(connection, ids, expected_vectors, expected_digests, *, batch_
     return loaded
 
 
-def run(connection, source, split, artifact, fourier, query_file, output, *, query_count=5, pool=400):
+def run(connection, source, split, artifact, fourier, query_file, output, *, query_count=5, pool=400,
+        large_export=None, index_dir=None):
     if output.exists():
         raise FileExistsError(output)
     ids_requested = read_query_file(query_file, split)
@@ -55,14 +56,36 @@ def run(connection, source, split, artifact, fourier, query_file, output, *, que
     query_ids = ids_requested[:query_count]
     if not set(query_ids) <= set(map(int, base['validation_ids'])):
         raise ValueError('All queries must be validation records')
-    positions = np.flatnonzero(np.isin(base['file_ids'], np.r_[base['training_ids'], base['validation_ids']]))
-    ids = base['file_ids'][positions]; vectors = base['vectors'][positions]
-    digests = base['digests'][positions]; pca = base['embedding'][positions]
-    fembedding = fourier_model['embedding'][positions]
     metadata_map = {int(r['file_id']): r for r in rows}
-    metadata = [metadata_map[int(i)] for i in ids]
+    if (large_export is None) != (index_dir is None):
+        raise ValueError('Provide large export and index together')
+    setup_started = perf_counter()
+    if large_export:
+        large_rows, large_vectors = load_export(large_export, max_shapes=150000)
+        old = json.loads((index_dir/'report.json').read_text(encoding='utf-8'))
+        if (len(large_rows) < 100000 or old.get('index_size') != 100000 or
+                old.get('source_export_sha256') != _digest(large_export/'manifest.json') or
+                old.get('source_model_sha256') != _digest(fourier/'pca-32.npz') or
+                old.get('index_sha256') != _digest(index_dir/'index.npz')):
+            raise ValueError('Large index provenance mismatch')
+        positions = np.linspace(0, len(large_rows)-1, 100000, dtype=int)
+        metadata = [large_rows[i] for i in positions]; vectors = large_vectors[positions]
+        del large_rows, large_vectors
+        ids = np.asarray([r['file_id'] for r in metadata]); digests = np.asarray([r['feature_digest'] for r in metadata])
+        pca = (vectors-base['mean']) @ base['components'].T
+        with np.load(index_dir/'index.npz', allow_pickle=False) as index:
+            if not np.array_equal(index['file_ids'], ids):
+                raise ValueError('Large index ID order mismatch')
+            fembedding = index['embedding']
+    else:
+        positions = np.flatnonzero(np.isin(base['file_ids'], np.r_[base['training_ids'], base['validation_ids']]))
+        ids = base['file_ids'][positions]; vectors = base['vectors'][positions]
+        digests = base['digests'][positions]; pca = base['embedding'][positions]
+        fembedding = fourier_model['embedding'][positions]
+        metadata = [metadata_map[int(i)] for i in ids]
     buckets = feature_bucket_matrix(vectors)
-    id_position = {int(value): i for i, value in enumerate(ids)}
+    setup_seconds = perf_counter()-setup_started
+    base_positions = {int(value): i for i, value in enumerate(base['file_ids'])}
     connection.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
     result = []
     for qid in query_ids:
@@ -74,19 +97,23 @@ def run(connection, source, split, artifact, fourier, query_file, output, *, que
         t = perf_counter()
         feature = build_feature(photometry_from_data(record[0])); query = feature.vector
         extraction = perf_counter()-t
-        own = id_position[qid]
-        if feature.digest != str(digests[own]) or not np.array_equal(query, vectors[own]):
+        own = base_positions[qid]
+        if feature.digest != str(base['digests'][own]) or not np.array_equal(query, base['vectors'][own]):
             raise ValueError('Query feature differs from frozen corpus')
         t = perf_counter()
-        eligible, _ = eligible_candidates(metadata, own)
+        eligible, _ = eligible_candidates([metadata_map[qid]] + metadata, 0)
+        eligible = eligible[1:]
         eligible_positions = np.flatnonzero(eligible)
         filter_seconds = perf_counter()-t
         t = perf_counter()
         current = fetch_vectors(connection, ids[eligible_positions], vectors[eligible_positions], digests[eligible_positions])
         reference_fetch = perf_counter()-t
         t = perf_counter()
-        ref_rmse, ref_cosine = _scores(query, [(int(ids[i]), str(digests[i]), current[j], None, None)
-                                                for j, i in enumerate(eligible_positions)])
+        ref_rmse = np.empty(len(eligible_positions)); ref_cosine = np.empty(len(eligible_positions))
+        for offset in range(0, len(eligible_positions), 2048):
+            part = eligible_positions[offset:offset+2048]
+            ref_rmse[offset:offset+len(part)], ref_cosine[offset:offset+len(part)] = _scores(
+                query, [(int(ids[i]), str(digests[i]), current[offset+j], None, None) for j, i in enumerate(part)])
         ref_order = np.lexsort((ids[eligible_positions], -ref_cosine, ref_rmse))[:10]
         exact = set(map(int, eligible_positions[ref_order]))
         reference_rank = perf_counter()-t
@@ -129,6 +156,9 @@ def run(connection, source, split, artifact, fourier, query_file, output, *, que
               'query_file_sha256': _digest(query_file), 'source_sha256': _digest(source/'manifest.json'),
               'split_sha256': _digest(split/'manifest.json'), 'index_sha256': _digest(artifact/'index.npz'),
               'fourier_model_sha256': _digest(fourier/'pca-32.npz'), 'code_sha256': _digest(Path(__file__)),
+              'large_export_sha256': _digest(large_export/'manifest.json') if large_export else None,
+              'large_index_sha256': _digest(index_dir/'index.npz') if index_dir else None,
+              'offline_setup_seconds': setup_seconds,
               'per_query_sha256': _digest(output/'per_query.csv'), 'python': sys.version.split()[0],
               'numpy': np.__version__, 'platform': platform.platform(), 'timestamp_utc': datetime.now(timezone.utc).isoformat(),
               'peak_working_set_bytes_windows': peak_memory(),
@@ -144,11 +174,14 @@ def main():
     parser.add_argument('--env-file', type=Path, default=Path('.env'))
     parser.add_argument('--query-count', type=int, default=5)
     parser.add_argument('--pool', type=int, default=400)
+    parser.add_argument('--large-export', type=Path)
+    parser.add_argument('--index-dir', type=Path)
     args = parser.parse_args()
     with psycopg.connect(database_url(args.env_file), connect_timeout=5,
                          options='-c default_transaction_read_only=on -c statement_timeout=120000') as connection:
         result = run(connection, args.source, args.split, args.artifact, args.fourier,
-                     args.query_file, args.output, query_count=args.query_count, pool=args.pool)
+                     args.query_file, args.output, query_count=args.query_count, pool=args.pool,
+                     large_export=args.large_export, index_dir=args.index_dir)
     print(json.dumps({'rows': len(result), 'queries': args.query_count}))
 
 
