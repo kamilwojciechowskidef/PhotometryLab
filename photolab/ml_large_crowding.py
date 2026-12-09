@@ -5,6 +5,7 @@ import argparse
 import csv
 import ctypes
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -61,7 +62,17 @@ def peak_memory():
     return int(values.peak_working_set) if ctypes.windll.psapi.GetProcessMemoryInfo(process, ctypes.byref(values), values.cb) else None
 
 
-def run(source, split, artifact, fourier, large_export, index_dir, output, query_ids):
+def read_query_file(path, split):
+    sample = json.loads(path.read_text(encoding='utf-8'))
+    ids = sample['query_ids']
+    if (sample.get('schema_version') != 1 or sample.get('count') != len(ids) or
+            sample.get('split_manifest_sha256') != _digest(split/'manifest.json') or
+            sample.get('query_ids_sha256') != sha256('\n'.join(map(str, ids)).encode('ascii')).hexdigest()):
+        raise ValueError('Invalid query sample or split checksum')
+    return ids
+
+
+def run(source, split, artifact, fourier, large_export, index_dir, output, query_ids, query_file=None):
     if output.exists():
         raise FileExistsError(output)
     if not query_ids or len(query_ids) != len(set(query_ids)):
@@ -137,7 +148,8 @@ def run(source, split, artifact, fourier, large_export, index_dir, output, query
     with (output/'per_query.csv').open('x', encoding='utf-8', newline='') as handle:
         writer = csv.DictWriter(handle, fieldnames=results[0].keys()); writer.writeheader(); writer.writerows(results)
     report = {'scope': 'selected validation queries; 100k historical real export; exploratory, not representative',
-              'query_ids': query_ids, 'candidate_corpus_size': len(ids),
+              'query_ids': query_ids, 'query_file_sha256': _digest(query_file) if query_file else None,
+              'candidate_corpus_size': len(ids),
               'reference': 'exact shape-level weighted RMSE, 36 rotations, consistent exclusion',
               'adaptive_rule': 'pool 400 if (d100-d1)/max(d100,1e-12) < 0.1, otherwise 100',
               'diversity': 'greedy rotation-aligned radius 0.001 from first 2000 eligible candidates; first 100 representatives; expansion limited to those 2000',
@@ -158,11 +170,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('source','split','artifact','fourier','large-export','index-dir','output'):
         parser.add_argument('--'+name, type=Path, required=True)
-    parser.add_argument('--query-ids', type=int, nargs='+', required=True)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument('--query-ids', type=int, nargs='+')
+    group.add_argument('--query-file', type=Path)
     args = parser.parse_args()
+    query_ids = read_query_file(args.query_file, args.split) if args.query_file else args.query_ids
     report, results = run(args.source, args.split, args.artifact, args.fourier,
-                          args.large_export, args.index_dir, args.output, args.query_ids)
-    print(json.dumps({'elapsed_seconds': report['elapsed_seconds'], 'peak_working_set_bytes_windows': report['peak_working_set_bytes_windows'], 'results': results}, indent=2))
+                          args.large_export, args.index_dir, args.output, query_ids, args.query_file)
+    print(json.dumps({'elapsed_seconds': report['elapsed_seconds'], 'peak_working_set_bytes_windows': report['peak_working_set_bytes_windows'], 'result_rows': len(results)}, indent=2))
 
 
 if __name__ == '__main__':
