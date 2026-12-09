@@ -425,3 +425,16 @@ Rozszerzony `ml_export_audit` odtworzył ten sam wybór 100 000 pozycji z ekspor
 Dla 24 rekordów status zmienił się z `valid` na `valid with limitations`; wszystkie 24 mają obecnie `to_cd=null`, a obie klasy jakości dopuszczają porównanie kształtu i były uwzględniane w eksporcie. W całym korpusie 125 rekordów nie ma wiarygodnego `to_cd`, 81 942 nie ma `source_flux_lm`, a 4377 nie ma pełnego klucza produktu. Dane bezwzględne i kompletność tożsamości produktu ograniczają więc inne zastosowania; nie oznacza to niezgodności potwierdzonych wektorów kształtu. Dla 24 zmian nie odtworzono stanu oceny eksperckiej ani wszystkich historycznych konwersji.
 
 Pełny odczyt i przeliczenie trwały 110,89 s po wczytaniu wejść; raport i prywatne CSV per rekord: `experiments/runs/large-export-audit-100k-20261209/`. Nie zmieniano bazy, eksportów ani indeksu. Zgodność bieżącej fotometrii z cechami nie jest niezależnym potwierdzeniem poprawności surowych plików producentów ani dowodem, że wszystkie warianty produktów są wykluczane.
+
+## 2026-12-09 — pilotaż porównania z odczytem PostgreSQL na 8840 kształtach
+
+Przed pomiarem zapisano protokół w `a73dd6e` i rozszerzenie z 5 do 20 zapytań w `004fc92`. Te same pierwsze 20 zapytań walidacyjnych z zamrożonej listy, ta sama polityka wykluczeń i korpus trening + walidacja (8840 rekordów przed wykluczeniem) posłużyły do porównania pełnego rankingu po pobraniu bieżących wektorów z PostgreSQL z LSH, PCA-16 i Fourier-PCA-32. Trzy przybliżone metody używały selekcji w RAM, a następnie pobrania wektorów kandydatów z bazy i dokładnego rankingu; zadany limit puli wynosił 400. Oryginalną fotometrię zapytania pobierano i przeliczano z bazy; zgodność wszystkich pobranych wektorów ze sprawdzonym eksportem była warunkiem wykonania.
+
+| Metoda | Średni Recall@10 | Zapytania niepełne | Mediana czasu lokalnego | p95 | Maksimum |
+|---|---:|---:|---:|---:|---:|
+| Pełny ranking z odczytem PostgreSQL | 1,000 | 0 | 1,248 s | 1,280 s | 1,322 s |
+| LSH — selekcja w RAM | 0,465 | 15 | 0,0626 s | 0,0664 s | 0,0677 s |
+| PCA — selekcja w RAM | 0,735 | 10 | 0,0619 s | 0,0644 s | 0,0656 s |
+| Fourier-PCA — selekcja w RAM | 1,000 | 0 | 0,0621 s | 0,0677 s | 0,0724 s |
+
+Ograniczone pasma LSH zwróciły co najmniej 25 i medianowo 400 dopuszczonych kandydatów. Dane opisują tę próbę i odzyskanie dokładnego rankingu, nie trafność ekspercką. Czas oznacza sumę zmierzonych etapów: wspólny odczyt i ekstrakcja zapytania oraz filtr, selekcja, pobranie wektorów z PostgreSQL i dokładny ranking; pomiar referencyjny wykonano jako pierwszy, a metody w stałej kolejności. Nie obejmuje otwarcia połączenia, budowy i ładowania indeksu, oryginalnego pliku wejściowego ani UI. LSH nie korzysta tu z faktycznej kwerendy indeksowej PostgreSQL, a PCA i Fourier mają indeksy w pamięci, więc wynik nie jest kompletną latencją wdrożenia. p95 z 20 zapytań jest opisowy, bez interpretacji SLA. Szczyt roboczej pamięci Windows wyniósł 400 371 712 bajtów. Wyniki i sumy wejść: prywatny `experiments/runs/online-compare-20q-20261209/`; pilotaż dwóch zapytań zapisano osobno. Modelów nie trenowano.
