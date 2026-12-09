@@ -80,7 +80,8 @@ def tokens(row, products=()):
 
 
 def run(large_export, index_dir, source, pilot_snapshot, pilot_pairs, holdout_snapshot, holdout_pairs,
-        output, *, count=10, max_candidates=100, max_nodes=500, seed='isolation-feasibility-20261209-v1'):
+        output, *, count=10, max_candidates=100, max_nodes=500, seed='isolation-feasibility-20261209-v1',
+        exclude_report=None):
     if output.exists():
         raise FileExistsError(output)
     if not 1 <= count <= max_candidates <= 1000 or not 1 <= max_nodes <= 5000 or not seed:
@@ -110,6 +111,23 @@ def run(large_export, index_dir, source, pilot_snapshot, pilot_pairs, holdout_sn
     all_rows = large_rows + small_rows + review_rows
     references = np.ones(len(all_rows), dtype=bool)
     references[:len(large_rows)] = False; references[indexed] = True
+    excluded_pilot_ids = set()
+    if exclude_report is not None:
+        old_report = json.loads(exclude_report.read_text(encoding='utf-8'))
+        if (old_report.get('scope') != 'bounded feasibility pilot only; no model evaluation and no frozen test sample' or
+                old_report.get('large_export_sha256') != _digest(large_export/'manifest.json') or
+                old_report.get('small_export_sha256') != _digest(source/'manifest.json') or
+                old_report.get('index_sha256') != _digest(index_dir/'index.npz') or
+                old_report.get('review_source_sha256') != {
+                    p.name: _digest(p) for p in (pilot_snapshot, pilot_pairs, holdout_snapshot, holdout_pairs)}):
+            raise ValueError('Pilot exclusion report does not match sources')
+        excluded_pilot_ids = {int(row['file_id']) for row in old_report['candidates']}
+        found = {int(r['file_id']) for r in large_rows if int(r['file_id']) in excluded_pilot_ids}
+        if found != excluded_pilot_ids:
+            raise ValueError('Pilot exclusion IDs missing from source')
+        for i, row in enumerate(large_rows):
+            if int(row['file_id']) in excluded_pilot_ids:
+                references[i] = True
     token_lists = [tokens(row) for row in large_rows+small_rows]
     token_lists.extend(tokens(row, products=keys) for row, keys in zip(review_rows, review_keys))
     token_map = defaultdict(list)
@@ -127,6 +145,8 @@ def run(large_export, index_dir, source, pilot_snapshot, pilot_pairs, holdout_sn
     for i in candidates[:max_candidates]:
         if i in covered:
             counts['already_accepted_group'] += 1
+            per_candidate.append({'file_id': int(large_rows[i]['file_id']),
+                                  'status': 'already_accepted_group', 'visited_nodes': 0})
             continue
         status, component = connected_component(i, vectors, signatures, norms, references, token_lists, token_map,
                                                 max_nodes=max_nodes)
@@ -142,6 +162,8 @@ def run(large_export, index_dir, source, pilot_snapshot, pilot_pairs, holdout_sn
               'radius': NEAR_DUPLICATE_RADIUS, 'large_export_shapes': len(large_rows),
               'reference_nodes': int(references.sum()), 'candidate_records_with_product_key': len(candidates),
               'counts': dict(counts), 'accepted_count': len(accepted), 'accepted_ids': accepted,
+              'excluded_pilot_records': len(excluded_pilot_ids),
+              'exclude_report_sha256': _digest(exclude_report) if exclude_report else None,
               'candidates': per_candidate, 'large_export_sha256': _digest(large_export/'manifest.json'),
               'small_export_sha256': _digest(source/'manifest.json'), 'index_sha256': _digest(index_dir/'index.npz'),
               'review_source_sha256': {_p.name: _digest(_p) for _p in (pilot_snapshot, pilot_pairs, holdout_snapshot, holdout_pairs)},
@@ -159,9 +181,12 @@ def main():
         parser.add_argument('--'+name, type=Path, required=True)
     parser.add_argument('--count', type=int, default=10)
     parser.add_argument('--max-candidates', type=int, default=100)
+    parser.add_argument('--seed', default='isolation-feasibility-20261209-v1')
+    parser.add_argument('--exclude-report', type=Path)
     args = parser.parse_args()
     report = run(args.large_export, args.index_dir, args.source, args.pilot_snapshot, args.pilot_pairs,
-                 args.holdout_snapshot, args.holdout_pairs, args.output, count=args.count, max_candidates=args.max_candidates)
+                 args.holdout_snapshot, args.holdout_pairs, args.output, count=args.count, max_candidates=args.max_candidates,
+                 seed=args.seed, exclude_report=args.exclude_report)
     print(json.dumps({key: report[key] for key in ('accepted_count','counts','elapsed_seconds','peak_working_set_bytes_windows')}))
 
 
