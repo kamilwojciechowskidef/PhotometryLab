@@ -113,3 +113,7 @@ Po zakończeniu bieżącego pomiaru bez współbieżnego obciążenia wykonać p
 ### Koszt puli 2000 na tym samym korpusie — przed pomiarem
 
 Powtórzyć pomiar 20 tych samych zapytań i czterech metod na 100 000 kształtów przy `pool=2000`, bez ponownego treningu. Cel: porównanie kosztu puli z poprzednim przebiegiem `pool=400`, nie wybór progu na zbiorze testowym. Pomiar powtarza pełny ranking bazy dla każdego zapytania; pilot dla puli 400 wskazał około 14 s na zapytanie i 1,24 GiB szczytu, więc szacowany czas to około 5 minut plus odczyt większych pul. Kolejność metod, cache i obciążenie bazy mogą różnić się między przebiegami; różnice czasów są orientacyjne i nie stanowią produkcyjnego benchmarku. Zapytania są walidacyjne, a corpus może zawierać kształty części testowej.
+
+### Pomiar klasycznego porównania pełnych fotometrii — przed pilotażem
+
+Dla tego samego katalogowego zapytania z zamrożonej listy porównać pule Fourier-PCA 400 i 2000 przy odczycie pełnych fotometrii kandydatów z PostgreSQL i użyciu `photolab.analysis.compare`, a nie jedynie zapisanych wektorów. Każdy pomiar obejmuje odczyt i ekstrakcję zapytania, filtrowanie, transformację i selekcję, pobranie pełnych fotometrii i klasyczny ranking; wyłącza otwarcie połączenia, ładowanie indeksu i interfejs. Obie pule przetwarzane są kolejno w tej samej transakcji read-only, dlatego cache może wpływać na wynik. Najpierw jeden przykład z obu pul, potem oszacować zasoby i ewentualnie wykonać większy przebieg. Wyniki służą wyłącznie pomiarowi kosztu, nie strojeniu ani ocenie testowej.
