@@ -15,10 +15,39 @@ REVIEW_COLUMNS = (*PAIR_COLUMNS, "human_shape_rating", "review_notes")
 
 
 def expert_review_path(directory: Path, reviewer: str) -> Path:
-    """Use separate, safe filenames for independent assessors."""
+    """Use separate, safe directories for independent assessors."""
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,32}', reviewer or ''):
         raise ValueError('Identyfikator oceniającego: 1–32 litery ASCII, cyfry, _ lub -.')
-    return directory / f'ratings_{reviewer}.csv'
+    return directory / f'ratings_{reviewer.lower()}'
+
+
+def latest_expert_review_path(directory: Path, reviewer: str) -> Path:
+    profile = expert_review_path(directory, reviewer)
+    versions = sorted(p for p in profile.glob('v[0-9][0-9][0-9][0-9][0-9][0-9].csv') if p.is_file())
+    return versions[-1] if versions else profile/'v000000.csv'
+
+
+def save_expert_review(directory: Path, reviewer: str, pairs, row, rating: int, notes: str) -> Path:
+    """Publish an immutable complete ratings snapshot, refusing concurrent overwrite."""
+    profile = expert_review_path(directory, reviewer)
+    profile.mkdir(parents=True, exist_ok=True)
+    previous = latest_expert_review_path(directory, reviewer)
+    sequence = int(previous.stem[1:]) + 1
+    if sequence > 999999:
+        raise ValueError('Wyczerpano numerację wersji ocen.')
+    target = profile / f'v{sequence:06d}.csv'
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=profile, prefix='.pending_', suffix='.csv', delete=False) as handle:
+            temporary = Path(handle.name)
+            if previous.exists(): handle.write(previous.read_bytes())
+        if not previous.exists(): temporary.unlink()
+        save_review(temporary, pairs, row, rating, notes)
+        # Hard-link publication is atomic and never replaces an existing version.
+        os.link(temporary, target)
+        return target
+    finally:
+        if temporary is not None and temporary.exists(): temporary.unlink()
 
 
 def load_verified_pair(connection, file_ids, snapshot):

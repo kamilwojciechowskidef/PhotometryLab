@@ -12,8 +12,8 @@ import streamlit as st
 
 from photolab.analysis import C_GRID, GAMMA_GRID, shape_matrix
 from photolab.database import database_url, load_stored_photometries
-from photolab.ml_review import (expert_review_path, load_pairs, load_reviews,
-                                load_verified_pair, pair_key, save_review)
+from photolab.ml_review import (latest_expert_review_path, load_pairs, load_reviews,
+                                load_verified_pair, pair_key, save_expert_review, save_review)
 from photolab.ml_snapshot import file_hash
 from photolab.ml_snapshot_audit import load_snapshot
 
@@ -71,7 +71,7 @@ if expert:
     reviewer = st.text_input('Identyfikator oceniającego',
                              help='Użyj własnego kodu: litery ASCII, cyfry, _ lub -.')
     try:
-        REVIEWS_PATH = expert_review_path(PAIRS_PATH.parent, reviewer)
+        REVIEWS_PATH = latest_expert_review_path(PAIRS_PATH.parent, reviewer)
     except ValueError as error:
         st.info(str(error))
         st.stop()
@@ -161,7 +161,10 @@ if submitted:
         st.warning("Wybierz ocenę 0–3.")
     else:
         try:
-            save_review(REVIEWS_PATH, pairs, row, rating, notes)
+            if expert:
+                REVIEWS_PATH = save_expert_review(PAIRS_PATH.parent, reviewer, pairs, row, rating, notes)
+            else:
+                save_review(REVIEWS_PATH, pairs, row, rating, notes)
         except (OSError, ValueError) as error:
             st.error(f"Nie udało się zapisać oceny: {error}")
         else:

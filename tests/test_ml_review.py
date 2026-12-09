@@ -3,7 +3,8 @@ import csv
 import pytest
 
 from photolab.ml_review import (expert_review_path, load_pairs, load_reviews,
-                                load_verified_pair, pair_key, save_review)
+                                load_verified_pair, latest_expert_review_path, pair_key,
+                                save_expert_review, save_review)
 
 
 def _pairs(path):
@@ -52,8 +53,22 @@ def test_review_rejects_rating_outside_scale(tmp_path):
 
 def test_expert_review_paths_are_separate_and_confined(tmp_path):
     assert expert_review_path(tmp_path, 'anna_1') != expert_review_path(tmp_path, 'jan_2')
+    assert expert_review_path(tmp_path, 'Anna') == expert_review_path(tmp_path, 'anna')
     with pytest.raises(ValueError):
         expert_review_path(tmp_path, '../escape')
+
+
+def test_expert_review_versions_preserve_history_and_independent_profiles(tmp_path):
+    pairs = _pairs(tmp_path/'pairs.csv')
+    first = save_expert_review(tmp_path, 'anna', pairs, pairs[0], 1, 'pierwsza')
+    before = first.read_bytes()
+    second = save_expert_review(tmp_path, 'anna', pairs, pairs[0], 3, 'zmiana')
+    other = save_expert_review(tmp_path, 'jan', pairs, pairs[1], 0, '')
+    assert first.read_bytes() == before and first != second
+    assert latest_expert_review_path(tmp_path, 'anna') == second
+    assert load_reviews(first, pairs)[pair_key(pairs[0])]['human_shape_rating'] == '1'
+    assert load_reviews(second, pairs)[pair_key(pairs[0])]['human_shape_rating'] == '3'
+    assert pair_key(pairs[0]) not in load_reviews(other, pairs)
 
 
 def test_expert_pair_rejects_changed_photometry(monkeypatch):
