@@ -51,6 +51,36 @@ def test_artifact_refuses_wrong_feature_version(tmp_path):
         load_index(output)
 
 
+def test_legacy_compatibility_requires_exact_code_and_artifact_files(tmp_path, monkeypatch):
+    import photolab.ml_pipeline as pipeline
+    _, ids, features = _sample()
+    arrays = fit_index(ids, [f.digest for f in features],
+                       np.stack([f.vector for f in features]), components=2)
+    output = tmp_path / 'model'
+    save_index(output, arrays, source='synthetic')
+    metadata_file = output / 'metadata.json'
+    metadata = json.loads(metadata_file.read_text(encoding='utf-8'))
+    legacy = {'analysis.py': 'old', 'features.py': 'unchanged'}
+    metadata['contract_hashes'] = legacy
+    metadata_file.write_text(json.dumps(metadata), encoding='utf-8')
+    attestation = {'id': 'test-attestation', 'legacy_contract': legacy,
+                   'current_contract': pipeline._contract_hashes(),
+                   'metadata_sha256': pipeline._file_sha256(metadata_file),
+                   'index_sha256': pipeline._file_sha256(output / 'index.npz')}
+    monkeypatch.setattr(pipeline, 'COMPATIBILITY_ATTESTATIONS', (attestation,))
+    with pytest.warns(RuntimeWarning, match='test-attestation'):
+        _, loaded = load_index(output)
+    np.testing.assert_array_equal(loaded['vectors'], arrays['vectors'])
+    with (output / 'index.npz').open('ab') as handle:
+        handle.write(b'tampered')
+    with pytest.raises(ValueError, match='feature contract'):
+        load_index(output)
+    attestation['index_sha256'] = pipeline._file_sha256(output / 'index.npz')
+    monkeypatch.setattr(pipeline, '_contract_hashes', lambda: {'analysis.py': 'new unknown'})
+    with pytest.raises(ValueError, match='feature contract'):
+        load_index(output)
+
+
 def test_training_excludes_all_review_query_and_candidate_shapes(tmp_path):
     path = tmp_path / "pairs.csv"
     with path.open("w", encoding="utf-8", newline="") as handle:

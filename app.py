@@ -621,8 +621,9 @@ with t3:
         st.download_button("Download ML results CSV", ml_data.to_csv(index=False, sep=";").encode("utf-8-sig"),
                            "ml_results.csv", mime="text/csv")
 
-    st.subheader("Offline PCA + exact reranking (sample index)")
-    st.caption("Uses a previously trained local artifact. Results cover its saved sample, not the full catalogue.")
+    st.subheader("Historical offline PCA + exact reranking (sample index)")
+    st.caption("Uses the historical pca32-v5 artifact, not the Fourier-PCA research candidate. "
+               "Its split may contain near-duplicates across partitions; results cover only its saved sample.")
     if ref is not None and st.button("Search saved PCA sample", key="offline_ml_search"):
         try:
             _, offline_arrays = load_index(Path("experiments/runs/pca32-v5"))

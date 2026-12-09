@@ -2,6 +2,10 @@
 
 A prototype application developed for a master's thesis: **“Comparative analysis of photometric files from different manufacturers using artificial intelligence and the implementation of an original software tool.”**
 
+**Status badań:** Fourier-PCA-32 z dokładnym rankingiem jest kandydatem badawczym, nie zatwierdzonym modelem produkcyjnym. Przykłady z `pca32-v5` poniżej opisują historyczny artefakt z możliwym przeciekiem podobnych kształtów po obrocie; nie są rekomendacją modelu docelowego.
+
+Indeks źródłowy PCA-16 użyty przez badany Fourier-PCA-32 może być ładowany w obecnym kodzie tylko na podstawie ściśle ograniczonego, sprawdzonego dopuszczenia wersji. Jego identyfikator, sumy i ograniczenia opisuje [audyt techniczny](docs/ML_TECHNICAL_AUDIT_20261209.md).
+
 Lokalny ekran oceny par: `.venv\Scripts\python.exe -m streamlit run review_app.py`. Pozwala wybrać pilotaż lub oddzielną próbę testową, korzysta z lokalnej bazy PostgreSQL i zapisuje oceny każdego zbioru osobno; szczegóły w [protokole ML](docs/ML_PROTOCOL.md).
 
 Eksport cech ML w partiach: `.venv\Scripts\python.exe -m photolab.ml_export --output experiments\runs\export-pilot --batch-size 250 --max-files 1000`. Zapisuje deduplikowane wektory `.npy`, metadane JSONL i manifest; katalog wyjściowy musi być nowy. Domyślny limit obejmuje 10 000 pierwszych zakwalifikowanych plików według ID, więc nie jest próbą reprezentatywną. `--max-files 0` oznacza pełny katalog i wymaga wcześniejszego oszacowania kosztu. Wynik pilota i ograniczenia: [dziennik eksperymentów](docs/ML_EXPERIMENTS.md).

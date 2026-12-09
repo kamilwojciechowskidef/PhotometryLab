@@ -52,3 +52,9 @@ Próg bliskości `1e-4` jest roboczą regułą podziału, nie miarą zamiennośc
 Punktem wyjścia jest ML `7816c297` i lokalna referencja `origin/main` `61b23ee`; lokalny `main` jest o osiem commitów starszy. Na osobnej gałęzi integracyjnej połączono zmiany obu linii, zachowując historię i artefakty. Zmiany parserów LDT i IES wpływają na wiarygodność parametrów bezwzględnych; zgodność `shape-v2`, zapisanych modeli i wcześniej przetworzonej fotometrii wymaga pomiaru, nie wynika z samej nazwy wersji. Migracja 007 nie została uruchomiona w ramach audytu.
 
 Etap I pozostaje otwarty: konieczne są pełne sprawdzenie 11 211 identyfikatorów i 6768 rekordów treningowych w partiach read-only, kontrola wektorów, skrótów, metadanych i parametrów bezwzględnych, wpływu na grupy oraz testy numeryczne fotometrii. Trzeba także wyjaśnić użycie historycznego `pca32-v5` w aplikacji i CLI. Po zakończeniu audytu i ocenie wpływu na istniejące modele można przejść do porównań walidacyjnych strategii wyszukiwania. Zamrożony test nie służy do strojenia, a nowa metoda wymaga niezależnego testu.
+
+### Wynik kontroli z 9 grudnia 2026
+
+Audyt wszystkich 11 211 wektorów, metadanych i oryginałów oraz ograniczoną kontrolę zgodności konkretnego indeksu źródłowego modelu zakończono; wyniki i ograniczenia opisuje [audyt techniczny](ML_TECHNICAL_AUDIT_20261209.md). Można przygotować kolejne eksperymenty walidacyjne z zachowaniem opisanych ograniczeń strumieni, metadanych i niebitowej zgodności embeddingów.
+
+Oryginały wszystkich 11 211 rekordów głównego eksportu sprawdzono w `E:\zip`; wynik opisuje [audyt techniczny](ML_TECHNICAL_AUDIT_20261209.md). Niezależne potwierdzenie deklaracji producentów pozostaje poza zakresem tego sprawdzenia. Dopuszczono jeden konkretny indeks źródłowy, z zachowaniem szczegółowej kontroli jego integralności.

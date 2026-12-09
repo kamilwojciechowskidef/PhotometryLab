@@ -154,3 +154,5 @@ referencji i spójność nowych cech przy ponownym imporcie. Istniejące dane ni
 zostały zmigrowane. Pozostają do wykonania kontrolowana migracja i weryfikacja
 pozostałych ustaleń audytu, w tym testy na niezależnych danych producentów,
 badania przecieku, recall i wydajności oraz walidacja konwencji formatów.
+
+Audyt integracyjny z 9 grudnia 2026, obejmujący zgodność 11 211 cech, oryginałów i ograniczenia danych bezwzględnych, opisuje [raport techniczny](ML_TECHNICAL_AUDIT_20261209.md). Jeden konkretny historyczny indeks źródłowy dopuszczono na podstawie kontroli sum kodu i plików; pozostałych artefaktów to dopuszczenie nie obejmuje.

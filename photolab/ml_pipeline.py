@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from hashlib import sha256
 from pathlib import Path
+import warnings
 
 import numpy as np
 import sklearn
@@ -21,6 +22,40 @@ from .models import Photometry
 
 
 ARTIFACT_VERSION = 1
+
+# One reviewed legacy artifact, not a blanket exemption for shape-v2.  These
+# fingerprints bind both code revisions and both immutable artifact files.
+COMPATIBILITY_ATTESTATIONS = ({
+    "id": "pca16-rotation-integration-20261209-v1",
+    "legacy_contract": {
+        "analysis.py": "d0efbf7fd6fadf523a2f9bbe9addbac18246dbd44d1779d893876ab878d08319",
+        "features.py": "abbbc2961dd77e28a05d9a4d38da2716496dca03ffee7a8a45c20ffe1ebecc9a",
+    },
+    "current_contract": {
+        "analysis.py": "847c413e45b9ff1765acb880bb26427b7a3918d741a4dc9a1336c3b3e3211483",
+        "features.py": "abbbc2961dd77e28a05d9a4d38da2716496dca03ffee7a8a45c20ffe1ebecc9a",
+    },
+    "metadata_sha256": "874356e28f0c4c9189d3a0080f44c7d5a56fe25263c6f52f983a274cc6ea933b",
+    "index_sha256": "c4e98f9018239d007ae97ec251d1f020b25e082337ad47ee8ada8888578c9a2e",
+},)
+
+
+def _file_sha256(path: Path) -> str:
+    digest = sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _compatibility_attestation(directory: Path, saved_contract, current_contract):
+    for entry in COMPATIBILITY_ATTESTATIONS:
+        if (saved_contract == entry["legacy_contract"] and
+                current_contract == entry["current_contract"] and
+                _file_sha256(directory / "metadata.json") == entry["metadata_sha256"] and
+                _file_sha256(directory / "index.npz") == entry["index_sha256"]):
+            return entry["id"]
+    return None
 
 
 def _contract_hashes():
@@ -120,9 +155,15 @@ def load_index(directory: Path):
     metadata = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
     if (metadata.get("artifact_version") != ARTIFACT_VERSION or
             metadata.get("feature_version") != FEATURE_VERSION or
-            metadata.get("dimensions") != FEATURE_DIMENSIONS or
-            metadata.get("contract_hashes") != _contract_hashes()):
+            metadata.get("dimensions") != FEATURE_DIMENSIONS):
         raise ValueError("Artifact does not match the current feature contract")
+    current_contract = _contract_hashes()
+    if metadata.get("contract_hashes") != current_contract:
+        attestation = _compatibility_attestation(directory, metadata.get("contract_hashes"), current_contract)
+        if attestation is None:
+            raise ValueError("Artifact does not match the current feature contract")
+        warnings.warn(f"Loading legacy artifact under compatibility attestation {attestation}; "
+                      "see docs/ML_TECHNICAL_AUDIT_20261209.md.", RuntimeWarning, stacklevel=2)
     with np.load(directory / "index.npz", allow_pickle=False) as data:
         arrays = {key: data[key] for key in data.files}
     n = metadata["sample_size"]

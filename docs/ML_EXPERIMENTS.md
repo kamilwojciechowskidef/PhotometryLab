@@ -317,3 +317,19 @@ Porównano pozycje dokładnego top-10 w pełnej przestrzeni 361 modułów FFT or
 Odbicie każdego kandydata z dokładnego top-10 dało w tym przypadku tę samą odległość od zapytania z dokładnością numeryczną. Nie ustala to przyczyny kolejności ani nie dowodzi konkretnej kolizji fazowej; wynik wskazuje na zatłoczenie puli licznymi podobnymi kształtami oraz różnicę między odległością FFT i dokładną miarą. Zapytanie jest oznaczone `valid with limitations`; ze względu na braki metadanych produktu filtr nie gwarantuje wykluczenia wszystkich wariantów. Wyniki szczegółowe zapisano lokalnie w `query-991396-analysis.json` i `query-991396-crowding.json` obok indeksu 100 000.
 
 Następny eksperyment powinien sprawdzić dobór kandydatów uwzględniający powtarzające się podobne kształty, zachowując istniejący dokładny ranking jako punkt odniesienia i mierząc również koszt. Sama deduplikacja względem wybranego wzorca lub podniesienie progu `1e-4` nie gwarantuje zachowania wszystkich pozycji dokładnego top-10 i nie może być automatycznie uznana za równoważność fotometryczną.
+
+## 2026-12-09 — audyt pełnego eksportu po integracji
+
+W read-only porównano wszystkie 11 211 kształtów (w tym 6768 treningowych) z bieżącą bazą i ponownie obliczono cechy. Wszystkie skróty, wektory i metadane produktu były zgodne z eksportem; jeden rekord zmienił status jakości. Historia wskazuje zmiany `to_cd` dla 87 rekordów i strumienia źródła dla 85; nie odtworzono stanu strumieni z chwili eksportu. Pełne wyniki, metodyka i ograniczenia: [audyt techniczny](ML_TECHNICAL_AUDIT_20261209.md). Testy regresyjne po zmianach: 290 passed w 23,26 s. Nie zmieniono modeli, eksportów ani ocen.
+
+W pierwszej fazie kontrola sum potwierdziła integralność modelu Fourier-PCA-32 i indeksu źródłowego, lecz loader odrzucał indeks z powodu zmienionego skrótu `analysis.py`. Późniejsze, jawne dopuszczenie jednego konkretnego artefaktu opisano niżej; nie zmieniono historycznych plików.
+
+## 2026-12-09 — kontrola oryginałów ZIP
+
+Po wskazaniu `E:\zip` sprawdzono 587 oryginałów: wszystkie 87 rekordów ze zmienionymi parametrami bezwzględnymi oraz 500 innych rekordów równomiernie w zakresie ID. Wszystkie przeszły kontrolę rozmiaru i SHA-256 i dały fotometrię, cechy i status jakości zgodne z bieżącą bazą. Próba jest celowa, a nie reprezentatywna dla katalogu. Szczegóły i ograniczenia: [audyt techniczny](ML_TECHNICAL_AUDIT_20261209.md).
+
+Pełna kontrola ZIP objęła 11 211/11 211 oryginałów: wszystkie spełniły kontrolę rozmiaru i SHA-256, a ponowne parsowanie potwierdziło zgodność fotometrii, cech i statusu jakości. Dwanaście oddzielnych transakcji read-only; szczegóły i ograniczenia w [audycie technicznym](ML_TECHNICAL_AUDIT_20261209.md).
+
+## 2026-12-09 — kontrola zgodności kodu i zachowanego modelu
+
+`pca16-rotation-integration-20261209-v1` dopuszcza wyłącznie określony indeks PCA-16 po kontroli sum obu plików artefaktu oraz starego i nowego kontraktu kodu. Loader ostrzega o zastosowanym dopuszczeniu; zmieniony artefakt lub inny kod są odrzucane. Dalsza kontrola pochodzenia modelu Fourier-PCA-32 potwierdziła podział i indeks 11 099 kształtów; maksymalna różnica ponownie obliczonych embeddingów wyniosła 6,1094761e-7. Wynik nie dowodzi identycznej kolejności w pobliżu remisów. Nie oceniano ani nie strojono na zamrożonym teście. Pełny zakres i ograniczenia: [audyt techniczny](ML_TECHNICAL_AUDIT_20261209.md). Testy regresyjne: 293 passed w 23,00 s.
