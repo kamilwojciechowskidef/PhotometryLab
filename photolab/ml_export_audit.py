@@ -38,12 +38,30 @@ def load_inputs(source, split):
     return rows, vectors, assignments
 
 
-def audit(connection, source, split, output, batch_size=100, limit=None):
+def load_large_inputs(source, index_dir):
+    rows, vectors = load_export(source, max_shapes=150000)
+    report = json.loads((index_dir/'report.json').read_text(encoding='utf-8'))
+    if (report.get('index_size') != 100000 or len(rows) < 100000 or
+            report.get('source_export_sha256') != _digest(source/'manifest.json') or
+            report.get('index_sha256') != _digest(index_dir/'index.npz')):
+        raise ValueError('Large index provenance mismatch')
+    positions = np.linspace(0, len(rows)-1, 100000, dtype=int)
+    selected_rows = [rows[i] for i in positions]
+    with np.load(index_dir/'index.npz', allow_pickle=False) as index:
+        if not np.array_equal(index['file_ids'], [r['file_id'] for r in selected_rows]):
+            raise ValueError('Large index IDs differ from export')
+    return selected_rows, vectors[positions], [{'split': 'large_corpus'} for _ in selected_rows]
+
+
+def audit(connection, source, split, output, batch_size=100, limit=None, large_index=None):
     if output.exists():
         raise FileExistsError(output)
     if not 1 <= batch_size <= 1000 or (limit is not None and limit < 1):
         raise ValueError('Invalid batch size or limit')
-    rows, vectors, assignments = load_inputs(source, split)
+    if (split is None) == (large_index is None):
+        raise ValueError('Provide exactly one split or large index')
+    rows, vectors, assignments = (load_large_inputs(source, large_index) if large_index
+                                  else load_inputs(source, split))
     count = min(limit or len(rows), len(rows))
     started = time.monotonic()
     totals, by_split, errors = Counter(), {}, []
@@ -126,7 +144,8 @@ def audit(connection, source, split, output, batch_size=100, limit=None):
     report = {'scope': 'current saved photometry and feature comparison; no source-file reparse',
               'timestamp_utc': datetime.now(timezone.utc).isoformat(), 'read_only': True,
               'source_manifest_sha256': _digest(source / 'manifest.json'),
-              'split_manifest_sha256': _digest(split / 'manifest.json'),
+              'split_manifest_sha256': _digest(split / 'manifest.json') if split else None,
+              'large_index_sha256': _digest(large_index/'index.npz') if large_index else None,
               'audit_code_sha256': _digest(Path(__file__)), 'feature_version': FEATURE_VERSION,
               'numpy_version': np.__version__, 'python_version': platform.python_version(),
               'records': count, 'elapsed_seconds': time.monotonic() - started,
@@ -140,7 +159,9 @@ def audit(connection, source, split, output, batch_size=100, limit=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, required=True)
-    parser.add_argument('--split', type=Path, required=True)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument('--split', type=Path)
+    group.add_argument('--large-index', type=Path)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--env-file', type=Path, default=Path('.env'))
     parser.add_argument('--batch-size', type=int, default=100)
@@ -148,7 +169,8 @@ def main():
     args = parser.parse_args()
     with psycopg.connect(database_url(args.env_file), connect_timeout=5,
                          options='-c default_transaction_read_only=on -c statement_timeout=120000') as connection:
-        report = audit(connection, args.source, args.split, args.output, args.batch_size, args.limit)
+        report = audit(connection, args.source, args.split, args.output, args.batch_size, args.limit,
+                       large_index=args.large_index)
     print(json.dumps({key: report[key] for key in ('records', 'elapsed_seconds', 'totals', 'by_split')}))
 
 

@@ -397,3 +397,23 @@ Reguła adaptacyjna nie zwiększyła puli w żadnym zapytaniu. Dla każdej metod
 Czas lokalny poniżej to suma osobno zmierzonych etapów filtrowania, transformacji z sortowaniem, grupowania (jeśli występuje) i ponownego rankingu; pełny dokładny ranking odniesienia był liczony pomiędzy nimi. Nie obejmuje PostgreSQL, odczytu pliku wejściowego, ekstrakcji cech, ładowania indeksu ani pomiarów online. Kolejność przebiegu może wpływać na pamięć podręczną; nie jest to pełna latencja produkcyjna. Mediana / p95 / maksimum tego lokalnego czasu, w sekundach: pula 100: 0,226 / 0,232 / 0,253; pula 400: 0,230 / 0,240 / 0,258; pula 2000: 0,253 / 0,263 / 0,280; adaptacja: 0,226 / 0,232 / 0,253; reprezentanci: 0,557 / 0,899 / 1,358; rozwinięte grupy: 0,561 / 0,914 / 1,392. Mediana czasu samego ponownego rankingu puli 100/400/2000 wyniosła odpowiednio 0,00189 / 0,00636 / 0,02900 s. Pełny ranking referencyjny: mediana / p95 / maksimum 1,361 / 1,387 / 1,427 s. Cały przebieg trwał 207,0 s; szczyt roboczej pamięci procesu Windows 1 157 021 696 bajtów.
 
 Prywatny katalog `experiments/runs/large-crowding-validation-new-100q-20261209/` zawiera `report.json`, `per_query.csv`, `summary.csv`, `summary.json` i `recall_summary.svg`. Sumy listy zapytań i wyników per zapytanie sprawdzono względem raportu, a kolejność 100 ID względem zamrożonej listy. Raport zawiera sumy danych, modelu i kodu oraz wersje bibliotek i konfigurację platformy. Model nie był ponownie uczony. Testy po zmianach: 298 passed w 22,82 s. Wnioski dotyczą zgodności z rankingiem klasycznym, nie ocen ekspertów ani zamienności opraw.
+
+## 2026-12-09 — diagnostyka siedmiu niepełnych zapytań walidacyjnych
+
+Kod i protokół zapisano przed analizą w commicie `696ab0e`. Na tym samym indeksie 100 000 porównano pozycje dokładnego top-10 w pełnych 361 modułach FFT i w Fourier-PCA-32. Lista dotyczy sześciu niepowodzeń nowej próby oraz wcześniej znanego `991396`; jest celowa, więc nie szacuje skuteczności populacyjnej. Zapisano lokalnie `experiments/runs/hard-query-audit-7q-20261209/`: szczegóły wszystkich 70 par w CSV i raport z sumami kodu, modelu, indeksu i wejść.
+
+| Zapytanie | Minimalna pula FFT dla top-10 | Minimalna pula Fourier-PCA dla top-10 |
+|---|---:|---:|
+| 630990 | 165 | 204 |
+| 689169 | 344 | 353 |
+| 639191 | 143 | 156 |
+| 1215937 | 111 | 102 |
+| 12620 | 125 | 131 |
+| 1395661 | 152 | 266 |
+| 991396 | 1604 | 1604 |
+
+Dla wszystkich siedmiu co najmniej jedna pozycja dokładnego top-10 wykracza poza pierwszą setkę już w pełnych modułach FFT; redukcja PCA może zmienić jej pozycję w obie strony. Przy `689169` pięć pominiętych pozycji ma rangi FFT 340–344 i PCA 349–353. Przy `991396` maksymalna ranga 1604 potwierdza wcześniejszą obserwację. Takie porównanie nie rozstrzyga, czy faza jest jedyną przyczyną błędu: także geometria odległości FFT różni się od dokładnego RMSE.
+
+Odbicie sześciu z siedmiu kwerend C→−C po najlepszym dozwolonym obrocie ma w tych danych odległość numerycznie 0, natomiast dla `1215937` wynosi około 0,00912. Jedna z jej pominiętych pozycji (`1182805`) miała niezerową odległość od własnego odbicia około 0,00176; same te obserwacje nie wyjaśniają jej rangi. W teście skupienia wokół *pierwszego* sąsiada PCA liczba rekordów w promieniu 0,001 w pierwszych 2000 wyniosła od 1 do 2. Nie przeczy to wcześniejszemu wynikowi dla `991396`, gdzie punktem odniesienia był inny wskazany kandydat (`1024981`); pojedynczy wybrany środek nie opisuje wszystkich zatłoczonych podgrup. Brak pełnego klucza produktu ogranicza wykluczenia w części zapytań i w 4377 kandydatach indeksu.
+
+Przebieg trwał 9,34 s, szczyt roboczej pamięci Windows wyniósł 1 158 008 832 bajty. Nie trenowano modelu, nie strojono progu, nie oceniano zapytań testowych ani nie mierzono latencji online. Rangi opisują historyczny większy eksport; jego pełna zgodność z bieżącą bazą wymaga osobnego audytu. Odbicie FFT traci fazę, ale wyniki nie stanowią dowodu rzeczywistej kolizji fazowej dla każdej pary.
