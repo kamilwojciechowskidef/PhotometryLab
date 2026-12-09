@@ -2,7 +2,8 @@ import csv
 
 import pytest
 
-from photolab.ml_review import load_pairs, load_reviews, pair_key, save_review
+from photolab.ml_review import (expert_review_path, load_pairs, load_reviews,
+                                load_verified_pair, pair_key, save_review)
 
 
 def _pairs(path):
@@ -47,3 +48,25 @@ def test_review_rejects_rating_outside_scale(tmp_path):
     pairs = _pairs(tmp_path / "pairs.csv")
     with pytest.raises(ValueError, match="0–3"):
         save_review(tmp_path / "ratings.csv", pairs, pairs[0], 4, "")
+
+
+def test_expert_review_paths_are_separate_and_confined(tmp_path):
+    assert expert_review_path(tmp_path, 'anna_1') != expert_review_path(tmp_path, 'jan_2')
+    with pytest.raises(ValueError):
+        expert_review_path(tmp_path, '../escape')
+
+
+def test_expert_pair_rejects_changed_photometry(monkeypatch):
+    from photolab.models import Photometry
+    from photolab.storage import photometry_to_data
+    item = Photometry('a', 'test', 'm', 'n', [0], [0, 90], [[10, 5]], 'radial', 'cd', 1).validate()
+    saved = {'sha256': 'x', 'photometry_schema_version': 1, 'photometry_application_version': 'v',
+             'photometry_sha256': 'p', 'feature_version': 'v', 'feature_digest': 'd',
+             'feature_vector_sha256': 'f', 'photometry': photometry_to_data(item)}
+    current = {1: dict(saved), 2: dict(saved)}
+    monkeypatch.setattr('photolab.ml_snapshot.read_records', lambda *args: current)
+    snapshot = {'records': {'1': saved, '2': saved}}
+    assert set(load_verified_pair(None, [1, 2], snapshot)) == {1, 2}
+    current[2]['photometry_sha256'] = 'changed'
+    with pytest.raises(ValueError, match='zmieniły'):
+        load_verified_pair(None, [1, 2], snapshot)

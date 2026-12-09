@@ -5,12 +5,37 @@ from __future__ import annotations
 import csv
 import os
 from pathlib import Path
+import re
 import tempfile
 
 
 PAIR_COLUMNS = ("query_file_id", "candidate_file_id", "query_feature_digest",
                 "candidate_feature_digest")
 REVIEW_COLUMNS = (*PAIR_COLUMNS, "human_shape_rating", "review_notes")
+
+
+def expert_review_path(directory: Path, reviewer: str) -> Path:
+    """Use separate, safe filenames for independent assessors."""
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,32}', reviewer or ''):
+        raise ValueError('Identyfikator oceniającego: 1–32 litery ASCII, cyfry, _ lub -.')
+    return directory / f'ratings_{reviewer}.csv'
+
+
+def load_verified_pair(connection, file_ids, snapshot):
+    """Reject changed photometry or features before displaying an expert pair."""
+    from .ml_snapshot import read_records
+    from .storage import photometry_from_data
+    current = read_records(connection, file_ids)
+    result = {}
+    for file_id in file_ids:
+        saved = snapshot['records'].get(str(file_id))
+        now = current.get(file_id)
+        if saved is None or now is None or any(saved.get(field) != now.get(field) for field in
+            ('sha256', 'quality_status', 'photometry_schema_version', 'photometry_application_version',
+             'photometry_sha256', 'feature_version', 'feature_digest', 'feature_vector_sha256')):
+            raise ValueError('Fotometria lub cechy pary zmieniły się względem zamrożonej migawki.')
+        result[file_id] = photometry_from_data(now['photometry'])
+    return result
 
 
 def load_pairs(path: Path) -> list[dict[str, str]]:
