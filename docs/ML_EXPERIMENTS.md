@@ -1,5 +1,13 @@
 # Dziennik eksperymentów ML
 
+## 10 grudnia 2026 — budowa indeksu z eksportu 124 023 kształtów
+
+Generator `ml_catalogue_index` przelicza porcjami zapisany, zamrożony Fourier-PCA-32 bez ponownego trenowania. Sprawdza łańcuch pochodzenia modelu, skrót modelu `168385aa925f9720ddd8bd7d4e45290e3a65bc1115efcd433dd0c71947de165e`, sumy metadanych i wszystkich części eksportu oraz unikalność ID, skrótu kształtu i pliku w SQLite. Wytwarza pliki `.npy` z embeddingami i ID, bazę metadanych oraz końcowy manifest; brak manifestu oznacza nieukończoną budowę.
+
+Lokalny przebieg na istniejącym eksporcie warstwowym `export-strata-32x8500-20261207`: 124 023 kształty, 32 części, rozmiar porcji 512, czas generatora 13,76 s; pliki embeddingów i ID 16 875 320 bajtów, SQLite 46 833 664 bajty. Pliki pozostają lokalnie w `benchmark/fourier-index-124k-20261210/`. Porównanie wszystkich 100 000 wspólnych rekordów z wcześniejszym indeksem badawczym: maksymalna różnica bezwzględna współrzędnej 4,18 × 10⁻⁷, średnia 1,97 × 10⁻⁹. Różnice wyników zmiennoprzecinkowych należy uwzględnić przy remisach i późniejszej weryfikacji rankingu; kontrola nie jest eksperymentem skuteczności.
+
+Ten eksport jest próbką z 272 000 plików, a nie pełnym aktualnym katalogiem. Czas nie obejmuje tworzenia eksportu, weryfikacji bieżącego stanu bazy, pobierania fotometrii ani wyszukiwania. Nie mierzono szczytu pamięci tego przebiegu. Odczyt indeksu i dokładny ranking w aplikacji oraz pełny eksport i kontrola jego aktualności pozostają zadaniami otwartymi. Zmiana dodająca kontrolę skończoności wynikowych embeddingów nastąpiła po tym przebiegu; wszystkie wynikowe embeddingi sprawdzono następnie osobno i były skończone.
+
 **Uwaga dotycząca jakości danych:** po zgłoszeniu błędnych wartości w bazie wyniki zależne od bazy lub eksportów wymagają weryfikacji zakresu wpływu. Użytkownik zgłosił zakończenie korekty 8 grudnia 2026; poniższy audyt obejmuje istniejące próby oraz ograniczoną próbkę eksportu, nie całą bazę.
 
 ## 2026-12-08 — audyt migawek po korekcie danych
