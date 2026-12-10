@@ -1,5 +1,19 @@
 # Dziennik eksperymentów ML
 
+## 10 grudnia 2026 — rzeczywista ocena 500 par
+
+Jedna osoba oceniła wszystkie 500 zaślepionych par dla 50 zapytań w skali 0–3. Plik ocen `ratings_1/v000501.csv` ma SHA-256 `89d490f42cd98938946d15ab6ffc653c81f1da3096e57aa80707ea55d88fb698`; zweryfikowano zgodność ocen z parami i prywatnym zapisem pozycji metod. Przedziały poniżej wyliczono percentylowym bootstrapem z 10 000 powtórzeń, losując zapytania ze zwracaniem (ziarno 20261209). Wyniki i prywatne tabele znajdują się w `benchmark/ml_expert_v1/report-20261210/`; odtwarza je `python -m photolab.ml_expert_report --pairs <pairs.csv> --membership <membership_private_v2.json> --ratings <plik-ocen.csv> --output <nowy-katalog>`.
+
+Rozkład całej wybranej próby: 0 — 147 (29,4%), 1 — 62 (12,4%), 2 — 76 (15,2%), 3 — 215 (43,0%). Udziały dotyczą celowo dobranej mieszanki kandydatów i kontroli; nie opisują częstości podobnych par w całym katalogu.
+
+| Metoda | Ocenione pozycje top-10 z 500 możliwych | Zapytania z co najmniej jedną oceną | Średnia ocen w zapytaniu, następnie średnia po zapytaniach | Bootstrap 95% |
+|---|---:|---:|---:|---:|
+| Klasyczna | 224 | 48 | 2,556 | 2,367–2,731 |
+| Fourier-PCA-32, pula 2000 | 224 | 48 | 2,556 | 2,367–2,731 |
+| LSH | 172 | 48 | 2,365 | 2,125–2,588 |
+
+Wszystkie 224 ocenione pozycje top-10 klasycznej metody i Fourier dotyczą tych samych par. Przedziały dla tych samych wartości mogą minimalnie różnić się na dalszych miejscach z powodu niezależnego losowania bootstrap. LSH i ranking klasyczny współdzielą 134 ocenione pary; pozostałe obserwacje nie są identyczne. Średnie są opisem dostępnych, nierównomiernie dobranych pozycji, a nie pełnego rankingu; ich porównanie nie dowodzi przewagi metody. Przedziały opisują niepewność tego warunkowego zestawu, nie naprawiają obciążenia doboru. Nie liczono pełnego Precision@10 ani nDCG: żadna metoda nie ma kompletnie ocenionego top-10 dla żadnego zapytania. Jedna osoba nie pozwala mierzyć zgodności między oceniającymi. Wyniki dotyczą tej samej populacji źródłowej, z możliwymi nieznanymi aliasami produktów; podobieństwo kształtu nie potwierdza zamienności opraw.
+
 ## 10 grudnia 2026 — budowa indeksu z eksportu 124 023 kształtów
 
 Generator `ml_catalogue_index` przelicza porcjami zapisany, zamrożony Fourier-PCA-32 bez ponownego trenowania. Sprawdza łańcuch pochodzenia modelu, skrót modelu `168385aa925f9720ddd8bd7d4e45290e3a65bc1115efcd433dd0c71947de165e`, sumy metadanych i wszystkich części eksportu oraz unikalność ID, skrótu kształtu i pliku w SQLite. Wytwarza pliki `.npy` z embeddingami i ID, bazę metadanych oraz końcowy manifest; brak manifestu oznacza nieukończoną budowę.

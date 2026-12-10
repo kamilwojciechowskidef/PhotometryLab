@@ -5,6 +5,7 @@ import json
 import pytest
 
 from photolab.ml_expert_analysis import analyze
+from photolab.ml_expert_report import run
 from photolab.ml_review import REVIEW_COLUMNS
 
 
@@ -44,3 +45,13 @@ def test_rejects_mismatched_provenance_and_existing_output(tmp_path):
     with pytest.raises(FileExistsError): analyze(pairs, membership, ratings, tmp_path/'result')
     pairs.write_text(pairs.read_text()+'\n')
     with pytest.raises(ValueError, match='provenance'): analyze(pairs, membership, ratings, tmp_path/'other')
+
+
+def test_report_counts_reviewed_pairs_and_method_overlap(tmp_path):
+    pairs, membership, ratings = make_inputs(tmp_path)
+    report, details = run(pairs, membership, ratings, tmp_path/'report')
+    assert report['rated_pairs'] == 10
+    assert details['ratings_distribution'] == {'0': 3, '1': 3, '2': 2, '3': 2}
+    assert details['classic_fourier_same_evaluated_pairs'] is True
+    assert details['classic_lsh_overlap'] == 10
+    assert (tmp_path/'report'/'rating_distribution.html').is_file()

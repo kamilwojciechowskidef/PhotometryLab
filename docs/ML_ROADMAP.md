@@ -16,6 +16,8 @@ Nie dostrajać na zamrożonych zbiorach testowych, nie tworzyć fikcyjnych ocen 
 
 **10 grudnia — postęp:** przygotowano partiową budowę indeksu z eksportu i zbudowano indeks 124 023 kształtów; szczegóły w [dzienniku](ML_EXPERIMENTS.md). Pełny bieżący eksport katalogu, kontrola jego spójności z bazą oraz integracja odczytu indeksu z UI i CLI pozostają otwarte. Czas budowy próbki nie jest estymatą czasu pełnego eksportu ani latencji wyszukiwania.
 
+**10 grudnia — ocena ekspercka:** zebrano rzeczywiste 500/500 ocen jednej osoby, sporządzono analizę opisową, tabele oraz lokalny wykres; wnioski i ograniczenia niepełnego top-10 podano w [dzienniku](ML_EXPERIMENTS.md). Dalsze prace nad indeksem, integracją oraz pozostałymi badaniami pozostają niezależne od tej oceny.
+
 Stan: 7 grudnia 2026. Statusy oznaczają: wykonane, przetestowane, wymagające walidacji na większej próbie.
 
 **Stan po korekcie, 8 grudnia 2026:** użytkownik zgłosił zakończenie poprawy plików. Powtórne migawki i przeliczenie cech potwierdziły zgodność bieżącej fotometrii i wektorów w 246 rekordach ocenianych prób oraz w kontrolnej próbce 128 rekordów większego eksportu. Wynik próbki nie potwierdza całej bazy ani historycznej fotometrii. Trzy niemal identyczne pary między pilotem a holdout nadal występują; ocena niezależności oraz dalsze wyniki wymagają uwzględnienia tego ograniczenia. Szczegóły w `ML_EXPERIMENTS.md`.
