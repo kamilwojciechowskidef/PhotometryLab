@@ -18,6 +18,8 @@ Nie dostrajać na zamrożonych zbiorach testowych, nie tworzyć fikcyjnych ocen 
 
 **10 grudnia — ocena ekspercka:** zebrano rzeczywiste 500/500 ocen jednej osoby, sporządzono analizę opisową, tabele oraz lokalny wykres; wnioski i ograniczenia niepełnego top-10 podano w [dzienniku](ML_EXPERIMENTS.md). Dalsze prace nad indeksem, integracją oraz pozostałymi badaniami pozostają niezależne od tej oceny.
 
+**Integracja wyszukiwania:** eksperymentalny odczyt indeksu Fourier z dokładnym rankingiem jest dostępny w CLI i aplikacji, z kontrolą sum i wybranych kandydatów w bazie. Wykonano pojedynczą kontrolę przepływu na próbnym indeksie 124 023 kształtów. Pełny eksport, kontrola aktualności całego katalogu i szersze testy integracyjne pozostają otwarte.
+
 Stan: 7 grudnia 2026. Statusy oznaczają: wykonane, przetestowane, wymagające walidacji na większej próbie.
 
 **Stan po korekcie, 8 grudnia 2026:** użytkownik zgłosił zakończenie poprawy plików. Powtórne migawki i przeliczenie cech potwierdziły zgodność bieżącej fotometrii i wektorów w 246 rekordach ocenianych prób oraz w kontrolnej próbce 128 rekordów większego eksportu. Wynik próbki nie potwierdza całej bazy ani historycznej fotometrii. Trzy niemal identyczne pary między pilotem a holdout nadal występują; ocena niezależności oraz dalsze wyniki wymagają uwzględnienia tego ograniczenia. Szczegóły w `ML_EXPERIMENTS.md`.

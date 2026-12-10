@@ -330,10 +330,25 @@ with t1:
     if ref is not None:
         eligible_by_filename = {i.filename: i for i in eligible}
         st.caption(f'Reference: {product_label(ref)}')
+        catalogue_method = st.selectbox('Catalogue search method', ['LSH', 'Fourier-PCA-32 (experimental)'], key='catalogue_method')
+        if catalogue_method != 'LSH':
+            fourier_index_path = st.text_input('Fourier index directory', key='fourier_catalogue_index')
+            fourier_model_path = st.text_input('Fourier model directory', key='fourier_catalogue_model')
+            st.caption('Fixed pool: 2000 candidates. Results cover the saved export, which may be incomplete or out of date. Rotation is enabled.')
         if st.button("Search indexed catalogue", key="search_indexed_catalogue"):
             try:
-                catalogue_search = rank_catalogue(database_url(), ref, allow_rotation=allow_rotation,
-                                                  reference_sha256=reference_hashes.get(ref.filename))
+                if catalogue_method == 'LSH':
+                    catalogue_search = rank_catalogue(database_url(), ref, allow_rotation=allow_rotation,
+                                                      reference_sha256=reference_hashes.get(ref.filename))
+                else:
+                    from pathlib import Path
+                    from photolab.ml_catalogue_search import search as search_fourier_catalogue
+                    if not fourier_index_path.strip() or not fourier_model_path.strip():
+                        raise ValueError('Provide the Fourier index and model directories.')
+                    catalogue_search, index_manifest = search_fourier_catalogue(
+                        database_url(), ref, Path(fourier_index_path), Path(fourier_model_path),
+                        reference_sha256=reference_hashes.get(ref.filename))
+                    st.caption(f"Saved export: {index_manifest['shapes']} unique shapes. Product metadata may be incomplete; similarity does not establish interchangeability.")
                 indexed_df = pd.DataFrame([{
                     "Catalogue ID": file_id,
                     "Candidate": score.filename,
@@ -354,7 +369,7 @@ with t1:
                         f"Exact metrics were calculated for {catalogue_search.candidates_examined} candidates "
                         "retrieved from the feature index. This is a candidate search, not an exhaustive scan of the full catalogue."
                     )
-            except (DatabaseError, ValueError) as error:
+            except (DatabaseError, OSError, ValueError) as error:
                 st.error(str(error))
     if ref is None or len(eligible) < 2:
         st.info("Local ranking requires at least two files with γ = 0–90° data. Indexed catalogue search works with one reference file.")

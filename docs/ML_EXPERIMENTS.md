@@ -1,5 +1,11 @@
 # Dziennik eksperymentów ML
 
+## 10 grudnia 2026 — kontrola integracji wyszukiwania Fourier
+
+Jedno zapytanie walidacyjne `689169` uruchomiono na lokalnym indeksie 124 023 kształtów z poprzedniej sekcji. Wyszukiwanie wybrało 2000 kandydatów, odczytało ich fotometrie z PostgreSQL, sprawdziło zgodność skrótów, kluczy produktów, jakości i ponownie wyznaczonych cech oraz zwróciło 10 wyników po dokładnym porównaniu. Czas pojedynczego wywołania wyniósł 14,747 s; nie jest to reprezentatywny benchmark ani pełny czas aplikacji. Baza była użyta tylko do odczytu. Do kontroli nie wykorzystywano zamrożonego zbioru testowego ani ocen do strojenia.
+
+Filtr tożsamości produktu opiera się na dostępnych metadanych zapytania i indeksu; różnice źródeł metadanych i ich braki mogą uniemożliwić identyfikację wariantów. Kontrola bieżącej bazy obejmuje wybranych kandydatów, nie wszystkie rekordy indeksu ani rekordy nieobecne w eksporcie. Próba nie dowodzi kompletności katalogu ani wydajności dla innych zapytań. Weryfikacja obliczeń i obsługi błędów jest także objęta testami syntetycznymi; trwa dalsza integracja i walidacja całej aplikacji.
+
 ## 10 grudnia 2026 — rzeczywista ocena 500 par
 
 Jedna osoba oceniła wszystkie 500 zaślepionych par dla 50 zapytań w skali 0–3. Plik ocen `ratings_1/v000501.csv` ma SHA-256 `89d490f42cd98938946d15ab6ffc653c81f1da3096e57aa80707ea55d88fb698`; zweryfikowano zgodność ocen z parami i prywatnym zapisem pozycji metod. Przedziały poniżej wyliczono percentylowym bootstrapem z 10 000 powtórzeń, losując zapytania ze zwracaniem (ziarno 20261209). Wyniki i prywatne tabele znajdują się w `benchmark/ml_expert_v1/report-20261210/`; odtwarza je `python -m photolab.ml_expert_report --pairs <pairs.csv> --membership <membership_private_v2.json> --ratings <plik-ocen.csv> --output <nowy-katalog>`.

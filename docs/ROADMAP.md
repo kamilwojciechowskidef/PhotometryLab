@@ -2,7 +2,7 @@
 
 Aktualny harmonogram projektu i badań do 27 grudnia 2026 znajduje się w [planie ML](ML_ROADMAP.md); starsze daty i zadania poniżej są historyczne.
 
-10 grudnia: powstał partiowy generator indeksu Fourier z deduplikowanego eksportu; pełna integracja z wyszukiwaniem i aktualną bazą pozostaje zadaniem otwartym.
+10 grudnia: powstał partiowy generator indeksu Fourier oraz eksperymentalna ścieżka wyszukiwania w aplikacji i CLI; pełny eksport, kontrola aktualności całego katalogu i szersza weryfikacja pozostają zadaniami otwartymi.
 
 Nowa specyfikacja ML: [ML_SPEC_AGENT.md](../ML_SPEC_AGENT.md). Pierwszy przyrost offline PCA, hybrydowego rankingu, KMeans/HDBSCAN/Isolation Forest/LOF i pomiarów na 2000 kształtach opisano w [ML_SPEC_PROGRESS.md](ML_SPEC_PROGRESS.md). Trening całego katalogu, niezależna ocena klastrów i anomalii oraz pełna integracja wyników ML z UI pozostają otwarte; dashboard ma już podgląd rankingu z próbnego indeksu.
 

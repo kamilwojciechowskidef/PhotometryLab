@@ -2,11 +2,16 @@ import json
 
 import numpy as np
 import pytest
+from types import SimpleNamespace
 
 from photolab.features import FEATURE_VERSION
 from photolab.ml_catalogue_index import build
 from photolab.ml_fourier_pca import fourier_magnitude
 from photolab.ml_split import _digest
+from photolab.ml_catalogue_search import select_candidates, search
+from photolab.demo import make_ies
+from photolab.features import build_feature
+from photolab.parsers import load_photometry
 
 
 def fixture_export(tmp_path, monkeypatch):
@@ -54,3 +59,52 @@ def test_rejects_duplicate_and_corruption_without_success_manifest(tmp_path, mon
     (catalogue / 'vectors-000000.npy').write_bytes(b'corrupted')
     with pytest.raises(ValueError, match='checksum'):
         build(tmp_path, tmp_path, tmp_path, fourier, catalogue, tmp_path / 'bad2')
+
+
+def test_search_filters_before_limit_and_detects_corruption(tmp_path, monkeypatch):
+    catalogue, fourier, vectors, model, _, _ = fixture_export(tmp_path, monkeypatch)
+    model_path = fourier / 'pca-32.npz'
+    np.savez(model_path, **model)
+    model_sha = _digest(model_path)
+    monkeypatch.setattr('photolab.ml_catalogue_index.FROZEN_MODEL_SHA256', model_sha)
+    monkeypatch.setattr('photolab.ml_catalogue_search.FROZEN_MODEL_SHA256', model_sha)
+    out = tmp_path / 'index'
+    build(tmp_path, tmp_path, tmp_path, fourier, catalogue, out, batch_size=2)
+    feature = SimpleNamespace(vector=vectors[0], digest='0')
+    ids, expected, manifest = select_candidates(out, fourier, feature,
+                                                reference_product=('x', '2'))
+    assert 1 not in ids and 3 not in ids
+    distances = np.linalg.norm((fourier_magnitude(vectors) - model['mean']) @ model['components'].T -
+                               (fourier_magnitude(vectors[0]) - model['mean']) @ model['components'].T, axis=1)
+    assert ids == sorted([2, 4], key=lambda i: (distances[i-1], i))
+    assert set(expected) == {2, 4} and manifest['candidate_pool'] == 2000
+    (out / 'ids-000000.npy').write_bytes(b'damaged')
+    with pytest.raises(ValueError, match='checksum'):
+        select_candidates(out, fourier, feature)
+
+
+def test_search_reranks_exactly_and_rejects_stale_database(monkeypatch, tmp_path):
+    reference = load_photometry('q.ies', make_ies('Query', 'narrow'))
+    same = load_photometry('a.ies', make_ies('A', 'narrow'))
+    different = load_photometry('b.ies', make_ies('B', 'wide'))
+    from photolab.storage import photometry_to_data
+    items = {1: same, 2: different}
+    features = {i: build_feature(item) for i, item in items.items()}
+    records = {i: {'sha256': str(i), 'feature_digest': features[i].digest,
+                   'quality_status': 'valid', 'photometry': photometry_to_data(item),
+                   'feature_vector': features[i].vector.tolist()} for i, item in items.items()}
+    expected = {i: (features[i].digest, str(i), None, None) for i in items}
+    monkeypatch.setattr('photolab.ml_catalogue_search.select_candidates',
+                        lambda *a, **k: ([2, 1], expected, {'shapes': 2}))
+    class Connection:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+    monkeypatch.setattr('photolab.ml_catalogue_search.psycopg.connect', lambda *a, **k: Connection())
+    monkeypatch.setattr('photolab.ml_catalogue_search.read_records', lambda *a: records)
+    monkeypatch.setattr('photolab.ml_catalogue_search.load_product_keys', lambda *a: [(None, None), (None, None)])
+    result, _ = search('unused', reference, tmp_path, tmp_path)
+    assert [i for i, _ in result.results] == [1, 2]
+    assert result.results[0][1].rmse == pytest.approx(0, abs=1e-8)
+    records[1]['feature_digest'] = 'changed'
+    with pytest.raises(ValueError, match='differs from index'):
+        search('unused', reference, tmp_path, tmp_path)
