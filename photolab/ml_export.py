@@ -15,6 +15,14 @@ from .database import database_url
 from .features import FEATURE_DIMENSIONS, FEATURE_VERSION
 
 
+def _file_sha256(path: Path) -> str:
+    hasher = sha256()
+    with path.open('rb') as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b''):
+            hasher.update(block)
+    return hasher.hexdigest()
+
+
 def _stratum_bounds(max_id: int, strata: int):
     if max_id < 1 or strata < 1 or strata > max_id:
         raise ValueError("Invalid stratified sampling range")
@@ -82,7 +90,8 @@ def _batches(connection, batch_size: int, max_files: int):
 
 def export_features(connection, output: Path, *, batch_size: int = 1000,
                     max_files: int = 10000, strata: int = 0,
-                    files_per_stratum: int = 500, seed: str = "ml-strata-v1") -> dict:
+                    files_per_stratum: int = 500, seed: str = "ml-strata-v1",
+                    snapshot_summary: dict | None = None) -> dict:
     """Export one lowest-file-id representative per digest; max_files=0 scans all.
 
     Each .npy chunk is independently memory-mappable. The SQLite uniqueness table
@@ -123,9 +132,11 @@ def export_features(connection, output: Path, *, batch_size: int = 1000,
                 path = output / name
                 np.save(path, np.stack(vectors))
                 chunks.append({"file": name, "rows": len(vectors),
-                               "sha256": sha256(path.read_bytes()).hexdigest()})
+                               "sha256": _file_sha256(path)})
                 exported += len(vectors)
             seen.commit()
+    if snapshot_summary is not None and not strata and max_files == 0 and scanned != snapshot_summary['eligible_with_features']:
+        raise ValueError('Full export count does not match the database snapshot')
     manifest = {
         "schema_version": 2, "feature_version": FEATURE_VERSION,
         "dimensions": FEATURE_DIMENSIONS, "order": "ascending file_id",
@@ -135,11 +146,30 @@ def export_features(connection, output: Path, *, batch_size: int = 1000,
                       "files_per_stratum": files_per_stratum, "seed": seed}
                      if strata else {"method": "first_qualified_file_ids"}),
         "scanned_files": scanned, "exported_shapes": exported,
-        "metadata_sha256": sha256((output / "metadata.jsonl").read_bytes()).hexdigest(),
+        "metadata_sha256": _file_sha256(output / "metadata.jsonl"),
         "chunks": chunks,
     }
+    if snapshot_summary is not None:
+        manifest['database_snapshot'] = snapshot_summary
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest
+
+
+def export_snapshot(connection, output: Path, **kwargs) -> dict:
+    """Export and count rows inside one repeatable-read, read-only snapshot."""
+    with connection.cursor() as cursor:
+        cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+        cursor.execute('''SELECT count(*), count(s.file_id), count(p.file_id)
+                          FROM photolab.photometry_files f
+                          LEFT JOIN photolab.feature_sets s ON s.file_id = f.id AND s.algorithm_version = %s
+                          LEFT JOIN photolab.photometries p ON p.file_id = f.id
+                          WHERE f.quality_status IN ('valid', 'valid with limitations')''', (FEATURE_VERSION,))
+        eligible, features, photometry = cursor.fetchone()
+    summary = {'isolation': 'repeatable read, read only', 'eligible_files': int(eligible),
+               'eligible_with_features': int(features), 'eligible_with_photometry': int(photometry),
+               'eligible_missing_features': int(eligible - features),
+               'eligible_missing_photometry': int(eligible - photometry)}
+    return export_features(connection, output, snapshot_summary=summary, **kwargs)
 
 
 def main():
@@ -152,10 +182,11 @@ def main():
                         help="Sample across this many equal file-ID ranges instead of taking first IDs")
     parser.add_argument("--files-per-stratum", type=int, default=500)
     parser.add_argument("--seed", default="ml-strata-v1")
+    parser.add_argument("--env-file", type=Path, default=Path('.env'))
     args = parser.parse_args()
-    with psycopg.connect(database_url(), connect_timeout=5,
+    with psycopg.connect(database_url(args.env_file), connect_timeout=5,
                          options="-c default_transaction_read_only=on -c statement_timeout=120000") as connection:
-        result = export_features(connection, args.output, batch_size=args.batch_size,
+        result = export_snapshot(connection, args.output, batch_size=args.batch_size,
                                  max_files=args.max_files, strata=args.strata,
                                  files_per_stratum=args.files_per_stratum, seed=args.seed)
     print(f"Exported {result['exported_shapes']} shapes from {result['scanned_files']} files")
