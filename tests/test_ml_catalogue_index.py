@@ -108,3 +108,21 @@ def test_search_reranks_exactly_and_rejects_stale_database(monkeypatch, tmp_path
     records[1]['feature_digest'] = 'changed'
     with pytest.raises(ValueError, match='differs from index'):
         search('unused', reference, tmp_path, tmp_path)
+
+
+def test_catalogue_search_cli_reads_file_and_emits_results(tmp_path, monkeypatch, capsys):
+    import sys
+    import photolab.ml_catalogue_search as module
+    path = tmp_path / 'input.ies'
+    path.write_bytes(make_ies('Query', 'narrow'))
+    score = SimpleNamespace(rmse=0.1, cosine=0.9, rotation_deg=10)
+    calls = []
+    monkeypatch.setattr(module, 'database_url', lambda path: 'unused')
+    monkeypatch.setattr(module, 'search', lambda *args, **kwargs:
+                        (calls.append((args, kwargs)) or SimpleNamespace(candidates_examined=1, results=[(3, score)]),
+                         {'scope': 'test sample', 'shapes': 4}))
+    monkeypatch.setattr(sys, 'argv', ['ml_catalogue_search', str(path), '--index', 'idx', '--fourier', 'model'])
+    module.main()
+    output = json.loads(capsys.readouterr().out)
+    assert output['candidates_examined'] == 1 and output['results'][0]['file_id'] == 3
+    assert calls[0][1]['reference_sha256'] == _digest(path)
