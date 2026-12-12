@@ -44,20 +44,20 @@ def _joblib_hash(path: Path) -> str:
 def _assert_model_file(root: Path, manifest: dict, key: str) -> Path:
     record = manifest.get("artifacts", {}).get(key)
     if not isinstance(record, dict) or set(record) != {"file", "sha256"}:
-        raise ModelBundleError(f"Manifest nie zawiera poprawnego artefaktu: {key}.")
+        raise ModelBundleError(f"Manifest does not contain a valid artifact: {key}.")
     if not isinstance(record.get("file"), str) or not isinstance(record.get("sha256"), str):
-        raise ModelBundleError(f"Manifest zawiera nieprawidłową ścieżkę lub hash: {key}.")
+        raise ModelBundleError(f"Manifest contains an invalid path or hash: {key}.")
     relative = Path(record["file"])
     if relative.is_absolute() or ".." in relative.parts:
-        raise ModelBundleError(f"Nieprawidłowa ścieżka artefaktu: {key}.")
+        raise ModelBundleError(f"Invalid artifact path: {key}.")
     resolved_root = root.resolve()
     path = (root / relative).resolve()
     if resolved_root not in path.parents:
-        raise ModelBundleError(f"Artefakt {key} wskazuje poza katalog bundle.")
+        raise ModelBundleError(f"Artifact {key} points outside the model bundle directory.")
     if not path.is_file():
-        raise ModelBundleError(f"Brakuje artefaktu modelu: {path}.")
+        raise ModelBundleError(f"Model artifact is missing: {path}.")
     if _joblib_hash(path) != record["sha256"]:
-        raise ModelBundleError(f"Suma SHA-256 artefaktu jest niezgodna: {path}.")
+        raise ModelBundleError(f"Model artifact SHA-256 mismatch: {path}.")
     return path
 
 
@@ -66,21 +66,21 @@ def _read_manifest(root: Path, name: str) -> dict:
     try:
         manifest = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ModelBundleError(f"Nie można odczytać manifestu {path}: {exc}.") from None
+        raise ModelBundleError(f"Could not read manifest {path}: {exc}.") from None
     if (manifest.get("schema_version") != SCHEMA_VERSION or
             manifest.get("feature_version") != FEATURE_VERSION or
             manifest.get("representation_version") != REPRESENTATION_VERSION):
-        raise ModelBundleError(f"Manifest {path} dotyczy niezgodnej wersji cech lub reprezentacji.")
+        raise ModelBundleError(f"Manifest {path} uses an incompatible feature or representation version.")
     if manifest.get("versions", {}).get("scikit_learn") != sklearn.__version__:
         raise ModelBundleError(
-            f"Model wymaga scikit-learn {manifest.get('versions', {}).get('scikit_learn')}; "
-            f"uruchomiono {sklearn.__version__}."
+            f"Model requires scikit-learn {manifest.get('versions', {}).get('scikit_learn')}; "
+            f"found {sklearn.__version__}."
         )
     recorded_python = manifest.get("versions", {}).get("python", "")
     if ".".join(recorded_python.split(".")[:2]) != ".".join(platform.python_version().split(".")[:2]):
-        raise ModelBundleError(f"Model wymaga Python {recorded_python}; uruchomiono {platform.python_version()}.")
+        raise ModelBundleError(f"Model requires Python {recorded_python}; found {platform.python_version()}.")
     if manifest.get("versions", {}).get("numpy") != np.__version__:
-        raise ModelBundleError(f"Model wymaga NumPy {manifest.get('versions', {}).get('numpy')}; uruchomiono {np.__version__}.")
+        raise ModelBundleError(f"Model requires NumPy {manifest.get('versions', {}).get('numpy')}; found {np.__version__}.")
     return manifest
 
 
@@ -89,7 +89,7 @@ def _load_verified(root: Path, manifest: dict, key: str):
     try:
         return joblib.load(path)
     except Exception as exc:
-        raise ModelBundleError(f"Nie można bezpiecznie wczytać artefaktu {path}: {exc}.") from None
+        raise ModelBundleError(f"Could not safely load artifact {path}: {exc}.") from None
 
 
 def load_bundle(root: Path = DEFAULT_BUNDLE, manifest_dir: Path | None = None) -> dict:
@@ -101,31 +101,31 @@ def load_bundle(root: Path = DEFAULT_BUNDLE, manifest_dir: Path | None = None) -
             tracked_bytes = (manifest_dir / name).read_bytes()
             bundle_bytes = (root / name).read_bytes()
         except OSError as exc:
-            raise ModelBundleError(f"Brakuje manifestu modelu {name}: {exc}.") from None
+            raise ModelBundleError(f"Model manifest {name} is missing: {exc}.") from None
         if tracked_bytes != bundle_bytes:
-            raise ModelBundleError(f"Manifest {name} różni się od wersji zapisanej w aplikacji.")
+            raise ModelBundleError(f"Manifest {name} differs from the version recorded in the application.")
     cluster_manifest = _read_manifest(root, CLUSTER_MANIFEST)
     anomaly_manifest = _read_manifest(root, ANOMALY_MANIFEST)
     if (cluster_manifest.get("task") != "clustering" or
             anomaly_manifest.get("task") != "synthetic-anomaly-screening"):
-        raise ModelBundleError("Bundle zawiera manifest dla innego zadania ML.")
+        raise ModelBundleError("Model bundle contains a manifest for a different ML task.")
     cluster_pca = _load_verified(root, cluster_manifest, "pca")
     cluster_model = _load_verified(root, cluster_manifest, "estimator")
     anomaly_pca = _load_verified(root, anomaly_manifest, "pca")
     anomaly_model = _load_verified(root, anomaly_manifest, "estimator")
     if not isinstance(cluster_pca, PCA) or not isinstance(cluster_model, MiniBatchKMeans):
-        raise ModelBundleError("Artefakty grupowania mają nieoczekiwany typ modelu.")
+        raise ModelBundleError("Clustering artifacts have an unexpected model type.")
     if not isinstance(anomaly_pca, PCA) or not isinstance(anomaly_model, IsolationForest):
-        raise ModelBundleError("Artefakty anomalii mają nieoczekiwany typ modelu.")
+        raise ModelBundleError("Anomaly artifacts have an unexpected model type.")
     if (cluster_pca.n_features_in_ != 361 or cluster_pca.n_components_ != 32 or
             cluster_model.n_features_in_ != 32 or cluster_model.n_clusters != 8):
-        raise ModelBundleError("Nieprawidłowe wymiary modelu grupowania.")
+        raise ModelBundleError("Clustering model dimensions are invalid.")
     if (anomaly_pca.n_features_in_ != 361 or anomaly_pca.n_components_ != 32 or
             anomaly_model.n_features_in_ != 32):
-        raise ModelBundleError("Nieprawidłowe wymiary modelu anomalii.")
+        raise ModelBundleError("Anomaly model dimensions are invalid.")
     if (cluster_manifest.get("pca_fit_scope") != "clustering comparison sample only" or
             anomaly_manifest.get("pca_fit_scope") != "normal training roots only"):
-        raise ModelBundleError("Manifest nie rozdziela poprawnie baz PCA obu zadań.")
+        raise ModelBundleError("Manifest does not keep the PCA bases for the two tasks separate.")
     return {"root": root, "cluster_manifest": cluster_manifest,
             "anomaly_manifest": anomaly_manifest, "cluster_pca": cluster_pca,
             "cluster_model": cluster_model, "anomaly_pca": anomaly_pca,
@@ -172,15 +172,15 @@ def verify_representative_records(records, items: dict, bundle: dict) -> None:
             cluster_id = int(row["cluster"])
             expected_digest = str(row["feature_digest"])
         except (KeyError, TypeError, ValueError):
-            raise ModelBundleError("Rekord reprezentanta nie zawiera ID, klastra i skrótu cechy.") from None
+            raise ModelBundleError("Representative record is missing its ID, cluster, or feature digest.") from None
         item = items.get(file_id)
         if item is None:
-            raise ModelBundleError(f"Brakuje fotometrii reprezentanta ID {file_id}.")
+            raise ModelBundleError(f"Photometry for representative ID {file_id} is missing.")
         if build_feature(item).digest != expected_digest:
-            raise ModelBundleError(f"Cechy reprezentanta ID {file_id} są nieaktualne względem eksportu.")
+            raise ModelBundleError(f"Features for representative ID {file_id} are stale relative to the export.")
         predicted_cluster = int(predict_items([item], bundle)["cluster_labels"][0])
         if predicted_cluster != cluster_id:
-            raise ModelBundleError(f"Reprezentant ID {file_id} nie należy już do zapisanego klastra {cluster_id}.")
+            raise ModelBundleError(f"Representative ID {file_id} no longer belongs to saved cluster {cluster_id}.")
 
 
 def _runtime_versions() -> dict:
@@ -351,10 +351,10 @@ def score_export(catalogue: Path, bundle_root: Path, output: Path, *, batch_size
         checkpoint = json.loads(checkpoint_path.read_text(encoding="utf-8"))
         if (checkpoint.get("source_manifest_sha256") != source_sha or checkpoint.get("model_manifests_sha256") != bundle_sha or
                 checkpoint.get("batch_size") != batch_size):
-            raise ModelBundleError("Checkpoint nie pasuje do eksportu lub manifestów modeli.")
+            raise ModelBundleError("Checkpoint does not match the export or model manifests.")
         completed = int(checkpoint["completed_rows"])
         if completed and not all(path.is_file() for path in paths.values()):
-            raise ModelBundleError("Checkpoint istnieje, ale brakuje plików wynikowych.")
+            raise ModelBundleError("Checkpoint exists, but result files are missing.")
     else:
         completed = 0
         checkpoint = {"schema_version":1,"source_manifest_sha256":source_sha,
@@ -408,7 +408,7 @@ def score_export(catalogue: Path, bundle_root: Path, output: Path, *, batch_size
                 chunk_records.append({"file":name,"sha256":chunk["sha256"],"rows":rows})
                 continue
             if chunk_start != completed:
-                raise ModelBundleError("Checkpoint kończy się w połowie partii eksportu.")
+                raise ModelBundleError("Checkpoint ends in the middle of an export batch.")
             metadata_rows = [json.loads(line) for line in lines]
             ids = np.asarray([row["file_id"] for row in metadata_rows], dtype=np.int64)
             for start_i in range(0, rows, batch_size):

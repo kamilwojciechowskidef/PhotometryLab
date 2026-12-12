@@ -166,3 +166,10 @@ Audyt integracyjny z 9 grudnia 2026, obejmujący zgodność 11 211 cech, orygina
 ## Stan końcowy PhotometryLab ML — 12 grudnia 2026
 
 Etapy badań i integracji ML zostały wykonane. Końcowe źródło wyników, tabela mapowania materiałów do rozdziałów 5–8, ograniczenia i status testów znajduje się w [ML_FINAL_RESULTS.md](ML_FINAL_RESULTS.md). Zamrożony kandydat aplikacji i kryteria odbioru opisano w [APP_FREEZE_CANDIDATE.md](APP_FREEZE_CANDIDATE.md). Dalsze zmiany do 27 grudnia ograniczyć do korekt wykrytych w regresji, kontroli naukowej tekstu oraz problemów blokujących uruchomienie. Nie uruchamiać nowych eksperymentów ani nie zmieniać zakresu.
+
+## Odbiór techniczny i demonstracja — 12 grudnia 2026
+
+- [x] Ujednolicić ID klastrów 0–7 w interfejsie i CLI.
+- [x] Ujednolicić język sekcji ML z resztą anglojęzycznego UI; zachować rozdzielenie jakości i nietypowości.
+- [x] Dodać procedurę demonstracji na obronie oraz zasady ochrony ocen indywidualnych: [DEFENSE_DEMO.md](DEFENSE_DEMO.md).
+- [x] Końcowa regresja i testy ścieżek brakujących modeli, indeksu oraz niedostępnego katalogu: 362 testy zaliczone.

@@ -330,6 +330,34 @@ def test_experimental_fourier_catalogue_search_in_interface(monkeypatch):
     assert not app.exception
 
 
+def test_missing_fourier_index_is_reported_without_crashing_interface(monkeypatch):
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
+    from photolab.demo import make_ies
+    from photolab.parsers import load_photometry
+    import photolab.database as database
+    import photolab.ml_catalogue_search as fourier
+
+    monkeypatch.setattr(database, 'database_url', lambda: 'unused')
+    monkeypatch.setattr(database, 'list_catalogue', lambda *a, **kw: [
+        dict(file_id=10, filename='10.ies', manufacturer='Example', model='Lamp',
+             catalogue_number='CAT-10', format='IES', sha256='a'*64)])
+    monkeypatch.setattr(database, 'load_stored_photometries', lambda url, ids: {
+        10: load_photometry('10.ies', make_ies('CAT-10', 'narrow'))})
+    monkeypatch.setattr(fourier, 'search', lambda *a, **kw: (_ for _ in ()).throw(
+        FileNotFoundError('index manifest missing')))
+
+    app = AppTest.from_file(Path(__file__).resolve().parents[1]/'app.py').run(timeout=30)
+    app.button(key='main_add_displayed').click().run(timeout=30)
+    app.selectbox(key='catalogue_method').select('Fourier-PCA-32 (experimental)').run(timeout=30)
+    app.text_input(key='fourier_catalogue_index').set_value('missing-index').run(timeout=30)
+    app.text_input(key='fourier_catalogue_model').set_value('missing-model').run(timeout=30)
+    app.button(key='search_indexed_catalogue').click().run(timeout=30)
+
+    assert not app.exception
+    assert any('index manifest missing' in message.value for message in app.error)
+
+
 def test_main_catalogue_adds_across_pages_and_removes_individual_file(monkeypatch):
     from pathlib import Path
     from streamlit.testing.v1 import AppTest

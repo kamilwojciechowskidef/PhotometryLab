@@ -25,7 +25,8 @@ def inspect_file(path: Path, bundle_root: Path = DEFAULT_BUNDLE, *, manifest_dir
         "source_sha256": hashlib.sha256(data).hexdigest(),
         "quality": {"status":report.status,"issues":list(report.issues)},
         "statistical_unusualness": {
-            "cluster":int(predictions["cluster_labels"][0]) + 1,
+            # Keep the estimator's cluster ID unchanged; the UI also displays 0–7.
+            "cluster":int(predictions["cluster_labels"][0]),
             "isolation_forest_score":float(predictions["anomaly_scores"][0]),
             "synthetic_tuning_threshold":model_bundle["anomaly_manifest"]["configuration"]["selected_tune_threshold"],
             "threshold_is_photometric_error_verdict":False

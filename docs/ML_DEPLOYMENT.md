@@ -54,7 +54,7 @@ $env:PHOTOLAB_ML_RESULTS_DIR = 'benchmark/ml-scoring-final2-20261212'
 ..\PhotometryLab\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-Sekcja ML pokazuje projekcję PCA, przypisany klaster, punktację IF, status jakości w oddzielnej kolumnie i wykresy rzeczywistych reprezentantów z lokalnej bazy. Punktacja wyraża statystyczną nietypowość. Próg syntetyczny nie jest kryterium błędu; wynik nie zmienia statusu jakości.
+Sekcja ML pokazuje projekcję PCA, przypisany klaster z ID 0–7 (takim samym w UI i CLI), punktację IF, status jakości w oddzielnej kolumnie i wykresy rzeczywistych reprezentantów z lokalnej bazy. Punktacja wyraża statystyczną nietypowość. Próg syntetyczny nie jest kryterium błędu; wynik nie zmienia statusu jakości. Brak lub niezgodność zapisanych modeli, indeksu albo bazy daje komunikat, a analiza wgranych plików pozostaje dostępna.
 
 Pojedynczy plik można sprawdzić bez uruchamiania aplikacji:
 

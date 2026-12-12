@@ -89,7 +89,8 @@ def test_cli_and_application_share_prediction_path_for_real_parsed_photometry(tm
     item=load_photometry(file.name,file.read_bytes())
     bundle=load_bundle(root,manifest_dir=root)
     ui_prediction=predict_items([item],bundle)
-    assert result['statistical_unusualness']['cluster']==int(ui_prediction['cluster_labels'][0])+1
+    assert result['statistical_unusualness']['cluster']==int(ui_prediction['cluster_labels'][0])
+    assert 0 <= result['statistical_unusualness']['cluster'] <= 7
     assert result['statistical_unusualness']['isolation_forest_score']==pytest.approx(
         float(ui_prediction['anomaly_scores'][0]),abs=0)
     assert result['statistical_unusualness']['threshold_is_photometric_error_verdict'] is False
@@ -110,7 +111,7 @@ def test_representative_check_accepts_current_feature_and_real_cluster_id(tmp_pa
     row = {'file_id': 123, 'cluster': int(prediction['cluster_labels'][0]),
            'feature_digest': build_feature(item).digest}
     verify_representative_records([row], {123: item}, bundle)
-    with pytest.raises(ValueError, match='nieaktualne'):
+    with pytest.raises(ValueError, match='stale'):
         verify_representative_records([{**row, 'feature_digest': 'stale'}], {123: item}, bundle)
 
 
