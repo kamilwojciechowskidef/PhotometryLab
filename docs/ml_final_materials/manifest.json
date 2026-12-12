@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "generated_by": "photolab.ml_final_reports",
+  "reproduction": "python -m photolab.ml_final_reports --output docs/ml_final_materials",
+  "data_source": "Zatwierdzone agregaty z docs/ML_EXPERIMENTS.md, docs/ml_deployment_summary_20261212.json i benchmark/ml_expert_v1/report-20261210/report.json; bez dopasowania modeli i dostępu do bazy.",
+  "versions": {
+    "python": "3.12.16",
+    "numpy": "2.5.5",
+    "scikit_learn": "1.9.1"
+  },
+  "files": {
+    "figures/ae_porownanie.png": {
+      "bytes": 77268,
+      "sha256": "305bd99d11b0a68775e147fa5c4fede56839ada8d968e92f91570db453b9a33d"
+    },
+    "figures/ae_porownanie.svg": {
+      "bytes": 3299,
+      "sha256": "8f71c1db6f3322733d401978e8451a94c5c5e317f59bd8e78d1b5077daa094ea"
+    },
+    "figures/f1_anomalii.png": {
+      "bytes": 110553,
+      "sha256": "c56af21049bbf4a2ee0a1c3d4f6016a720a8323dc661e76d0e08f2aafbbc7235"
+    },
+    "figures/f1_anomalii.svg": {
+      "bytes": 3580,
+      "sha256": "77c45e2cf30c561a969a269a2ef9016ea769b4760d39c1a36a0caa772c487631"
+    },
+    "figures/oceny_top10.png": {
+      "bytes": 65427,
+      "sha256": "71f2b490eefe307da5ec3a1264d6dde7ea6ca0d6e9eed9273e4f3319a3fa5d9a"
+    },
+    "figures/oceny_top10.svg": {
+      "bytes": 2635,
+      "sha256": "3492fb2d43f568661176cbe7b56c66a7fa3777f1ad6f0b3aa1ab41c2d3be618f"
+    },
+    "figures/rozkład_ocen.png": {
+      "bytes": 46710,
+      "sha256": "f2f067a3c5ae36e7420856b792268da13b3e30f514216f94bb51b1407657d36d"
+    },
+    "figures/rozkład_ocen.svg": {
+      "bytes": 2833,
+      "sha256": "6bef8bf7d4379ff92301500031275ad496196d1f2a451f4c730f6a518e99796f"
+    },
+    "figures/rozmiary_klastrow.png": {
+      "bytes": 100769,
+      "sha256": "95b8ac3f82c55aaa4172255906bc830d1ad1aeb763851bd8b82c7a37f9d96c52"
+    },
+    "figures/rozmiary_klastrow.svg": {
+      "bytes": 4037,
+      "sha256": "69ddba5455942d9406f00fe70779b6a97849a5115fd63135f423335a8dcc68bc"
+    },
+    "figures/rzut_pca_klastry.png": {
+      "bytes": 90929,
+      "sha256": "36939099e6d9ade0ef26f4dfdd5f2854f32603834e8bf8037db329df3c38d67c"
+    },
+    "figures/rzut_pca_klastry.svg": {
+      "bytes": 686937,
+      "sha256": "d522197bebd695b0d06d10ef1f02db2f3b98d50b4068a33cdb26165a685bee3c"
+    },
+    "figures/silhouette_grupowanie.png": {
+      "bytes": 124819,
+      "sha256": "ac58eb6d406dc79dcfc4af448a2e0ba008fc558bb70fbf31fd19dfacd22a920c"
+    },
+    "figures/silhouette_grupowanie.svg": {
+      "bytes": 4089,
+      "sha256": "c60f77bb5c9260a7b83703b62c0303a6df33db97bf8278ac814c21158e190108"
+    },
+    "tables/anomalia_syntetyczna.csv": {
+      "bytes": 612,
+      "sha256": "39c73dd40f54282dd81a7f7c1f733bd615af2f55d644517c03d547f411a11bcd"
+    },
+    "tables/autoencoder.csv": {
+      "bytes": 435,
+      "sha256": "1c71da50df22fa178818c6db019edfab9d1304960b6c94a717759c733875c7b1"
+    },
+    "tables/grupowanie.csv": {
+      "bytes": 982,
+      "sha256": "8eea6897c3590215bb3b0d584de82017640dec314905f0dc91ed54f0753859dc"
+    },
+    "tables/klastry_pelnego_katalogu.csv": {
+      "bytes": 102,
+      "sha256": "cfb3032d253ff7429dfdda849095fc555a55466e73a0a0909cb1a6d4cb9d4399"
+    },
+    "tables/oceny_eksperckie.csv": {
+      "bytes": 330,
+      "sha256": "b231c927bc544341f79e832145522ea53153fe9462e477a305691b1525f1d4ed"
+    },
+    "tables/orientacja_klastrowania.csv": {
+      "bytes": 172,
+      "sha256": "03b5544a4b2fdb2765362b269f5f43f300a9834f2d5045120814a7ccda85d540"
+    },
+    "tables/rozkład_ocen.csv": {
+      "bytes": 54,
+      "sha256": "3acd5a48b55ad97779e496d838ba24a02720a956793ff7063db0929d1d68d265"
+    },
+    "tables/scoring_pelnego_katalogu.csv": {
+      "bytes": 171,
+      "sha256": "0ab0188a1439cddf2332b9141d412ea91b1cf520cfef87dabfd05b8e977fe038"
+    },
+    "tables/test_wyszukiwania.csv": {
+      "bytes": 228,
+      "sha256": "7293a96893d1e4923c5241a0282c9d46f5ebafa1607773c0f89af6cc6256a31c"
+    },
+    "tables/wydajnosc_wyszukiwania.csv": {
+      "bytes": 273,
+      "sha256": "8bb07209f53aa83c0303f704ab5ea3d9b0e59dcf22c11cb60a24ccc76b6579a8"
+    }
+  }
+}

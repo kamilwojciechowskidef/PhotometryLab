@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "model_version": "isolation-forest-fourier-pca32-v1",
+  "task": "synthetic-anomaly-screening",
+  "feature_version": "shape-v2-c36-g19-maxnorm-weighted-canonical-centered-lsh96",
+  "representation_version": "fourier-magnitude-rfft-c36-g19-ortho-v1",
+  "dimensions": {
+    "input": 684,
+    "fourier": 361,
+    "pca": 32
+  },
+  "preprocessing": {
+    "weights": "sqrt(analysis._angular_weights())",
+    "zero_weight_gamma": "zero; original value unrecoverable",
+    "intensity": "recover, per-row max-normalize, reapply weights",
+    "fourier": "RFFT magnitude over 36 C planes"
+  },
+  "configuration": {
+    "detector": "IsolationForest",
+    "n_estimators": 200,
+    "contamination": "auto",
+    "n_jobs": 1,
+    "random_state": 20261215,
+    "fit_rows": 7104,
+    "selected_tune_threshold": 0.35607520086355404
+  },
+  "pca_fit_scope": "normal training roots only",
+  "training_protocol_sha256": "e246fba66b9978a8160b987c242f1b35a54803f31bfe96af205fe596fe57106d",
+  "training_roots_sha256": "a1989c2386130ce946b1211f493beaa11c7254c43611b18c51739bc5a7b59c3d",
+  "test_replay_max_absolute_error": 2.9777420862409087e-08,
+  "interpretation": "Scores are statistical unusualness. The threshold was selected on synthetic tune perturbations and is not a real-data error criterion.",
+  "versions": {
+    "python": "3.12.16",
+    "numpy": "2.5.5",
+    "scikit_learn": "1.9.1"
+  },
+  "artifacts": {
+    "pca": {
+      "file": "anomaly/fourier-pca32.joblib",
+      "sha256": "641b2ed1b78c6e8954b3fe899d5240de4b4311479fd7d313f1204a0a4192834a"
+    },
+    "estimator": {
+      "file": "anomaly/isolation-forest.joblib",
+      "sha256": "68f3043a516150f468fe32c5918a51f14215d04e03c621b37a425857789d7eca"
+    }
+  }
+}

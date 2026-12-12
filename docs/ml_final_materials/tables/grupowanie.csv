@@ -1,0 +1,10 @@
+﻿Status;Metoda;Reprezentacja;Próba dopasowania (n);Próba silhouette (n);Punkty uwzględnione silhouette (n);Czas dopasowania (s);Liczba klastrów;Silhouette;Udział szumu (%);Najmniejszy klaster (n);Największy klaster (n);ARI inne ziarno;ARI podpróba 80%
+wykonano;KMeans;Ważone 684D;12000;2000;2000;6,04;8;0,298;0;522;2693;0,811;0,794
+wykonano;KMeans;PCA-32;12000;2000;2000;0,23;8;0,318;0;524;3179;0,929;0,855
+wykonano;KMeans;Fourier-PCA-32;12000;2000;2000;0,24;8;0,391;0;479;3061;0,943;0,92
+wykonano;MiniBatchKMeans;Ważone 684D;12000;2000;2000;0,63;8;0,359;0;359;3827;0,674;0,628
+wykonano;MiniBatchKMeans;PCA-32;12000;2000;2000;0,26;8;0,315;0;705;3212;0,683;0,695
+wykonano;MiniBatchKMeans;Fourier-PCA-32;12000;2000;2000;0,17;8;0,355;0;519;3213;0,837;0,662
+wykonano;HDBSCAN;PCA-32;12000;2000;988;3,56;27;0,303;50,9;62;1931;;0,787
+wykonano;HDBSCAN;Fourier-PCA-32;12000;2000;1046;3,24;46;0,452;47,6;60;713;;0,763
+przerwano — brak wyniku;HDBSCAN;Ważone 684D;12000;;;;;;;;;;

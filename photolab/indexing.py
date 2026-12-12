@@ -26,6 +26,18 @@ class CatalogueSearch:
     results: list[tuple[int, Similarity]]
 
 
+def _unique_shape_ids(rows, excluded_digest: str, limit: int) -> list[int]:
+    seen = {excluded_digest}
+    selected = []
+    for file_id, digest in rows:
+        if digest not in seen:
+            seen.add(digest)
+            selected.append(file_id)
+            if len(selected) == limit:
+                break
+    return selected
+
+
 def build_pending_features(
     url: str,
     *,
@@ -98,31 +110,43 @@ def candidate_file_ids(
     reference: Photometry,
     *,
     max_candidates: int = 10_000,
+    unique_shapes: bool = False,
     reference_sha256: str | None = None,
 ) -> tuple[FeatureSet, list[int]]:
-    """Return an LSH candidate pool, never a claim of exhaustive nearest neighbours."""
+    """Return an LSH pool; optionally keep one file per digest and omit the query shape.
+
+    Unique mode starts with at most 10 times the requested count. If duplicate
+    shapes fill that window, it retries once at the 20,000-row cap. Sparse or
+    duplicate-heavy LSH buckets may still yield fewer unique shapes.
+    """
     if not 1 <= max_candidates <= 20_000:
         raise ValueError("Candidate limit must be between 1 and 20,000.")
     feature = build_feature(reference)
     bucket_conditions = " OR ".join(f"bucket_{index} = %s" for index in range(8))
     score = " + ".join(f"(bucket_{index} = %s)::int" for index in range(8))
+    raw_limit = min(20_000, max_candidates * 10) if unique_shapes else max_candidates
     try:
         with psycopg.connect(url, connect_timeout=10) as connection:
             with connection.cursor() as cursor:
-                cursor.execute(
-                    f"""
-                    SELECT file_id
+                statement = f"""
+                    SELECT file_id, feature_digest
                     FROM photolab.feature_sets
                     WHERE algorithm_version = %s AND ({bucket_conditions})
                       AND (%s::text IS NULL OR file_id NOT IN
                            (SELECT id FROM photolab.photometry_files WHERE sha256 = %s))
                     ORDER BY ({score}) DESC, file_id
                     LIMIT %s
-                    """,
-                    (FEATURE_VERSION, *feature.buckets, reference_sha256, reference_sha256,
-                     *feature.buckets, max_candidates),
-                )
-                return feature, [row[0] for row in cursor.fetchall()]
+                    """
+                params = (FEATURE_VERSION, *feature.buckets, reference_sha256, reference_sha256, *feature.buckets)
+                cursor.execute(statement, (*params, raw_limit))
+                rows = cursor.fetchall()
+                if not unique_shapes:
+                    return feature, [row[0] for row in rows]
+                selected = _unique_shape_ids(rows, feature.digest, max_candidates)
+                if len(selected) < max_candidates and len(rows) == raw_limit and raw_limit < 20_000:
+                    cursor.execute(statement, (*params, 20_000))
+                    selected = _unique_shape_ids(cursor.fetchall(), feature.digest, max_candidates)
+                return feature, selected
     except psycopg.Error as error:
         raise DatabaseError("PostgreSQL candidate lookup failed.") from error
 
@@ -140,7 +164,7 @@ def rank_catalogue(
     if not 1 <= result_limit <= 500:
         raise ValueError("Result limit must be between 1 and 500.")
     _, candidate_ids = candidate_file_ids(url, reference, max_candidates=max_candidates,
-                                          reference_sha256=reference_sha256)
+                                          unique_shapes=True, reference_sha256=reference_sha256)
     candidates = load_stored_photometries(url, candidate_ids)
     ranked = [
         (file_id, compare(reference, item, allow_rotation))

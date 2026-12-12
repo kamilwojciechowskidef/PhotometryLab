@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "model_version": "minibatch-fourier-pca32-v1",
+  "task": "clustering",
+  "feature_version": "shape-v2-c36-g19-maxnorm-weighted-canonical-centered-lsh96",
+  "representation_version": "fourier-magnitude-rfft-c36-g19-ortho-v1",
+  "dimensions": {
+    "input": 684,
+    "fourier": 361,
+    "pca": 32
+  },
+  "preprocessing": {
+    "canonical_weighted_shape": true,
+    "fourier": "RFFT magnitude over 36 C planes, orthonormal; gamma samples preserved",
+    "pca_centering": "sklearn PCA mean_"
+  },
+  "configuration": {
+    "algorithm": "MiniBatchKMeans",
+    "n_clusters": 8,
+    "n_init": 3,
+    "batch_size": 1024,
+    "max_iter": 200,
+    "random_state": 20261212
+  },
+  "pca_fit_scope": "clustering comparison sample only",
+  "sample_count": 12000,
+  "sample_sha256": "93ade6e6ba8ced3f5a7878e1c09af7f731cafbd296a8798ed86a600d46a5e59d",
+  "sample_label_agreement": 1.0,
+  "versions": {
+    "python": "3.12.16",
+    "numpy": "2.5.5",
+    "scikit_learn": "1.9.1"
+  },
+  "artifacts": {
+    "pca": {
+      "file": "clustering/fourier-pca32.joblib",
+      "sha256": "fb8947c4473b2c22aa04a5a7ef94dcad36ec62a6f3abe09f02e1a8add57bafe9"
+    },
+    "estimator": {
+      "file": "clustering/minibatch-kmeans.joblib",
+      "sha256": "10d9faf8d3308f3a4b061ac147f17856037d36180a35732cd6a17db0a1ab8385"
+    }
+  }
+}

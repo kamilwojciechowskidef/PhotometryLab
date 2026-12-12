@@ -7,16 +7,21 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 from dataclasses import replace
-from pathlib import PureWindowsPath
+import os
+import json
+from pathlib import Path, PureWindowsPath
 from photolab.artifacts import artifact_root, read_source, ArtifactError
 from photolab.database import list_sources
 
-from photolab.analysis import (C_GRID, GAMMA_GRID, compare, embedding,
+from photolab.analysis import (C_GRID, GAMMA_GRID, compare,
                                estimated_downward_lumens, find_similar,
                                shape_matrix)
 from photolab.database import DatabaseError, database_url, register_file_import
 from photolab.database import list_catalogue, load_stored_photometries
 from photolab.indexing import rank_catalogue
+from photolab.ml_pipeline import HybridIndex, load_index
+from photolab.ml_deployment import (DEFAULT_BUNDLE, ModelBundleError, load_bundle_cached,
+                                    predict_items, verify_representative_records)
 from photolab.identifiers import identify_file
 from photolab.parsers import PhotometryError, load_photometry
 from photolab.quality import assess_quality, rejected_file_report
@@ -328,10 +333,25 @@ with t1:
     if ref is not None:
         eligible_by_filename = {i.filename: i for i in eligible}
         st.caption(f'Reference: {product_label(ref)}')
+        catalogue_method = st.selectbox('Catalogue search method', ['LSH', 'Fourier-PCA-32 (experimental)'], key='catalogue_method')
+        if catalogue_method != 'LSH':
+            fourier_index_path = st.text_input('Fourier index directory', key='fourier_catalogue_index')
+            fourier_model_path = st.text_input('Fourier model directory', key='fourier_catalogue_model')
+            st.caption('Fixed pool: 2000 candidates. Results cover the saved export, which may be incomplete or out of date. Rotation is enabled.')
         if st.button("Search indexed catalogue", key="search_indexed_catalogue"):
             try:
-                catalogue_search = rank_catalogue(database_url(), ref, allow_rotation=allow_rotation,
-                                                  reference_sha256=reference_hashes.get(ref.filename))
+                if catalogue_method == 'LSH':
+                    catalogue_search = rank_catalogue(database_url(), ref, allow_rotation=allow_rotation,
+                                                      reference_sha256=reference_hashes.get(ref.filename))
+                else:
+                    from pathlib import Path
+                    from photolab.ml_catalogue_search import search as search_fourier_catalogue
+                    if not fourier_index_path.strip() or not fourier_model_path.strip():
+                        raise ValueError('Provide the Fourier index and model directories.')
+                    catalogue_search, index_manifest = search_fourier_catalogue(
+                        database_url(), ref, Path(fourier_index_path), Path(fourier_model_path),
+                        reference_sha256=reference_hashes.get(ref.filename))
+                    st.caption(f"Saved export: {index_manifest['shapes']} unique shapes. Product metadata may be incomplete; similarity does not establish interchangeability.")
                 indexed_df = pd.DataFrame([{
                     "Catalogue ID": file_id,
                     "Candidate": score.filename,
@@ -352,7 +372,7 @@ with t1:
                         f"Exact metrics were calculated for {catalogue_search.candidates_examined} candidates "
                         "retrieved from the feature index. This is a candidate search, not an exhaustive scan of the full catalogue."
                     )
-            except (DatabaseError, ValueError) as error:
+            except (DatabaseError, OSError, ValueError) as error:
                 st.error(str(error))
     if ref is None or len(eligible) < 2:
         st.info("Local ranking requires at least two files with γ = 0–90° data. Indexed catalogue search works with one reference file.")
@@ -583,29 +603,118 @@ with tquality:
 
 with t3:
     st.header('5. ML exploration (experimental)')
-    st.write("PCA projection and KMeans clustering are for **dataset exploration**. "
-             "Isolation Forest anomaly detection runs with at least 8 files. "
-             "Exploration results are not an assessment of model performance.")
-    if len(eligible) < 3:
-        st.info("At least 3 comparable luminaires are required.")
+    st.caption('ML results are separate from the data quality report. Statistical unusualness does not mean a photometric error.')
+    if not eligible:
+        st.info('Add at least one valid luminaire or file to view its cluster and unusualness score.')
     else:
-        groups = st.slider("Number of KMeans groups", min_value=2, max_value=min(6, len(eligible)-1),
-                           value=min(3, len(eligible)-1))
-        xy, clusters, anomalies, explained = embedding(eligible, groups)
-        ml_data = pd.DataFrame({
-            "File": [i.filename for i in eligible], "PC1": xy[:,0], "PC2": xy[:,1],
-            "Cluster": [f"Group {x+1}" for x in clusters],
-            "Anomalous": ["yes" if bool(v) else "no" for v in anomalies] if anomalies is not None else ["not assessed"]*len(eligible),
-        })
-        fig_ml = px.scatter(ml_data, x="PC1", y="PC2", color="Cluster", symbol="Anomalous",
-                            hover_name="File", title="PCA · photometric distribution features")
-        fig_ml.update_traces(marker=dict(size=12))
-        fig_ml.update_layout(height=480)
-        st.plotly_chart(fig_ml, width='stretch')
-        st.caption(f"Explained variance: PC1 {explained[0]*100:.1f}%, PC2 {explained[1]*100:.1f}%")
-        st.dataframe(ml_data, width='stretch', hide_index=True)
-        st.download_button("Download ML results CSV", ml_data.to_csv(index=False, sep=";").encode("utf-8-sig"),
-                           "ml_results.csv", mime="text/csv")
+        model_root = Path(os.environ.get('PHOTOLAB_ML_MODEL_DIR', str(DEFAULT_BUNDLE)))
+        try:
+            deployment_bundle = load_bundle_cached(str(model_root.resolve()))
+            ml_predictions = predict_items(eligible, deployment_bundle)
+            cluster_xy = ml_predictions['cluster_embedding']
+            anomaly_values = ml_predictions['anomaly_scores']
+            quality_by_name = {report.filename: report.status for report in quality_reports}
+            ml_data = pd.DataFrame({
+                'File': [item.filename for item in eligible],
+                'PC1': cluster_xy[:, 0], 'PC2': cluster_xy[:, 1],
+                'Cluster': [f"Cluster {int(value)}" for value in ml_predictions['cluster_labels']],
+                'Unusualness score': anomaly_values,
+                'Data quality': [quality_by_name.get(item.filename, 'no report') for item in eligible],
+            })
+            figure = px.scatter(ml_data, x='PC1', y='PC2', color='Cluster',
+                                hover_name='File', hover_data=['Unusualness score','Data quality'],
+                                title='MiniBatchKMeans · Fourier-PCA-32')
+            figure.update_traces(marker=dict(size=12))
+            figure.update_layout(height=440)
+            st.plotly_chart(figure, width='stretch')
+            st.dataframe(ml_data, width='stretch', hide_index=True)
+            st.download_button('Download ML results CSV', ml_data.to_csv(index=False, sep=';').encode('utf-8-sig'),
+                               'photometry_ml_results.csv', mime='text/csv')
+            tune_threshold = deployment_bundle['anomaly_manifest']['configuration']['selected_tune_threshold']
+            st.caption(f"Isolation Forest · Fourier-PCA-32. Higher scores indicate greater unusualness relative to the training data. "
+                       f"Threshold {tune_threshold:.4f} was selected using synthetic perturbations; it does not identify errors in real data. "
+                       'Data quality above comes from a separate photometry check.')
+            st.subheader('Measured cluster representatives')
+            scoring_root = Path(os.environ.get('PHOTOLAB_ML_RESULTS_DIR', 'benchmark/ml-scoring-final2-20261212'))
+            representative_path = scoring_root / 'representatives.json'
+            representative_ids = []
+            representative_error = None
+            try:
+                representative_record = json.loads(representative_path.read_text(encoding='utf-8'))
+                if representative_record.get('models_sha256') != deployment_bundle['bundle_pair_sha256']:
+                    raise ValueError('Representatives were produced by a different model version.')
+                scoring_report = json.loads((scoring_root / 'report.json').read_text(encoding='utf-8'))
+                if (scoring_report.get('model_manifests_sha256') != deployment_bundle['bundle_pair_sha256'] or
+                        representative_record.get('source_manifest_sha256') != scoring_report.get('source_manifest_sha256')):
+                    raise ValueError('Scoring report and representative file do not match.')
+                representative_records = sorted(representative_record['representatives'], key=lambda row: int(row['cluster']))
+                representative_ids = [int(row['file_id']) for row in representative_records]
+            except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
+                representative_error = str(error)
+            if representative_ids:
+                try:
+                    representatives = load_stored_photometries(database_url(), representative_ids)
+                except DatabaseError as error:
+                    representatives = {}
+                    representative_error = str(error)
+                if representatives:
+                    try:
+                        verify_representative_records(representative_records, representatives, deployment_bundle)
+                    except ModelBundleError as error:
+                        representatives = {}
+                        representative_error = str(error)
+                if representatives:
+                    for record in representative_records:
+                        cluster_id = int(record['cluster'])
+                        file_id = int(record['file_id'])
+                        item = representatives.get(file_id)
+                        if item is None:
+                            continue
+                        st.write(f"**Cluster {cluster_id}: {product_label(item)}**")
+                        polar = go.Figure()
+                        curves = []
+                        for target_c in (0, 90, 180, 270):
+                            row = int(np.argmin(np.abs(item.c_angles - target_c)))
+                            values = item.intensity[row]
+                            curves.append((row, values))
+                        common_maximum = max((float(np.max(values)) for _, values in curves), default=0.0)
+                        if common_maximum > 0:
+                            for row, values in curves:
+                                polar.add_trace(go.Scatterpolar(r=values/common_maximum, theta=item.gamma_angles,
+                                                                mode='lines', name=f'C {item.c_angles[row]:g}°'))
+                        polar.update_layout(height=300, title='Native distribution · shared normalization across C planes',
+                                            polar=dict(radialaxis=dict(title='I / shared Imax')))
+                        st.plotly_chart(polar, width='stretch', key=f'ml_cluster_rep_{cluster_id}')
+                else:
+                    st.info(f'Could not load representative photometry. Predictions remain available. {representative_error or ""}')
+            else:
+                st.info('No verified cluster representatives are available. Run full-export scoring as described in the deployment guide. '
+                        f'{representative_error or ""}')
+        except (ModelBundleError, OSError, ValueError, DatabaseError) as error:
+            st.warning(f'Saved ML models are unavailable or incompatible: {error}. '
+                       'Check PHOTOLAB_ML_MODEL_DIR and follow docs/ML_DEPLOYMENT.md.')
+
+    with st.expander("Archiwum eksperymentalne — historyczne PCA"):
+        st.caption("Historyczny artefakt pca32-v5. Jego podział może zawierać bliskie duplikaty między częściami; wyniki obejmują wyłącznie zapisany podzbiór i nie są wynikiem końcowym.")
+        if ref is not None and st.button("Przeszukaj archiwalną próbę PCA", key="offline_ml_search"):
+            try:
+                _, offline_arrays = load_index(Path("experiments/runs/pca32-v5"))
+                offline_results = HybridIndex(offline_arrays).search(
+                    ref, candidates=min(100, len(offline_arrays["file_ids"])),
+                    limit=min(10, len(offline_arrays["file_ids"])))
+                result_ids = [row["file_id"] for row in offline_results]
+                result_items = load_stored_photometries(database_url(), result_ids)
+                result_table = pd.DataFrame(offline_results)
+                result_table.insert(1, "file", [product_label(result_items[file_id])
+                                                if file_id in result_items else "brak fotometrii"
+                                                for file_id in result_ids])
+                st.caption("RMSE porównuje kształt rozsyłu. Wyniki są kandydatami do przeglądu, nie potwierdzeniem zamienności.")
+                st.dataframe(result_table, width="stretch", hide_index=True, column_config={
+                    "rmse": st.column_config.NumberColumn(format="%.8f"),
+                    "cosine": st.column_config.NumberColumn(format="%.8f"),
+                })
+            except (OSError, ValueError, KeyError, DatabaseError) as error:
+                st.warning(f"Archiwalny indeks PCA jest niedostępny lub niezgodny: {error}")
 
 st.divider()
 st.caption("PhotometryLab 0.1 · Research use / prototype")

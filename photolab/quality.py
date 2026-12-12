@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from .analysis import shape_matrix
 from .models import Photometry
+from .parsers import PhotometryError
 
 
 @dataclass(frozen=True)
@@ -18,12 +19,15 @@ class QualityReport:
     issues: tuple[str, ...]
 
 
-def classify_parse_error(message: str) -> str:
+def classify_parse_error(message: str | PhotometryError) -> str:
     """Classify a rejected file without claiming that damaged data is supported."""
+    if isinstance(message, PhotometryError):
+        return message.status
     lowered = message.lower()
     unsupported = (
         "supported formats",
         "only supports",
+        "only type c is supported",
         "unknown symmetry code",
         "unknown horizontal angle range",
     )
@@ -35,14 +39,14 @@ def classify_parse_error(message: str) -> str:
     return "damaged"
 
 
-def rejected_file_report(filename: str, message: str) -> QualityReport:
+def rejected_file_report(filename: str, message: str | PhotometryError) -> QualityReport:
     """Create a report for a file rejected before a ``Photometry`` object exists."""
     return QualityReport(
         filename=filename,
         status=classify_parse_error(message),
         comparison_ready=False,
         downward_flux_ready=False,
-        issues=(message,),
+        issues=(str(message),),
     )
 
 

@@ -1,0 +1,4 @@
+﻿Trening (n);Zapytania walidacyjne (n);Oceny (n);Metoda;Dopasowanie (s);RMSE reprezentacji (wartość z raportu);Recall@10, pula 2000;Spearman ocen;AUC ocena ≥2;Inferencja 50 zapytań (s);Transformacja 441 413 kształtów (s)
+6768;50;500;PCA-32;0,326;0,001323;1;0,697;0,918;0,00122;6,73
+6768;50;500;Fourier-PCA-32;0,304;0,000671;1;0,784;0,951;0,00079;13,97
+6768;50;500;Autoencoder-32;61,336;0,522532;0,94;0,718;0,915;0,00126;16,88

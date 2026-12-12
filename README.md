@@ -2,13 +2,81 @@
 
 A prototype application developed for a master's thesis: **“Comparative analysis of photometric files from different manufacturers using artificial intelligence and the implementation of an original software tool.”**
 
+**Zamrożona wersja PhotometryLab (12.12.2026):** odbiór techniczny i użytkowy zakończony; wersja `v1.0.0-thesis` na gałęzi integracyjnej. Zapisane grupowanie MiniBatchKMeans/Fourier-PCA-32 i eksploracyjna punktacja Isolation Forest są w aplikacji. Klastery mają wspólne ID 0–7 w UI i CLI, a status jakości danych jest niezależny od nietypowości statystycznej. Raport wyników: [docs/ML_FINAL_RESULTS.md](docs/ML_FINAL_RESULTS.md). Instrukcja modeli i CLI: [docs/ML_DEPLOYMENT.md](docs/ML_DEPLOYMENT.md). Procedura demonstracji i ochrona ocen: [docs/DEFENSE_DEMO.md](docs/DEFENSE_DEMO.md). Opis zamrożenia: [docs/APP_FREEZE_CANDIDATE.md](docs/APP_FREEZE_CANDIDATE.md).
+
+**Status badań:** Fourier-PCA-32 z dokładnym rankingiem jest zamrożonym kandydatem wyszukiwania dla lokalnej aplikacji badawczej; nie potwierdza zamienności produktów i nie jest certyfikowanym doborem opraw. Przykłady z `pca32-v5` opisują historyczny eksperyment z ryzykiem przecieku podobnych kształtów po obrocie; są dostępne wyłącznie w archiwum.
+
+Indeks źródłowy PCA-16 użyty przez badany Fourier-PCA-32 może być ładowany w obecnym kodzie tylko na podstawie ściśle ograniczonego, sprawdzonego dopuszczenia wersji. Jego identyfikator, sumy i ograniczenia opisuje [audyt techniczny](docs/ML_TECHNICAL_AUDIT_20261209.md).
+
 Lokalny ekran oceny par: `.venv\Scripts\python.exe -m streamlit run review_app.py`. Pozwala wybrać pilotaż lub oddzielną próbę testową, korzysta z lokalnej bazy PostgreSQL i zapisuje oceny każdego zbioru osobno; szczegóły w [protokole ML](docs/ML_PROTOCOL.md).
 
-The application has a Polish interface and runs **locally**. It requires no account or external API. It imports IES (.ies) and EULUMDAT (.ldt) files, aligns luminous intensity distributions, displays similarity rankings and visualizations, and includes an experimental PCA, KMeans, and Isolation Forest module.
+Nowa zaślepiona próba ekspercka, o ile istnieją lokalne zweryfikowane pliki `benchmark/ml_expert_v1/`, jest dostępna w tym samym ekranie jako „Nowa ocena ekspercka — 500 par”. Każdy oceniający podaje inny kod (1–32 litery ASCII, cyfry, `_` lub `-`; wielkość liter nie rozróżnia kodów); kolejne wersje jego ocen trafiają do osobnego katalogu `ratings_<kod>/`. Kod należy zachować przy wznowieniu pracy. Metody i wyniki doboru nie są pokazywane, a ekran sprawdza każdą parę względem migawki przed wyświetleniem. Nie należy przenosić lub publikować prywatnych plików próby bez potrzeby.
+
+Jeśli ekran uruchamiany jest z osobnego katalogu integracyjnego, można wskazać istniejącą konfigurację bez kopiowania sekretów: `$env:PHOTOLAB_REVIEW_ENV_FILE = (Resolve-Path ..\PhotometryLab\.env).Path`, a następnie `..\PhotometryLab\.venv\Scripts\python.exe -m streamlit run review_app.py`. Instrukcja zakłada sąsiednie katalogi `PhotometryLab` i `PhotometryLab-integration` oraz istniejącą lokalną bazę.
+
+Eksport cech ML w partiach: `.venv\Scripts\python.exe -m photolab.ml_export --output experiments\runs\export-pilot --batch-size 250 --max-files 1000`. Zapisuje deduplikowane wektory `.npy`, metadane JSONL i manifest; katalog wyjściowy musi być nowy. Domyślny limit obejmuje 10 000 pierwszych zakwalifikowanych plików według ID, więc nie jest próbą reprezentatywną. `--max-files 0` oznacza pełny katalog i wymaga wcześniejszego oszacowania kosztu. Wynik pilota i ograniczenia: [dziennik eksperymentów](docs/ML_EXPERIMENTS.md).
+
+CLI eksportu korzysta z transakcji PostgreSQL `REPEATABLE READ READ ONLY`. Manifest zapisuje liczbę kwalifikujących się plików, cech i fotometrii w tej migawce; dla pełnego eksportu sprawdza liczbę przeskanowanych rekordów. `--env-file <ścieżka>` wskazuje konfigurację bez kopiowania sekretów. Brak manifestu oznacza niedokończony eksport. Odczyt jest ograniczony do istniejących cech o poprawnym statusie jakości; manifest ujawnia liczbę brakujących cech lub fotometrii, lecz sam nie sprawdza oryginalnych bajtów plików.
+
+Partiową budowę indeksu zamrożonego Fourier-PCA-32 z deduplikowanego eksportu zapewnia `python -m photolab.ml_catalogue_index --source <eksport-treningowy> --split <podział> --artifact <artefakt-pca> --fourier <model-fourier> --catalogue <eksport-katalogu> --output <nowy-katalog>`. Sprawdza pochodzenie modelu, sumy eksportu i unikalność rekordów; manifest wyniku powstaje dopiero po zakończeniu. Indeks dotyczy stanu i zakresu przekazanego eksportu, a nie automatycznie całej aktualnej bazy.
+
+Eksperymentalne wyszukiwanie w tym indeksie jest dostępne w sekcji rankingu aplikacji po wybraniu `Fourier-PCA-32 (experimental)` i podaniu katalogów indeksu i modelu, lub w CLI: `python -m photolab.ml_catalogue_search <plik.ies> --index <katalog-indeksu> --fourier <katalog-modelu> --env-file <plik-konfiguracji>`. Kandydaci są filtrowani przed stałym limitem 2000 i szeregowani przez dokładne porównanie z obrotami; bieżące dane wybranych kandydatów są kontrolowane względem indeksu, a wykryta zmiana przerywa wyszukiwanie. Brak lub niespójność metadanych produktu ogranicza filtr wariantów. Kontrola kandydatów nie sprawdza aktualności całej bazy ani rekordów, których nie ma w eksporcie; podobieństwo nie potwierdza zamienności opraw. Wyniki i pomiar kontrolny: [dziennik](docs/ML_EXPERIMENTS.md).
+
+Rozproszona próbka z całego zakresu ID: `.venv\Scripts\python.exe -m photolab.ml_export --output experiments\runs\export-strata --strata 32 --files-per-stratum 500`. W każdym z 32 równych przedziałów ID wybiera deterministycznie 500 zakwalifikowanych plików według skrótu ID; `--max-files` nie obowiązuje w tym trybie. Nie jest to losowanie warstwowe według producenta ani dowód reprezentatywności wszystkich kształtów. Wyniki większej próby są w [dzienniku eksperymentów](docs/ML_EXPERIMENTS.md).
+
+Podział ograniczonego eksportu: `.venv\Scripts\python.exe -m photolab.ml_split --source experiments\runs\export-pilot --output experiments\runs\split-pilot`. Domyślnie wymaga lokalnych plików obu zamrożonych zbiorów par i wyklucza ich grupy; katalog wyjściowy musi być nowy. Limit: 20 000 unikalnych kształtów, ponieważ grupowanie działa w pamięci RAM. Eksporty sprzed wersji schematu 2 wymagają ponownego utworzenia.
+
+Trening PCA na tym podziale: `.venv\Scripts\python.exe -m photolab.ml_train_export --source experiments\runs\export-pilot --split experiments\runs\split-pilot --output experiments\runs\pca-export-pilot --components 32`. Zapisuje indeks NPZ, metadane i `run.json`; model dopasowuje tylko na części treningowej. Część testowa nie ma obliczonych metryk. Nowy katalog wyjściowy jest wymagany.
+
+Porównanie PCA-8/16/32/64/128 na tym samym podziale: `.venv\Scripts\python.exe -m photolab.ml_compare_pca --source experiments\runs\export-pilot --split experiments\runs\split-pilot --output experiments\runs\pca-comparison`. Zapisuje modele, `summary.csv`, `per_query.csv` i `comparison.json`. Mierzy odzyskanie dokładnego rankingu RMSE w części walidacyjnej, bez oceny części testowej; zakres wniosków opisuje [dziennik eksperymentów](docs/ML_EXPERIMENTS.md).
+
+Opcja `--query-count 100` wybiera zapytania równomiernie z uporządkowanej listy walidacyjnej, co pozwala objąć pełny zakres ID większej próby.
+
+Porównanie pełnego rankingu RMSE, PCA i LSH na identycznym lokalnym katalogu: `.venv\Scripts\python.exe -m photolab.ml_compare_retrieval --artifact experiments\runs\pca-comparison\pca-16 --output experiments\runs\retrieval-comparison --query-count 100`. Wyniki CSV/JSON mierzą odzyskanie dokładnego top-10 i czas lokalnych operacji; nie obejmują latencji PostgreSQL ani oceny eksperckiej. Wyniki pilota: [dziennik eksperymentów](docs/ML_EXPERIMENTS.md).
+
+Opcja `--candidate-sizes 25 50 100 200 500 1000` rozszerza porównanie na większe pule. Podgrupy według formatu i jakości można policzyć poleceniem `.venv\Scripts\python.exe -m photolab.ml_retrieval_subgroups --export experiments\runs\export-strata --per-query experiments\runs\retrieval-comparison\per_query.csv --output experiments\runs\retrieval-comparison\subgroups.csv`.
+
+Opcja `--rotation-pca` dodaje wariant badawczy sprawdzający 36 obrotów zapytania w przestrzeni istniejącego modelu PCA, bez zmiany indeksu bazy. Jego wyniki walidacyjne i koszt opisuje [dziennik eksperymentów](docs/ML_EXPERIMENTS.md); nie jest jeszcze oceniony na niezależnym teście ani skalowany do pełnego katalogu.
+
+Koszt skanu wariantu obrotowego można odtworzyć poleceniem `.venv\Scripts\python.exe -m photolab.ml_rotation_scaling --artifact experiments\runs\pca-comparison\pca-16 --output experiments\runs\rotation-scaling --query-count 3`. Używa powtórzonych rzeczywistych embeddingów wyłącznie do pomiaru kosztu obliczeń; nie mierzy trafności ani latencji pełnej bazy.
+
+Trening osobnej reprezentacji niezmienniczej względem obrotu C: `.venv\Scripts\python.exe -m photolab.ml_fourier_pca --artifact experiments\runs\pca16-rotation-current-20261207 --output experiments\runs\fourier-pca --query-count 100`. Wykorzystuje 361 modułów FFT istniejącej ważonej siatki, dopasowuje PCA tylko na treningu i zapisuje modele NPZ oraz wyniki CSV/JSON. Moduły FFT tracą fazę, więc wynik służy wyłącznie do doboru kandydatów przed dokładnym rankingiem; szczegóły w [dzienniku eksperymentów](docs/ML_EXPERIMENTS.md).
+
+Większy indeks badawczy można przygotować i ocenić poleceniem `python -m photolab.ml_large_index --source <eksport-treningowy> --split <podział> --artifact <artefakt-pca> --fourier <model-fourier> --large-export <większy-eksport> --output <nowy-katalog> --size 50000 --query-count 100`. Model pozostaje bez zmian; indeks NPZ i wyniki dotyczą eksportu, a nie zapytań online do pełnej bazy.
+
+Audyt rzeczywistej kwerendy LSH: `.venv\Scripts\python.exe -m photolab.ml_lsh_online_audit --artifact experiments\runs\pca-comparison\pca-16 --output experiments\runs\lsh-online-audit --query-count 30 --limit 100`. Raportuje czas i liczbę różnych skrótów kształtu w surowej puli. Ranking katalogowy wybiera teraz unikalne kształty i pomija kształt wzorca; przy silnie zduplikowanych pasmach może zwrócić mniej kandydatów niż podany limit.
+
+Opcja audytu `--unique-shapes` mierzy także adaptacyjne uzupełnianie puli: jeśli pierwszy odczyt zawiera za mało unikalnych kształtów, kwerenda jest raz ponawiana z limitem 20 000 surowych rekordów. `rank_catalogue` korzysta z tej zasady domyślnie.
+
+Pełny koszt lokalnego wyszukiwania LSH: `.venv\Scripts\python.exe -m photolab.ml_catalogue_timing --artifact experiments\runs\pca-comparison\pca-16 --output experiments\runs\catalogue-timing --query-count 20 --candidates 100`. Kontrola składu większego eksportu względem niezależnej próbki bazy: `.venv\Scripts\python.exe -m photolab.ml_population_compare --export experiments\runs\export-strata --output experiments\runs\population-compare.json`. Wyniki i ograniczenia: [dziennik eksperymentów](docs/ML_EXPERIMENTS.md).
+
+Migawka aktualnej fotometrii i cech istniejącej próby: `.venv\Scripts\python.exe -m photolab.ml_snapshot --pairs benchmark\ml_holdout_pairs.csv --queries benchmark\ml_holdout_queries.csv --snapshot benchmark\ml_holdout_snapshot_current.json`. Dodanie `--verify` porównuje bazę i pliki z migawką oraz sprawdza historyczne skróty. Migawka zawiera dane prywatne i pozostaje poza Git; przedstawia stan z chwili jej wykonania, nie odtwarza fotometrii z chwili wcześniejszych ocen.
+
+Porównanie dwóch migawek i niezależne przeliczenie ich bieżących cech: `.venv\Scripts\python.exe -m photolab.ml_snapshot_audit --before benchmark\ml_holdout_snapshot_current_20261207.json --after benchmark\ml_holdout_snapshot_postfix_20261208.json --output benchmark\snapshot-audit.json`. Raport wskazuje zmienione pola oraz różnice między zapisanym wektorem a cechą wyliczoną z fotometrii; nie zmienia bazy.
+
+Kontrola niezależności dwóch istniejących prób bez połączenia z bazą: `.venv\Scripts\python.exe -m photolab.ml_review_independence --left-snapshot benchmark\ml_pilot_snapshot_current_20261207.json --left-pairs benchmark\ml_candidate_pairs.csv --right-snapshot benchmark\ml_holdout_snapshot_current_20261207.json --right-pairs benchmark\ml_holdout_pairs.csv --output benchmark\independence-report.json`. Raport wykrywa wspólne pliki, znane produkty i bliskie kształty po obrocie; liczy brakujące metadane. Potrzebne są zgodne pliki par i kompletne migawki, a katalog `benchmark` pozostaje prywatny.
+
+Ocena porównawcza: `.venv\Scripts\python.exe -m photolab.ml_evaluate --snapshot benchmark\ml_holdout_snapshot_postfix_20261208.json --pilot-snapshot benchmark\ml_pilot_snapshot_postfix_20261208.json --pilot-pairs benchmark\ml_candidate_pairs.csv --output benchmark\new-evaluation.json`. Sprawdza obie migawki, wyklucza całe zapytania z wykrytym nakładaniem prób oraz grupy treningowe bliskie ocenianym rozsyłom; RMSE, cosinus i PCA sprawdzają 36 obrotów. Brak danych produktu nadal ogranicza izolację. Zakres wniosków opisuje [raport](docs/ML_HOLDOUT_RESULTS.md).
+
+Pierwszy offline moduł PCA i eksploracji metod bez nadzoru: `.venv\Scripts\python.exe -m photolab.ml_train --sample-size 2000 --components 32 --output experiments\runs\pca32-v5`, następnie `python -m photolab.ml_explore --artifact experiments\runs\pca32-v5`, `python -m photolab.ml_stability --artifact experiments\runs\pca32-v5` oraz `python -m photolab.ml_benchmark --artifact experiments\runs\pca32-v5`. Trening wymaga lokalnych plików par do wykluczenia ręcznie ocenionych kształtów. Artefakty nie są dodawane do Git. Kontrakt, wyniki i ograniczenia: [docs/ML_SPEC_PROGRESS.md](docs/ML_SPEC_PROGRESS.md).
+
+**Korekta podziału ML:** stare artefakty `pca32-v5` i `split-strata-32x500-20261206` mogą zawierać rozsyły niemal identyczne po obrocie C po obu stronach podziału. Ich wyniki walidacyjne mają status historyczny. Aktualny podział `split-strata-rotation-20261206` i powtórzone pomiary opisuje [dziennik eksperymentów](docs/ML_EXPERIMENTS.md). Nowe uruchomienia `ml_split` grupują bliskie rozsyły po obrocie bez zmiany wersji cechy w bazie.
+
+Nowy plik można sprawdzić w zapisanym indeksie bez ponownego treningu: `.venv\Scripts\python.exe -m photolab.ml_search ścieżka\do\oprawy.ies --artifact experiments\runs\pca32-v5`. Wynik dotyczy tylko podzbioru zapisanego w artefakcie.
+
+Audyt metadanych, ryzyka podobnych kształtów między treningiem a walidacją oraz udziałów formatów i jakości względem zakwalifikowanych rekordów katalogu: `.venv\Scripts\python.exe -m photolab.ml_sample_audit --artifact experiments\runs\pca32-v5 --output experiments\runs\pca32-v5\population_audit.json`. Wyniki i ograniczenia opisuje [postęp specyfikacji ML](docs/ML_SPEC_PROGRESS.md).
+
+The application has an English interface and runs **locally**. It requires no account or external API. It imports IES (.ies) and EULUMDAT (.ldt) files, aligns luminous intensity distributions, displays similarity rankings and visualizations, and includes saved MiniBatchKMeans clustering and Isolation Forest unusualness results.
 
 **Similarity in distribution shape does not establish luminaire equivalence.** PhotometryLab is a research prototype. It is not certified lighting design software or an automated replacement selection system.
 
 ## Project documentation
+
+Instrukcja odtworzenia zapisanych modeli grupowania i anomalii, pełnego scoringu,
+checkpointów oraz uruchomienia sekcji ML znajduje się w
+[docs/ML_DEPLOYMENT.md](docs/ML_DEPLOYMENT.md). Punktacja anomalii oznacza
+statystyczną nietypowość; syntetyczny próg nie ustala błędu ani nie zmienia
+raportu jakości.
 
 Interfejs prowadzi przez jedną stronę: katalog lub upload, jakość wybranej
 oprawy, diagnostykę, porównanie oraz eksperymentalną eksplorację ML. Wybrana
@@ -69,7 +137,7 @@ pojedyncze oprawy w zestawie porównawczym sesji.
 - [Marka i numer katalogowy](docs/PRODUCT_METADATA.md) — odczyt z IES/LDT,
   oznaczenia w interfejsie i zgodność z wcześniej zapisanymi rekordami.
 
-- [Diagnostyka fotometryczna](docs/PHOTOMETRIC_DIAGNOSTICS.md) — nowa zakładka
+- [Diagnostyka fotometryczna](docs/PHOTOMETRIC_DIAGNOSTICS.md) — sekcja dashboardu
   `Photometric diagnostics`: wykres biegunowy, FWHM, projekcja wiązki, schemat
   szerokości w kolejnych odległościach, luks na osi, przekroje C0/C90, mapa
   rozsyłu i mapa natywnego pokrycia pomiarów dla pojedynczej oprawy.
@@ -138,6 +206,8 @@ próbek nie oznaczają FWHM. Opis i wpływ na odtwarzalność benchmarków:
 
 Comparison covers only the lower hemisphere: C = 0–350° in 10° steps (36 planes), γ = 0–90° in 5° steps (19 angles). Luminous intensities are interpolated linearly using the symmetry stored in the data model. Each matrix is then divided by its own maximum **after interpolation onto this grid**. Normalization removes intensity scale differences; it does not compare luminaire flux or power.
 
+A file is comparison ready only when its weighted shape has a positive norm. The current point weights are proportional to `sin(γ)`, so emission confined to the γ=0° sample is excluded from ranking and indexing. Finite solid-angle cell weights remain a research alternative and would require a separately versioned feature definition.
+
 For normalized values `x_i`, `y_i` and weights `w_i = sin(γ_i) / Σ sin(γ_i)`, summed over all grid points:
 
 - Cosine similarity: `Σ(w_i x_i y_i) / sqrt(Σ(w_i x_i²) Σ(w_i y_i²))`; higher values indicate greater similarity, and 1 indicates matching vector directions.
@@ -146,6 +216,8 @@ For normalized values `x_i`, `y_i` and weights `w_i = sin(γ_i) / Σ sin(γ_i)`,
 These metrics are dimensionless and do not represent a percentage of luminaire equivalence. Weights at γ = 0° are zero. Discrete `sin(γ)` weights approximate solid-angle contributions; they do not exactly integrate individual grid cells.
 
 With rotation alignment enabled, the candidate matrix is shifted along the C axis by 0–350° in 10° steps. The rotation with the lowest RMSE is selected, followed by the higher cosine similarity (using a numerical tolerance of `1e-12`). Ties retain the first rotation found. The reported angle describes the shift applied to the candidate data. Candidates are ranked by ascending RMSE, descending cosine similarity, and then filename.
+
+The interactive PCA, KMeans and Isolation Forest embedding uses the original C orientation. The retrieval feature is canonicalized over C rotations, while pair ranking can search rotations. Interpret clusters with this orientation difference in mind; changing the embedding would change experimental results.
 
 ## Units and luminous flux
 

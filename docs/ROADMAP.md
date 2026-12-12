@@ -1,8 +1,20 @@
 # Plan rozwoju PhotometryLab
 
+Aktualny harmonogram projektu i badań do 27 grudnia 2026 znajduje się w [planie ML](ML_ROADMAP.md); starsze daty i zadania poniżej są historyczne.
+
+10 grudnia: powstał partiowy generator indeksu Fourier oraz eksperymentalna ścieżka wyszukiwania w aplikacji i CLI; pełny eksport, kontrola aktualności całego katalogu i szersza weryfikacja pozostają zadaniami otwartymi.
+
+12 grudnia: wykonano spójny pełny eksport kwalifikujących się rekordów, zbudowano indeks 441 413 unikalnych kształtów i sprawdzono metadane wszystkich reprezentantów wobec bazy. Zakres kontroli i jej ograniczenia opisuje [dziennik](ML_EXPERIMENTS.md).
+
+Nowa specyfikacja ML: [ML_SPEC_AGENT.md](../ML_SPEC_AGENT.md). Pierwszy przyrost offline PCA, hybrydowego rankingu, KMeans/HDBSCAN/Isolation Forest/LOF i pomiarów na 2000 kształtach opisano w [ML_SPEC_PROGRESS.md](ML_SPEC_PROGRESS.md). Trening całego katalogu, niezależna ocena klastrów i anomalii oraz pełna integracja wyników ML z UI pozostają otwarte; dashboard ma już podgląd rankingu z próbnego indeksu.
+
+Po scaleniu dashboardu z `main` artefakt PCA przebudowano do wersji lokalnej `pca32-v4` zgodnej z aktualnym kontraktem. Pierwszą ocenę stabilności KMeans i HDBSCAN zapisano w [ML_SPEC_PROGRESS.md](ML_SPEC_PROGRESS.md); interpretacja fotometryczna grup pozostaje otwarta.
+
 Pilotaż ML (2026-12-06): audyt lokalnej bazy, odtwarzalny dobór 16 zapytań i 96 par oraz komplet ręcznych ocen opisano w [ML_PROTOCOL.md](ML_PROTOCOL.md) i [ML_PILOT_RESULTS.md](ML_PILOT_RESULTS.md). Wyniki pilotażu nie są końcowym pomiarem trafności.
 
-Próba testowa (2026-12-06): przygotowano 16 nowych zapytań i 128 nieocenionych par wybranych przez RMSE, cosinus, LSH i pseudolosową kontrolę; szczegóły w [ML_PROTOCOL.md](ML_PROTOCOL.md). Następny krok: ręczna ocena, zamrożenie ocen i analiza rankingu w obrębie ocenionej puli.
+Próba testowa (2026-12-06): przygotowano 16 nowych zapytań i 128 par wybranych przez RMSE, cosinus, LSH i pseudolosową kontrolę; szczegóły w [ML_PROTOCOL.md](ML_PROTOCOL.md).
+
+Aktualizacja (2026-12-06): oceniono 128/128 par i wykonano ograniczone porównanie rankingów RMSE, cosinusa i PCA-16. Wyniki oraz istotny wpływ sposobu doboru kandydatów opisano w [ML_HOLDOUT_RESULTS.md](ML_HOLDOUT_RESULTS.md). Dalszy etap: protokół oceny wyników metod z pełnego katalogu; obecna próba nie wystarcza do końcowych wniosków o skuteczności wyszukiwania.
 
 Ten dokument definiuje proponowaną kolejność działań, a nie zadania wykonane. Aktualny stan wyjściowy: MVP 0.1, 13 testów automatycznych przechodziło 2026-10-10 w środowisku przekazania.
 
@@ -148,3 +160,16 @@ referencji i spójność nowych cech przy ponownym imporcie. Istniejące dane ni
 zostały zmigrowane. Pozostają do wykonania kontrolowana migracja i weryfikacja
 pozostałych ustaleń audytu, w tym testy na niezależnych danych producentów,
 badania przecieku, recall i wydajności oraz walidacja konwencji formatów.
+
+Audyt integracyjny z 9 grudnia 2026, obejmujący zgodność 11 211 cech, oryginałów i ograniczenia danych bezwzględnych, opisuje [raport techniczny](ML_TECHNICAL_AUDIT_20261209.md). Jeden konkretny historyczny indeks źródłowy dopuszczono na podstawie kontroli sum kodu i plików; pozostałych artefaktów to dopuszczenie nie obejmuje.
+
+## Stan końcowy PhotometryLab ML — 12 grudnia 2026
+
+Etapy badań i integracji ML zostały wykonane. Końcowe źródło wyników, tabela mapowania materiałów do rozdziałów 5–8, ograniczenia i status testów znajduje się w [ML_FINAL_RESULTS.md](ML_FINAL_RESULTS.md). Zamrożony kandydat aplikacji i kryteria odbioru opisano w [APP_FREEZE_CANDIDATE.md](APP_FREEZE_CANDIDATE.md). Dalsze zmiany do 27 grudnia ograniczyć do korekt wykrytych w regresji, kontroli naukowej tekstu oraz problemów blokujących uruchomienie. Nie uruchamiać nowych eksperymentów ani nie zmieniać zakresu.
+
+## Odbiór techniczny i demonstracja — 12 grudnia 2026
+
+- [x] Ujednolicić ID klastrów 0–7 w interfejsie i CLI.
+- [x] Ujednolicić język sekcji ML z resztą anglojęzycznego UI; zachować rozdzielenie jakości i nietypowości.
+- [x] Dodać procedurę demonstracji na obronie oraz zasady ochrony ocen indywidualnych: [DEFENSE_DEMO.md](DEFENSE_DEMO.md).
+- [x] Końcowa regresja i testy ścieżek brakujących modeli, indeksu oraz niedostępnego katalogu: 362 testy zaliczone.

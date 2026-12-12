@@ -10,6 +10,10 @@ z bazy lub przez uploader. Raport jakości dotyczy wybranej oprawy; ML korzysta
 z całego kwalifikującego się zestawu. Opisy dawnych zakładek poniżej odnoszą
 się obecnie do sekcji strony.
 
+W sekcji **5. ML exploration** przycisk **Search saved PCA sample** korzysta z lokalnego
+artefaktu `experiments/runs/pca32-v5`. Wybór wzorca pochodzi z sekcji jakości.
+Wyniki obejmują tylko próbkę zapisaną w artefakcie i nie oznaczają zamienności opraw.
+
 W zakładce **Catalogue and data quality** opcja **Show folder import progress** otwiera
 odczyt statusów importu folderowego. Przycisk **Refresh import progress**
 odświeża panel ręcznie. To podgląd domyślnego checkpointu bieżącej bazy, a nie
