@@ -255,28 +255,32 @@
   },
   "verified_source_artifacts": {
     "docs/ML_FINAL_RESULTS.md": {
-      "bytes": 14003,
-      "sha256": "c337a81e3c3fc1ab37199734347b10476a3cbcdd7a2d3151ffe85249b931f411"
+      "bytes": 14806,
+      "sha256": "89832193caa05224c6e0159309c8946c4e0c7ca31f1036ba33e7036c3d24d189"
     },
     "docs/ML_EXPERIMENTS.md": {
       "bytes": 129431,
       "sha256": "f30349c02eef6ddc0319a27c6a1ee0dc813360e8316517eaebef4c2a33171bfd"
     },
     "docs/ML_ROADMAP.md": {
-      "bytes": 24435,
-      "sha256": "f94956d4f89197cdb4633be0e8c17bb7b2c786da6bca6079b43df42e2eb6d9e9"
+      "bytes": 24429,
+      "sha256": "5b7bcc95c93f49d9b68cc08f7c8d360d6511e9292ee7767da87d417e92e48df1"
     },
     "docs/ML_DEPLOYMENT.md": {
-      "bytes": 5679,
-      "sha256": "24fe0550814543a4d453e53c3a7f8cdf47c41512841e9c4c305465153c60be15"
+      "bytes": 5839,
+      "sha256": "8215e6b7040d603fa0ed3576243060bfe00db487c7d067405ef36d898bfa8cd3"
     },
     "docs/APP_FREEZE_CANDIDATE.md": {
-      "bytes": 2709,
-      "sha256": "a71940035ef056a2cd5d7bcd0dfc1c69b513b353e8e1df246e73738f761b0a61"
+      "bytes": 2663,
+      "sha256": "88ec94da738ebe4e85ed00e7564792b10dd2f72502cc29bd8fdf7734e5d692cf"
+    },
+    "docs/DEFENSE_DEMO.md": {
+      "bytes": 4851,
+      "sha256": "5904eb8d3877bfe04247bdb6d4410f1f96773bfd7d14fad6ad039eb8e2b157bb"
     },
     "docs/ROADMAP.md": {
-      "bytes": 12840,
-      "sha256": "778a338fbe7c47db4d64d32fbdf673e9f17a2e8a478a6b193ce2b792400e5e1d"
+      "bytes": 13328,
+      "sha256": "9418aca9c6e32e1367a2ddbecb9b4e9db98318e1331bd787ec936b1b94fb4a90"
     },
     "docs/ml_deployment_summary_20261212.json": {
       "bytes": 4181,
@@ -287,16 +291,20 @@
       "sha256": "65180c7a967100495872f7e68201acbe16c35a6f7a6e87a39ca6a5e123fa209b"
     },
     "README.md": {
-      "bytes": 33965,
-      "sha256": "7608446ef536372c866ab5f164f619ebe2c4228ee2e0a6a0988347739da00a60"
+      "bytes": 34114,
+      "sha256": "61cd0ac50ee20596cf787b55cb4728207a9598f764644b65f378812079248e70"
     },
     "app.py": {
-      "bytes": 47237,
-      "sha256": "e404645691fa206a71df36ed2b208fe77e73342ec57d4a83a8172b11f7439e54"
+      "bytes": 47149,
+      "sha256": "882deb65c54ab0b38d4d148d8093be5bed1da2da2a24db5a12f3c4d048b91433"
     },
     "photolab/ml_deployment.py": {
-      "bytes": 31069,
-      "sha256": "17ecc28228ab81fd94919ebf90bbb73c5074dec0abb9b4b6dc3cc96508a184e5"
+      "bytes": 31068,
+      "sha256": "d93a89e51225013418fd3777da9678666c80a569ffd09e089d637f57765afa92"
+    },
+    "photolab/ml_inspect.py": {
+      "bytes": 2124,
+      "sha256": "ab6226414073d6febd0f656f56ab371ec6730012be1d8fadb19add54ad3779f1"
     },
     "photolab/ml_final_reports.py": {
       "bytes": 19395,
@@ -307,16 +315,20 @@
       "sha256": "d06342f7b9b6950db85b6368cae7d01964c78f54e56dda16bf446c131e3e2377"
     },
     "photolab/ml_final_manifest.py": {
-      "bytes": 11679,
-      "sha256": "a494a0a331444dc42fee194289beb528bb7a4b081525c18cf95bd095bbc0fed4"
+      "bytes": 11756,
+      "sha256": "9d30b21ae3a384c188c23bfab97996282729e6952ec4e48a337f5b350fd23299"
     },
     "tests/test_ml_deployment.py": {
-      "bytes": 5971,
-      "sha256": "153e08fc3a694cb90adb2fd5c106219d1b2ddc6c6a1a0263fd3505a887d2843f"
+      "bytes": 6029,
+      "sha256": "dba2e51279ee1898f6c6e262ed258ad8fc875956980599d3e4f29aa1f5624494"
     },
     "tests/test_ml_app_integration.py": {
-      "bytes": 2467,
-      "sha256": "9d4c62068b7dae5a7c709dfb69be2a87ca80f7373585ea709d4162727085fb25"
+      "bytes": 4047,
+      "sha256": "f95040e7fb616d24e489a6d10ea7803dc40c791b4d653b491de01ce824870ba0"
+    },
+    "tests/test_app_smoke.py": {
+      "bytes": 23030,
+      "sha256": "76c87c2be850561687846343e3c6a7fb5a0aa45c7b25e21868a68dd26aa947f8"
     },
     "tests/test_ml_final_reports.py": {
       "bytes": 1295,
@@ -430,7 +442,7 @@
   "local_backup": {
     "manifest": "benchmark/local-final-backup-20261212/backup_manifest.json",
     "present": true,
-    "manifest_sha256": "37040dd4067578802cc7e839734890cfaf67f364d5285bb78046db83a60dbf91"
+    "manifest_sha256": "f8e60d2df337ed30cf1b021227109f3ff38b8029ded66a301dfee58594ced64d"
   },
   "reproduction_commands": [
     "python -m photolab.ml_final_reports --output docs/ml_final_materials",
