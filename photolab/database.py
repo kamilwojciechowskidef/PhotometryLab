@@ -88,12 +88,17 @@ def database_url(env_path: Path | str = ".env") -> str:
 
 
 def catalogue_data_revision(url: str) -> str:
-    """Return a PostgreSQL snapshot token for invalidating UI result caches."""
+    """Return a conservative WAL position token for UI cache invalidation.
+
+    This is cluster-wide rather than a per-table change sequence. Any logged
+    write may invalidate a result; if the token cannot be read, callers should
+    avoid reusing data-dependent cached results.
+    """
     try:
         with psycopg.connect(url, connect_timeout=5,
                              options="-c default_transaction_read_only=on") as connection:
             with connection.cursor() as cursor:
-                cursor.execute("SELECT txid_current_snapshot()::text")
+                cursor.execute("SELECT pg_current_wal_insert_lsn()::text")
                 return cursor.fetchone()[0]
     except psycopg.Error:
         raise DatabaseError("Cannot check the catalogue revision.") from None
@@ -368,6 +373,37 @@ def list_catalogue_manufacturers(url: str, *, search: str = '', limit: int = 500
                 return [row[0] for row in cursor.fetchall()]
     except psycopg.Error:
         raise DatabaseError('Cannot read catalogue manufacturers.') from None
+
+
+def list_catalogue_manufacturer_search_index(url: str) -> list[tuple[str, str]]:
+    """Read distinct display names and PostgreSQL-normalized source names.
+
+    The process cache filters this compact list locally between keystrokes.
+    Keeping lower(raw) as well as trim(raw) preserves the existing substring
+    semantics for source values that contain leading or trailing whitespace.
+    """
+    try:
+        with psycopg.connect(url, connect_timeout=5) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute('''SELECT DISTINCT trim(data->>'manufacturer') AS brand,
+                                         lower(data->>'manufacturer') AS search_value
+                    FROM photolab.photometries
+                    WHERE trim(coalesce(data->>'manufacturer', '')) <> ''
+                    ORDER BY brand, search_value''')
+                return [(brand, search_value) for brand, search_value in cursor.fetchall()]
+    except psycopg.Error:
+        raise DatabaseError('Cannot read catalogue manufacturers.') from None
+
+
+def normalize_manufacturer_search(url: str, search: str) -> str:
+    """Use PostgreSQL's own case conversion for an exact local substring filter."""
+    try:
+        with psycopg.connect(url, connect_timeout=5) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT lower(%s)', (search.strip(),))
+                return cursor.fetchone()[0]
+    except psycopg.Error:
+        raise DatabaseError('Cannot normalize manufacturer search.') from None
 
 
 def count_catalogue(url: str, *, manufacturer: str = '', model: str = '',

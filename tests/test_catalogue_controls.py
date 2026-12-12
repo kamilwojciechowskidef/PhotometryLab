@@ -1,7 +1,7 @@
 import pytest
 
 from photolab.catalogue_controls import (add_to_comparison, catalogue_cache_revision,
-                                         invalidate_catalogue_cache, select_page)
+                                         get_brands, invalidate_catalogue_cache, select_page)
 
 
 class Stub:
@@ -50,6 +50,57 @@ def test_catalogue_invalidation_advances_the_session_cache_revision():
     before = catalogue_cache_revision()
     invalidate_catalogue_cache()
     assert catalogue_cache_revision() == before + 1
+
+
+def test_brand_index_is_cached_by_database_revision_and_manual_invalidation(monkeypatch):
+    import photolab.catalogue_controls as controls
+    revisions = ['0/10']
+    reads = []
+    monkeypatch.setattr(controls, 'catalogue_data_revision', lambda _url: revisions[0])
+    monkeypatch.setattr(controls, 'list_catalogue_manufacturer_search_index',
+                        lambda _url: reads.append(True) or [('Acme', 'acme'), ('Beta', 'beta')])
+    monkeypatch.setattr(controls, 'normalize_manufacturer_search', lambda _url, value: value.lower())
+    monkeypatch.setattr(controls, 'list_catalogue_manufacturers',
+                        lambda *a, **k: pytest.fail('A valid revision must use the cached search index.'))
+    invalidate_catalogue_cache()
+
+    assert get_brands('brand-cache-test', 'AC') == ('Acme',)
+    assert get_brands('brand-cache-test', 'be') == ('Beta',)
+    assert reads == [True]
+    revisions[0] = '0/11'
+    assert get_brands('brand-cache-test', 'ac') == ('Acme',)
+    assert reads == [True, True]
+    invalidate_catalogue_cache()
+    assert get_brands('brand-cache-test', 'be') == ('Beta',)
+    assert reads == [True, True, True]
+
+
+def test_brand_index_retries_when_catalogue_changes_during_read(monkeypatch):
+    import photolab.catalogue_controls as controls
+    revisions = iter(['0/20', '0/21', '0/21'])
+    reads = []
+    monkeypatch.setattr(controls, 'catalogue_data_revision', lambda _url: next(revisions))
+    monkeypatch.setattr(controls, 'list_catalogue_manufacturer_search_index',
+                        lambda _url: reads.append(True) or
+                        ([('Old', 'old')] if len(reads) == 1 else [('New', 'new')]))
+    monkeypatch.setattr(controls, 'normalize_manufacturer_search', lambda _url, value: value.lower())
+    invalidate_catalogue_cache()
+
+    assert get_brands('brand-race-test', '') == ('New',)
+    assert reads == [True, True]
+
+
+def test_missing_revision_disables_brand_cache(monkeypatch):
+    import photolab.catalogue_controls as controls
+    monkeypatch.setattr(controls, 'catalogue_data_revision',
+                        lambda _url: (_ for _ in ()).throw(controls.DatabaseError('unavailable')))
+    reads = []
+    monkeypatch.setattr(controls, 'list_catalogue_manufacturers',
+                        lambda url, **kwargs: reads.append((url, kwargs)) or ['Fresh'])
+
+    assert get_brands('brand-no-token-test', 'fr') == ('Fresh',)
+    assert get_brands('brand-no-token-test', 'fr') == ('Fresh',)
+    assert len(reads) == 2
 
 
 def test_adding_catalogue_items_preserves_ids_and_avoids_duplicates():

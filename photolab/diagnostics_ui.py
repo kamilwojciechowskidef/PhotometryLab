@@ -238,7 +238,11 @@ def beam_cone_figure(rows, plane, radial=False, transverse_limit=None):
     return figure
 
 
-def render_diagnostics(st, items, selected=None):
+def _cached(cache, key, build):
+    return build() if cache is None else cache(key, build)
+
+
+def render_diagnostics(st, items, selected=None, cache=None):
     st.subheader('Single-luminaire photometric diagnostics')
     if not items:
         st.info('Upload one readable IES/LDT file or select a saved luminaire in the sidebar.')
@@ -255,7 +259,8 @@ def render_diagnostics(st, items, selected=None):
         del labels['Absolute intensity [cd]']
     scale_label = st.selectbox('Diagnostic intensity scale', list(labels), key='diagnostic_scale')
     try:
-        result = diagnose(item, labels[scale_label])
+        scale = labels[scale_label]
+        result = _cached(cache, ('diagnose', scale), lambda: diagnose(item, scale))
     except ValueError as error:
         st.warning(str(error))
         return
@@ -269,19 +274,22 @@ def render_diagnostics(st, items, selected=None):
     cols[1].metric('Peak direction', f'{result.peak_c:g}° / {result.peak_gamma:g}°')
     cols[2].metric('On-axis [cd]', '—' if result.axis_cd is None else f'{result.axis_cd:.4g}')
     st.caption(f'Maximum unit: {result.unit}. Peak direction: C / γ. On-axis intensity always uses cd.')
-    st.plotly_chart(polar_figure(result), width='stretch', theme=None)
+    polar = _cached(cache, ('polar', scale), lambda: polar_figure(result))
+    st.plotly_chart(polar, width='stretch', theme=None)
     st.caption('γ=0 points down; positive angles on the right are C0/C90, negative angles on the left '
                'are C180/C270. Only the measured gamma range is drawn. '
                'Both cuts use the same scale; no rotation alignment is applied. '
                'The peak is a native sample, not a claim about unmeasured directions.')
-    sections_figure, map_figure = distribution_figures(item, result)
+    sections_figure, map_figure = _cached(
+        cache, ('distribution', scale), lambda: distribution_figures(item, result))
     st.plotly_chart(sections_figure, width='stretch', theme=None)
     st.plotly_chart(map_figure, width='stretch', theme=None)
     st.caption('One selected luminaire; no candidate or rotation alignment. The sections use '
                'native gamma angles and symmetry or C interpolation when needed. The map shows '
                'only the native C and gamma grid, without expanding symmetry. Both plots use '
                'the diagnostic intensity scale selected above.')
-    st.plotly_chart(measurement_coverage_figure(item), width='stretch', theme=None)
+    coverage = _cached(cache, ('coverage',), lambda: measurement_coverage_figure(item))
+    st.plotly_chart(coverage, width='stretch', theme=None)
     st.caption('Each marker is one C/γ sample stored in the file. Orange crosses are measured zeros; '
                'empty positions have no native sample. Symmetry expansion and interpolation are not shown, '
                'so an empty position can still be computable from other measured directions.')
@@ -304,7 +312,8 @@ def render_diagnostics(st, items, selected=None):
     st.subheader('Beam projection and axial illuminance')
     maximum = st.slider('Maximum axial distance [m]', min_value=1.0, max_value=50.0,
                         value=10.0, step=1.0, key='diagnostic_distance')
-    rows = distance_rows(result, np.linspace(maximum / 5, maximum, 5))
+    rows = _cached(cache, ('distance-rows', scale, float(maximum)),
+                   lambda: distance_rows(result, np.linspace(maximum / 5, maximum, 5)))
     available_planes = [section.plane for section in result.sections
                         if rows[0][f'C{section.plane}-C{section.plane + 180} width [m]'] is not None]
     if available_planes or result.axis_cd is not None:
@@ -312,7 +321,9 @@ def render_diagnostics(st, items, selected=None):
         if available_planes:
             plane = st.selectbox('Section for beam diagram', available_planes,
                                  format_func=lambda p: f'C{p}-C{p + 180}', key='diagnostic_diagram_plane')
-        st.plotly_chart(beam_cone_figure(rows, plane, item.symmetry == 'radial'),
+        cone = _cached(cache, ('beam-cone', scale, float(maximum), plane, item.symmetry == 'radial'),
+                       lambda: beam_cone_figure(rows, plane, item.symmetry == 'radial'))
+        st.plotly_chart(cone,
                         width='stretch', theme=None)
         st.caption('The diagram is schematic; axis scales are independent. Widths project the '
                    'half-intensity boundaries in the selected section, not a half-illuminance '
@@ -321,7 +332,8 @@ def render_diagnostics(st, items, selected=None):
         if not available_planes:
             st.info('Beam width is unavailable; only the axial illuminance is shown.')
     if any(row[key] is not None for row in rows[:1] for key in row if 'width' in key):
-        st.plotly_chart(beam_figure(result, rows), width='stretch', theme=None)
+        beam = _cached(cache, ('beam', scale, float(maximum)), lambda: beam_figure(result, rows))
+        st.plotly_chart(beam, width='stretch', theme=None)
         st.caption('Two plane sections, not a circular footprint. Axis scales are independent; '
                    'read distances from the axes, not the apparent slope of the lines.')
     else:

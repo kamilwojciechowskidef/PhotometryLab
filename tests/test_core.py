@@ -199,6 +199,26 @@ def test_compare_many_matches_single_comparisons_and_tie_rules():
     assert compare_many(reference, []) == []
 
 
+def test_compare_many_batched_reductions_match_scalar_bit_for_bit():
+    rng = np.random.default_rng(20261212)
+    c_angles = np.arange(0., 360., 10.)
+    gamma = np.arange(0., 91., 5.)
+    reference = Photometry('reference', 'test', 'Maker', 'R', c_angles, gamma,
+                           rng.random((36, 19)), 'none', 'cd', 1).validate()
+    candidates = []
+    for number in range(19):
+        values = rng.random((36, 19))
+        if number in (2, 3):
+            values = np.roll(reference.intensity, number, axis=0).copy()
+        candidates.append(Photometry(str(number), 'test', 'Maker', str(number), c_angles,
+                                     gamma, values, 'none', 'cd', 1).validate())
+    expected = [compare(reference, item) for item in candidates]
+    actual = compare_many(reference, candidates)
+    assert [(row.rmse, row.cosine, row.rotation_deg) for row in actual] == [
+        (row.rmse, row.cosine, row.rotation_deg) for row in expected
+    ]
+
+
 def test_no_data_in_downward_hemisphere_excluded():
     up = Photometry('up', 'test', 'a', 'b', np.array([0.]),
                     np.array([90., 180.]), np.array([[10., 50.]]),

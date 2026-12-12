@@ -35,8 +35,11 @@ def test_streamlit_ml_panel_uses_saved_inference_and_keeps_quality_separate(monk
     app=AppTest.from_file(Path(__file__).resolve().parents[1]/'app.py').run(timeout=30)
     app.checkbox(key='main_catalogue_browser').check().run(timeout=30)
     app.button(key='main_add_displayed').click().run(timeout=30)
+    app.checkbox(key='load_ml_exploration').check().run(timeout=30)
     assert not app.exception
     assert loads and predictions == [['[DB 81] catalogue.ies']]
+    app.run(timeout=30)
+    assert predictions == [['[DB 81] catalogue.ies']]
     ml_table=next(frame.value for frame in app.dataframe if 'Unusualness score' in frame.value.columns)
     assert ml_table['Cluster'].tolist()==['Cluster 2']
     assert 'Data quality' in ml_table.columns
@@ -68,6 +71,7 @@ def test_streamlit_ml_panel_keeps_predictions_usable_when_models_are_missing(mon
     app = AppTest.from_file(Path(__file__).resolve().parents[1]/'app.py').run(timeout=30)
     app.checkbox(key='main_catalogue_browser').check().run(timeout=30)
     app.button(key='main_add_displayed').click().run(timeout=30)
+    app.checkbox(key='load_ml_exploration').check().run(timeout=30)
     assert not app.exception
     assert any('Saved ML models are unavailable or incompatible' in message.value
                for message in app.warning)

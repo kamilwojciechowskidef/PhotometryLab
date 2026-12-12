@@ -374,6 +374,7 @@ def test_experimental_fourier_catalogue_search_in_interface(monkeypatch):
     from photolab.parsers import load_photometry
     import photolab.database as database
     import photolab.ml_catalogue_search as fourier
+    monkeypatch.setattr(fourier, 'artifact_state_signature', lambda *args: ('test-artifacts',))
     revision = ['revision-1']
 
     monkeypatch.setattr(database, 'database_url', lambda: 'unused')
