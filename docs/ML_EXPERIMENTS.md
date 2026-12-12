@@ -1,5 +1,42 @@
 # Dziennik eksperymentów ML
 
+## 12 grudnia 2026 — porównanie grupowania rozsyłów fotometrycznych
+
+### Protokół
+
+Użyto istniejącego, deduplikowanego pełnego eksportu 441 413 kształtów; eksportu ani indeksu wyszukiwania nie przebudowywano w ramach badania grupowania. Wspólną próbę stanowi 12 000 rekordów o równomiernie rozłożonych pozycjach w uporządkowanym po ID eksporcie, ziarno selekcji i modeli `20261212`. Artefakty prywatne leżą w `benchmark/clustering-20261212/`. Porównane reprezentacje: ważone wektory `shape-v2` (684D), PCA-32 dopasowane na tej próbie oraz Fourier-magnitude-PCA-32 dopasowane na tej próbie. Dwie ostatnie przestrzenie są wymiarowo zgodne, ale ich PCA nie używało etykiet; PCA dopasowano wyłącznie do tej próbki, więc wnioski są eksploracyjne. Nie użyto zamrożonych testów wyszukiwania ani ocen 500 par.
+
+KMeans: `k=8`, `n_init=10`, Lloyd, seed 20261212. MiniBatchKMeans: `k=8`, `n_init=3`, batch 1024, maks. 200 iteracji, seed 20261212. HDBSCAN ze scikit-learn `1.9.1`: `min_cluster_size=60`, `min_samples=15`, euklidesowo, `n_jobs=1`; silhouette liczono na losowej, wspólnej próbce 2000, seed 20261212. Dla HDBSCAN wykluczono etykietę szumu `-1`, a liczebność pozostawionych obserwacji jawnie podano; dodatkowo zestawiono silhouette na tej samej wspólnej podpróbie, na której obie reprezentacje nie są szumem. Stabilność KMeans/MiniBatch: ARI względem trzech dopasowań z innymi ziarnami i trzech fitów na 80% obserwacji, ARI tylko na wspólnych ID. HDBSCAN: trzy losowe podpróby 80%, seed 20261212+r, ARI na obserwacjach wspólnych z etykietami pełnej próbki. Czas oznacza fit modelu, bez ekstrakcji danych, PCA i silhouette.
+
+### Wyniki
+
+| Model | Reprezentacja | Fit (s) | Klastry | Silhouette, n=2000 | Szum | Najmniejszy–największy klaster | ARI: inne ziarno | ARI: 80% wspólnych ID |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| KMeans | ważone 684D | 6,04 | 8 | 0,298 | 0% | 522–2693 | 0,674 | 0,690 |
+| KMeans | PCA-32 | 0,23 | 8 | 0,318 | 0% | 524–3179 | 0,682 | 0,691 |
+| KMeans | Fourier-PCA-32 | 0,24 | 8 | 0,391 | 0% | 479–3061 | 0,837 | 0,799 |
+| MiniBatchKMeans | ważone 684D | 0,63 | 8 | 0,359 | 0% | 359–3827 | 0,674 | 0,690 |
+| MiniBatchKMeans | PCA-32 | 0,26 | 8 | 0,315 | 0% | 705–3212 | 0,682 | 0,691 |
+| MiniBatchKMeans | Fourier-PCA-32 | 0,17 | 8 | 0,355 | 0% | 519–3213 | 0,837 | 0,799 |
+| HDBSCAN | PCA-32 | 3,56 | 27 | 0,303 (988/2000) | 50,9% | 62–1931 | — | 0,787 średnio |
+| HDBSCAN | Fourier-PCA-32 | 3,24 | 46 | 0,452 (1046/2000) | 47,6% | 60–713 | — | 0,763 średnio |
+
+ARI dla KMeans w tabeli jest średnią z trzech powtórzeń: inne ziarno `[0,610; 0,764; 0,650]` dla 684D, `[0,791; 0,615; 0,641]` dla PCA, `[0,856; 0,908; 0,747]` dla Fourier. ARI MiniBatch na trzech podpróbach 80%: odpowiednio `[0,594; 0,849; 0,625]`, `[0,706; 0,691; 0,675]`, `[0,816; 0,752; 0,830]`. W HDBSCAN silhouette wyliczono bez szumu; na identycznych 832 wspólnych punktach bezszumowych silhouette wyniosło 0,334 dla PCA i 0,485 dla Fourier. Silhouette między reprezentacjami ma ograniczoną porównywalność, bo odległości liczy się w ich odmiennych metrykach i bazach PCA.
+
+HDBSCAN na ważonym 684D przy 12 000 rekordów nie zakończył się szybko i został przerwany; czasu ani pamięci nie podajemy jako wyniku. Nie uruchamiano HDBSCAN na pełnym katalogu. Zmierzone HDBSCAN 32D trwało około 3,2–3,6 s; nie ekstrapolujemy tego wprost na 441 tys. punktów, bo gęstościowe i przestrzenne koszty zależą od danych oraz implementacji.
+
+### Obrót, pełny katalog i interpretacja
+
+Właściwy test orientacji losowo obracał każdy z 12 000 kształtów niezależnie o wielokrotność 10°; wcześniej wyuczone centroidy MiniBatch przypisywały etykiety ponownie. ARI wyniosło 0,923 dla 684D i 0,909 dla PCA-32, z 15,2% i 15,5% zmienionych etykiet. Fourier-PCA-32 zachowało etykiety dokładnie (ARI 1,000; 0% zmian), zgodnie z niezmienniczością modułu FFT względem cyklicznego obrotu. Globalny wspólny obrót wszystkich punktów dawał pozornie stabilne klastery dzięki izometrii; nie traktuje się go jako dowodu odporności na różne orientacje pojedynczych opraw.
+
+Zastosowano MiniBatchKMeans Fourier-PCA-32 (`k=8`) do wszystkich 441 413 reprezentantów: ustalona baza PCA pochodzi z porównawczej próbki; klastery pełnego eksportu przypisano przez centroidy MiniBatch dopasowane na próbce. Pełne liczebności wyniosły `[56 720, 118 455, 73 669, 35 254, 42 131, 64 301, 32 400, 18 483]`. To użyteczna eksploracyjna klasyfikacja całego eksportu, ale nie ponowny pełny fit; wymaga replikacji, jeśli baza zmieni się lub PCA będzie trenowane na innym korpusie.
+
+Wybrano MiniBatchKMeans Fourier-PCA-32 do pełnego eksploracyjnego podziału katalogu: ma najkrótszy fit w próbie (0,17 s), dobrą silhouette (0,355), najlepszą stabilność KMeans w tym porównaniu i odporność na indywidualne obroty. HDBSCAN Fourier-PCA-32 dawał wyższą silhouette wśród punktów przypisanych, ale oznaczył 47,6% jako szum, tworzył 46 skupień o różnych rozmiarach i miał umiarkowaną stabilność (średni ARI 0,763); jest przydatny do wskazania gęstych rodzin, nie jako pełny podział katalogu. KMeans Fourier ma wyższą silhouette 0,391, ale nie ma tutaj zbadanej odporności etykiet na obrót indywidualnych próbek. Wybór jest warunkowy dla celu eksploracyjnego i nie oznacza typologii producenta.
+
+Interpretacja fotometryczna: reprezentanci to rzeczywiste pliki z bazy, najbliższe centroidom; 97 ID i rozmiary klastrów są w `representatives.csv`. Galerie polarne dla Fourier KMeans i HDBSCAN oraz PCA 2D są lokalnymi HTML w tym katalogu. Tabela `cluster_photometric_summary.csv` podaje pomocniczy medianowy kąt energii i udział maksimum płaszczyzn C po odwróceniu wag z cechy. Są to deskryptory znormalizowanego kształtu z siatki próbkowanej, nie strumień w lumenach, rzeczywiste całkowanie producenta ani kryterium użytkowe. Grupy dzielą się częściowo na skupione ku osi i szersze rozsyły, ale nakładają się; interpretacja jest jakościowa i wymaga przeglądu reprezentantów, nie etykiet eksperta.
+
+Biblioteki: Python 3.12.16, NumPy 2.5.5, scikit-learn 1.9.1. Artefakty tabel i modeli są w prywatnym katalogu `benchmark/clustering-20261212/`, nie są wersjonowane. Testy: regresja pełnego projektu po zmianach opisana w commicie.
+
 ## 12 grudnia 2026 — pełny eksport i indeks katalogowy
 
 Eksport wykonany w transakcji `REPEATABLE READ READ ONLY` objął 1 486 853 plików o statusie `valid` lub `valid with limitations`, wszystkie z zapisaną fotometrią i cechami `shape-v2`. Po deduplikacji według skrótu kształtu pozostało 441 413 reprezentantów. Liczba przeskanowanych rekordów zgadza się z licznikiem kwalifikujących się cech w tej samej migawce; 0 plików bez cech oraz 0 bez rekordu fotometrii. Manifest eksportu ma SHA-256 `ff14048e2bd814259c49bc700f02a81dca338519678b3c1ebe8bac0a833123d2`. Nie jest to dowód poprawności oryginalnych bajtów ani wszystkich zapisanych wektorów.
