@@ -24,6 +24,8 @@ Nie dostrajać na zamrożonych zbiorach testowych, nie tworzyć fikcyjnych ocen 
 
 **12 grudnia — grupowanie:** porównano trzy algorytmy i trzy reprezentacje na wspólnej próbce 12 000 z pełnego eksportu; MiniBatchKMeans Fourier-PCA-32 przypisał także pełny eksport 441 413 kształtów. Wykonano analizę obrotu, ARI, silhouette, reprezentantów oraz wykresy. HDBSCAN nie uruchamiano na pełnym katalogu. Szczegóły i ograniczenia: [dziennik](ML_EXPERIMENTS.md). Etap badań grupowania zakończony jako eksploracyjny; klasy i deskryptory nie są zatwierdzonymi etykietami produktów.
 
+**12 grudnia — anomalie:** porównano Isolation Forest i LOF na trzech reprezentacjach w grupowym podziale 7200/2400/2400 z deterministycznymi zaburzeniami; progi dobrano tylko na tune. Wykonano analizę rotacji, stabilności, wyników na nieoznaczonych danych i galerie. Warunkowo wybrano IF Fourier-PCA-32 do pilotażowego screeningu, bez etykietowania wyników jako błędów. Nie uruchamiano pełnego scoringu katalogu. Wyniki i ograniczenia w [dzienniku](ML_EXPERIMENTS.md); etap badania zakończony jako kontrolowany eksperyment eksploracyjny.
+
 Stan: 7 grudnia 2026. Statusy oznaczają: wykonane, przetestowane, wymagające walidacji na większej próbie.
 
 **Stan po korekcie, 8 grudnia 2026:** użytkownik zgłosił zakończenie poprawy plików. Powtórne migawki i przeliczenie cech potwierdziły zgodność bieżącej fotometrii i wektorów w 246 rekordach ocenianych prób oraz w kontrolnej próbce 128 rekordów większego eksportu. Wynik próbki nie potwierdza całej bazy ani historycznej fotometrii. Trzy niemal identyczne pary między pilotem a holdout nadal występują; ocena niezależności oraz dalsze wyniki wymagają uwzględnienia tego ograniczenia. Szczegóły w `ML_EXPERIMENTS.md`.

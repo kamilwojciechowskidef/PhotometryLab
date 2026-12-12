@@ -1,5 +1,46 @@
 # Dziennik eksperymentów ML
 
+## 12 grudnia 2026 — Isolation Forest i LOF dla anomalii fotometrycznych
+
+### Dane, protokół i zabezpieczenie przecieku
+
+Wykorzystano istniejącą próbę 12 000 oryginalnych wektorów z `benchmark/clustering-20261212/representations.npz` oraz pełny eksport 441 413 kształtów jako źródło tej próby; nie zmieniano bazy, indeksu wyszukiwania, wyników grupowania ani ocen eksperckich. Ziarno `20261215` rozdzieliło oryginalne ID grupowo: 7200 train, 2400 tune, 2400 test. Oryginał i jego wariant syntetyczny zawsze należą do jednego podzbioru; nie ma wspólnych ID między train/tune/test. W każdej części tune i test przydzielono po jednym zaburzeniu na korzeń: cztery typy × trzy poziomy, zrównoważone i przemieszane niezależnymi ziarnami 20261226 i 20261227, aby wariant nie korelował z kolejnością ID. Każda część ma 2400 oryginałów i 2400 zaburzonych odpowiedników; test zawiera 600 na typ i 800 na poziom.
+
+Zaburzenia generuje `photolab.ml_anomaly_study.corrupt`; są deterministyczne przy ziarnie i nie modyfikują źródła: lokalny wzrost intensywności w sektorze C–γ (współczynniki 1,5/2,5/4), szum addytywny o σ 0,025/0,06/0,12 maksimum, lokalne wyzerowanie wycinka oraz przesunięcie próbek gamma w wybranych płaszczyznach C (szerokości 2/5/9, przesunięcie 1/3/6 próbek). Po transformacji natężenia odtworzono ważoną, znormalizowaną reprezentację. Są to kontrolowane błędy siatki wejściowej, a nie etykiety błędu nadane oryginalnym plikom.
+
+PCA-32 i Fourier-PCA-32 dopasowano wyłącznie na 7200 normalnych rekordach treningowych. Algorytmy: Isolation Forest, 200 drzew, contamination `auto`, n_jobs=1; LOF k=20, novelty=True dla tune/test. Wynik wyższy oznacza większą nietypowość. Dla każdego modelu wybrano próg maksymalizujący F1 wyłącznie na 2400 normalnych i 2400 zaburzonych obserwacjach tune; remisy rozstrzyga wyższy próg. Test pozostał nietknięty. ROC-AUC i AP są niezależne od progu. Czas dotyczy fit oraz scoringu testu (4800 rekordów), bez generowania zaburzeń i dopasowania PCA.
+
+### Wyniki testowe
+
+| Reprezentacja | Metoda | ROC-AUC | AP | Precision | Recall | F1 | Fit (s) | Score testu (s) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Ważone 684D | Isolation Forest | 0,956 | 0,960 | 0,917 | 0,862 | 0,889 | 0,374 | 0,131 |
+| Ważone 684D | LOF novelty | 0,973 | 0,919 | 0,968 | 0,999 | 0,984 | 0,579 | 0,276 |
+| PCA-32 | Isolation Forest | 1,000 | 1,000 | 0,999 | 0,999 | 0,999 | 0,320 | 0,079 |
+| PCA-32 | LOF novelty | 0,967 | 0,911 | 0,956 | 1,000 | 0,977 | 0,134 | 0,068 |
+| Fourier-PCA-32 | Isolation Forest | 1,000 | 1,000 | 1,000 | 1,000 | 1,000 | 0,308 | 0,075 |
+| Fourier-PCA-32 | LOF novelty | 0,938 | 0,845 | 0,936 | 0,997 | 0,966 | 0,128 | 0,065 |
+
+Test per typ: Isolation Forest w 684D uzyskał ROC-AUC 0,934 lokalne skoki, 0,949 dropout, 0,941 niespójność kątowa i 0,997 szum; w PCA-32 i Fourier-PCA-32 wynik dla każdego typu wyniósł około 1,000. LOF novelty uzyskał dla typów odpowiednio około 0,973/0,973/0,973/0,971 (684D), 0,968/0,970/0,970/0,962 (PCA) i 0,938/0,939/0,940/0,932 (Fourier). ROC-AUC według poziomów pozostawał podobny w ramach każdego modelu (np. 0,951–0,962 dla IF 684D). Dokładne zestawienia typ × poziom: `severity_comparison.csv`; pełny raport i progi: `balanced-run/results.json`.
+
+### Stabilność, obrót i dane rzeczywiste
+
+Ponowiono fit dla ziaren 20261216–20261218; użyto tego samego progu wyznaczonego bazowym ziarnem na tune. AUC IF wahało się 0,955–0,961 (684D), 0,99999–1,000 (PCA) i 1,000 (Fourier); korelacja rang wyników z bazowym ziarnem wyniosła średnio odpowiednio 0,992, 0,984 i 0,939. LOF jest deterministyczny przy tym samym zbiorze treningowym; AUC nie zmieniło się między powtórzeniami, korelacja rang 1,000.
+
+Test obrotu niezależnie wylosował obrót C 0–350° dla każdego testowego oryginału i odpowiadającego mu wariantu. Korelacja rang wyników przed i po obrocie: IF 0,995 (684D), 0,976 (PCA), 1,000 (Fourier); LOF 0,978, 0,979 i 1,000. AUC po obrocie pozostało w granicach około 0,001 od pierwotnego; moduł Fouriera jest cyklicznie niezmienniczy. Kontrolowany test weryfikuje zachowanie przy tych przesunięciach, nie wszystkie błędy orientacji fizycznej.
+
+LOF outlier-mode wylicza `negative_outlier_factor_` dla dopasowanych rekordów i nie obsługuje scoringu nowych próbek. Jego percentyle na train zapisano osobno w `balanced-run/results.json`; nie wykorzystano ich jako testu. Novelty-mode używa `score_samples` dla tune/test i jest właściwym wariantem z tej pary do nowych rekordów.
+
+Na oryginałach tune/test bez syntetycznych etykiet wyznaczono top-30 wyników dla każdej kombinacji reprezentacji i metody. Łącznie 37 unikalnych rekordów zweryfikowano względem obecnej bazy i eksportu (SHA, digest oraz ponownie obliczony feature). Galerie prawdziwych rozsyłów: `real_anomalies_isolation_forest.html`, `real_anomalies_lof.html`; lista z wynikami i statusem kontroli: `real_gallery_manifest.csv`. To obserwacje statystycznie nietypowe, nie potwierdzone błędy. Wymagają eksperckiej interpretacji domenowej; mogą być poprawnymi, rzadkimi oprawami.
+
+### Wybór, zasoby i ograniczenia
+
+Do dalszego pilotażowego screeningu proponuję Isolation Forest na Fourier-PCA-32: uzyskał najwyższy wynik na tych konkretnych syntetycznych perturbacjach, pozostaje stabilny w powtórzeniach i nie zmienia kolejności anomalii przy obrocie. Wynik 1,000 nie oznacza wykrywania wszystkich błędów w realnej fotometrii: syntetyczne zaburzenia są sztucznie zdefiniowane, generator/metryki współdzielą wejściową siatkę, a prawdziwy katalog nie ma niezależnych etykiet błędów. Progi i metryki mogą być inne dla rzadkości statystycznej niż dla błędu danych.
+
+Fit 7200 wektorów 32D trwał około 0,31 s, a scoring 4800 około 0,08 s. To wskazuje, że batchowy scoring Fourier-PCA-32 na katalogu 441 413 może być technicznie wykonalny, ale nie wykonano go: wymaga zamrożenia modelu/treningowego PCA i pomiaru pamięci, czasu całej transformacji oraz driftu względem train. LOF wymaga porównań z sąsiadami treningowymi i jego koszt dla pełnego katalogu jest znacznie większy; nie zastosowano go na pełnych danych.
+
+Protokół i checkpointy poza Git są w `benchmark/anomaly-20261212/`; istniejący pełny eksport/grupowanie pozostają bez zmian. `ml_anomaly_benchmark.prepare` oraz `run` pozwalają odtworzyć podział, generowanie i raport, a wyniki zapisywane są po każdym fitcie. Wersje: Python 3.12.16, NumPy 2.5.5, scikit-learn 1.9.1. Testy syntetyczne sprawdzają deterministyczność/prywatność źródła zaburzeń, podział grup, dobór progu i kontrakt LOF outlier/novelty. Wyniki to benchmark kontrolowanych zaburzeń i eksploracja nieoznaczonych rekordów, nie certyfikacja jakości fotometrii.
+
 ## 12 grudnia 2026 — porównanie grupowania rozsyłów fotometrycznych
 
 ### Protokół
