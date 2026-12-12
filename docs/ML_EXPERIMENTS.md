@@ -2,11 +2,13 @@
 
 ## 12 grudnia 2026 — Isolation Forest i LOF dla anomalii fotometrycznych
 
+> **UNIEWAŻNIONE METODOLOGICZNIE:** tabele i artefakty `benchmark/anomaly-20261212` zachowano wyłącznie jako ślad audytowy. Generator zaburzeń użył nieznormalizowanych wag `sqrt(sin γ)`, podczas gdy normalne wektory używają `sqrt(analysis._angular_weights())`; klasy różniły się skalą około 20,743×. Poprawione badanie, nowy podział grupowy i wybór metody są opisane w sekcji audytu z 12 grudnia poniżej.
+
 ### Dane, protokół i zabezpieczenie przecieku
 
 Wykorzystano istniejącą próbę 12 000 oryginalnych wektorów z `benchmark/clustering-20261212/representations.npz` oraz pełny eksport 441 413 kształtów jako źródło tej próby; nie zmieniano bazy, indeksu wyszukiwania, wyników grupowania ani ocen eksperckich. Ziarno `20261215` rozdzieliło oryginalne ID grupowo: 7200 train, 2400 tune, 2400 test. Oryginał i jego wariant syntetyczny zawsze należą do jednego podzbioru; nie ma wspólnych ID między train/tune/test. W każdej części tune i test przydzielono po jednym zaburzeniu na korzeń: cztery typy × trzy poziomy, zrównoważone i przemieszane niezależnymi ziarnami 20261226 i 20261227, aby wariant nie korelował z kolejnością ID. Każda część ma 2400 oryginałów i 2400 zaburzonych odpowiedników; test zawiera 600 na typ i 800 na poziom.
 
-Zaburzenia generuje `photolab.ml_anomaly_study.corrupt`; są deterministyczne przy ziarnie i nie modyfikują źródła: lokalny wzrost intensywności w sektorze C–γ (współczynniki 1,5/2,5/4), szum addytywny o σ 0,025/0,06/0,12 maksimum, lokalne wyzerowanie wycinka oraz przesunięcie próbek gamma w wybranych płaszczyznach C (szerokości 2/5/9, przesunięcie 1/3/6 próbek). Po transformacji natężenia odtworzono ważoną, znormalizowaną reprezentację. Są to kontrolowane błędy siatki wejściowej, a nie etykiety błędu nadane oryginalnym plikom.
+Zaburzenia generuje `photolab.ml_anomaly_study.corrupt`; są deterministyczne przy ziarnie i nie modyfikują źródła: lokalny wzrost intensywności w sektorze C–γ, szum, lokalne wyzerowanie wycinka oraz przesunięcie próbek gamma w wybranych płaszczyznach C (szerokości 2/5/9, przesunięcie 1/3/6 próbek po osi gamma). Opis osi w tym historycznym przebiegu nie zgadzał się z `np.roll(axis=0)`, które przesuwało płaszczyzny C. Szczegóły poprawy są w audycie niżej. Są to kontrolowane błędy siatki wejściowej, a nie etykiety błędu nadane oryginalnym plikom.
 
 PCA-32 i Fourier-PCA-32 dopasowano wyłącznie na 7200 normalnych rekordach treningowych. Algorytmy: Isolation Forest, 200 drzew, contamination `auto`, n_jobs=1; LOF k=20, novelty=True dla tune/test. Wynik wyższy oznacza większą nietypowość. Dla każdego modelu wybrano próg maksymalizujący F1 wyłącznie na 2400 normalnych i 2400 zaburzonych obserwacjach tune; remisy rozstrzyga wyższy próg. Test pozostał nietknięty. ROC-AUC i AP są niezależne od progu. Czas dotyczy fit oraz scoringu testu (4800 rekordów), bez generowania zaburzeń i dopasowania PCA.
 
@@ -35,7 +37,7 @@ Na oryginałach tune/test bez syntetycznych etykiet wyznaczono top-30 wyników d
 
 ### Wybór, zasoby i ograniczenia
 
-Do dalszego pilotażowego screeningu proponuję Isolation Forest na Fourier-PCA-32: uzyskał najwyższy wynik na tych konkretnych syntetycznych perturbacjach, pozostaje stabilny w powtórzeniach i nie zmienia kolejności anomalii przy obrocie. Wynik 1,000 nie oznacza wykrywania wszystkich błędów w realnej fotometrii: syntetyczne zaburzenia są sztucznie zdefiniowane, generator/metryki współdzielą wejściową siatkę, a prawdziwy katalog nie ma niezależnych etykiet błędów. Progi i metryki mogą być inne dla rzadkości statystycznej niż dla błędu danych.
+Historyczny wybór Isolation Forest Fourier-PCA-32 powstał na unieważnionych metrykach i nie jest już podstawą wniosku. Skorygowany wybór opisano niżej; nawet on dotyczy wyłącznie oznaczonych, syntetycznych zaburzeń.
 
 Fit 7200 wektorów 32D trwał około 0,31 s, a scoring 4800 około 0,08 s. To wskazuje, że batchowy scoring Fourier-PCA-32 na katalogu 441 413 może być technicznie wykonalny, ale nie wykonano go: wymaga zamrożenia modelu/treningowego PCA i pomiaru pamięci, czasu całej transformacji oraz driftu względem train. LOF wymaga porównań z sąsiadami treningowymi i jego koszt dla pełnego katalogu jest znacznie większy; nie zastosowano go na pełnych danych.
 
@@ -53,16 +55,16 @@ KMeans: `k=8`, `n_init=10`, Lloyd, seed 20261212. MiniBatchKMeans: `k=8`, `n_ini
 
 | Model | Reprezentacja | Fit (s) | Klastry | Silhouette, n=2000 | Szum | Najmniejszy–największy klaster | ARI: inne ziarno | ARI: 80% wspólnych ID |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| KMeans | ważone 684D | 6,04 | 8 | 0,298 | 0% | 522–2693 | 0,674 | 0,690 |
-| KMeans | PCA-32 | 0,23 | 8 | 0,318 | 0% | 524–3179 | 0,682 | 0,691 |
-| KMeans | Fourier-PCA-32 | 0,24 | 8 | 0,391 | 0% | 479–3061 | 0,837 | 0,799 |
-| MiniBatchKMeans | ważone 684D | 0,63 | 8 | 0,359 | 0% | 359–3827 | 0,674 | 0,690 |
-| MiniBatchKMeans | PCA-32 | 0,26 | 8 | 0,315 | 0% | 705–3212 | 0,682 | 0,691 |
-| MiniBatchKMeans | Fourier-PCA-32 | 0,17 | 8 | 0,355 | 0% | 519–3213 | 0,837 | 0,799 |
+| KMeans | ważone 684D | 6,04 | 8 | 0,298 | 0% | 522–2693 | 0,811 | 0,794 |
+| KMeans | PCA-32 | 0,23 | 8 | 0,318 | 0% | 524–3179 | 0,929 | 0,855 |
+| KMeans | Fourier-PCA-32 | 0,24 | 8 | 0,391 | 0% | 479–3061 | 0,943 | 0,920 |
+| MiniBatchKMeans | ważone 684D | 0,63 | 8 | 0,359 | 0% | 359–3827 | 0,674 | 0,628 |
+| MiniBatchKMeans | PCA-32 | 0,26 | 8 | 0,315 | 0% | 705–3212 | 0,683 | 0,695 |
+| MiniBatchKMeans | Fourier-PCA-32 | 0,17 | 8 | 0,355 | 0% | 519–3213 | 0,837 | 0,662 |
 | HDBSCAN | PCA-32 | 3,56 | 27 | 0,303 (988/2000) | 50,9% | 62–1931 | — | 0,787 średnio |
 | HDBSCAN | Fourier-PCA-32 | 3,24 | 46 | 0,452 (1046/2000) | 47,6% | 60–713 | — | 0,763 średnio |
 
-ARI dla KMeans w tabeli jest średnią z trzech powtórzeń: inne ziarno `[0,610; 0,764; 0,650]` dla 684D, `[0,791; 0,615; 0,641]` dla PCA, `[0,856; 0,908; 0,747]` dla Fourier. ARI MiniBatch na trzech podpróbach 80%: odpowiednio `[0,594; 0,849; 0,625]`, `[0,706; 0,691; 0,675]`, `[0,816; 0,752; 0,830]`. W HDBSCAN silhouette wyliczono bez szumu; na identycznych 832 wspólnych punktach bezszumowych silhouette wyniosło 0,334 dla PCA i 0,485 dla Fourier. Silhouette między reprezentacjami ma ograniczoną porównywalność, bo odległości liczy się w ich odmiennych metrykach i bazach PCA.
+**Korekta audytu ARI (12 grudnia):** raw `kmeans_results.json` przechowuje tylko jeden zestaw trzech powtórzeń stabilności; porównanie jego tablic z etykietami MiniBatchKMeans potwierdza, że należą one do MiniBatchKMeans. `comparison.csv` skopiował ich średnią do obu wierszy metod. KMeans w tabeli powyżej przeliczono dla tych samych alternatywnych seedów `[20261213, 20261214, 20261215]`, a obie metody ponownie porównano na wspólnych ID trzech niezależnych podprób 80% (pozycje losowane seedami 20261213–15; estimator seed 20261212). Zestawienia per powtórzenie są w prywatnym `ari-audit.json`. Dawne subsample arrays nie zawierały zapisanych pozycji i nie dało się ich wiernie odtworzyć; tabela używa jawnego, odtwarzalnego protokołu audytu. KMeans ma wyższą stabilność w tych próbach, a MiniBatch pozostaje wyborem do etykietowania pełnego katalogu z powodu czasu i już istniejącego, zweryfikowanego fitu; wcześniejsze twierdzenie o jego przewadze stabilności było błędne. W HDBSCAN silhouette wyliczono bez szumu; na identycznych 832 wspólnych punktach bezszumowych silhouette wyniosło 0,334 dla PCA i 0,485 dla Fourier. Silhouette między reprezentacjami ma ograniczoną porównywalność, bo odległości liczy się w ich odmiennych metrykach i bazach PCA.
 
 HDBSCAN na ważonym 684D przy 12 000 rekordów nie zakończył się szybko i został przerwany; czasu ani pamięci nie podajemy jako wyniku. Nie uruchamiano HDBSCAN na pełnym katalogu. Zmierzone HDBSCAN 32D trwało około 3,2–3,6 s; nie ekstrapolujemy tego wprost na 441 tys. punktów, bo gęstościowe i przestrzenne koszty zależą od danych oraz implementacji.
 
@@ -72,7 +74,7 @@ Właściwy test orientacji losowo obracał każdy z 12 000 kształtów niezależ
 
 Zastosowano MiniBatchKMeans Fourier-PCA-32 (`k=8`) do wszystkich 441 413 reprezentantów: ustalona baza PCA pochodzi z porównawczej próbki; klastery pełnego eksportu przypisano przez centroidy MiniBatch dopasowane na próbce. Pełne liczebności wyniosły `[56 720, 118 455, 73 669, 35 254, 42 131, 64 301, 32 400, 18 483]`. To użyteczna eksploracyjna klasyfikacja całego eksportu, ale nie ponowny pełny fit; wymaga replikacji, jeśli baza zmieni się lub PCA będzie trenowane na innym korpusie.
 
-Wybrano MiniBatchKMeans Fourier-PCA-32 do pełnego eksploracyjnego podziału katalogu: ma najkrótszy fit w próbie (0,17 s), dobrą silhouette (0,355), najlepszą stabilność KMeans w tym porównaniu i odporność na indywidualne obroty. HDBSCAN Fourier-PCA-32 dawał wyższą silhouette wśród punktów przypisanych, ale oznaczył 47,6% jako szum, tworzył 46 skupień o różnych rozmiarach i miał umiarkowaną stabilność (średni ARI 0,763); jest przydatny do wskazania gęstych rodzin, nie jako pełny podział katalogu. KMeans Fourier ma wyższą silhouette 0,391, ale nie ma tutaj zbadanej odporności etykiet na obrót indywidualnych próbek. Wybór jest warunkowy dla celu eksploracyjnego i nie oznacza typologii producenta.
+Wybrano MiniBatchKMeans Fourier-PCA-32 do pełnego eksploracyjnego podziału katalogu: ma najkrótszy fit w próbie (0,17 s), silhouette 0,355 i dokładną niezmienność etykiet na obrót indywidualnych próbek. Audyt koryguje wcześniejsze twierdzenie o przewadze jego stabilności: KMeans było stabilniejsze w powtórzeniach, a MiniBatch ma umiarkowane ARI. Pełnego katalogu nie ponownie klastrowano. HDBSCAN Fourier-PCA-32 dawał wyższą silhouette wśród punktów przypisanych, ale oznaczył 47,6% jako szum, tworzył 46 skupień o różnych rozmiarach i miał umiarkowaną stabilność (średni ARI 0,763); jest przydatny do wskazania gęstych rodzin, nie jako pełny podział katalogu. KMeans Fourier ma wyższą silhouette 0,391, ale jego niespełna wielomilionowe skalowanie nie było sprawdzane. Wybór pozostaje warunkowy i nie oznacza typologii producenta.
 
 Interpretacja fotometryczna: reprezentanci to rzeczywiste pliki z bazy, najbliższe centroidom; 97 ID i rozmiary klastrów są w `representatives.csv`. Galerie polarne dla Fourier KMeans i HDBSCAN oraz PCA 2D są lokalnymi HTML w tym katalogu. Tabela `cluster_photometric_summary.csv` podaje pomocniczy medianowy kąt energii i udział maksimum płaszczyzn C po odwróceniu wag z cechy. Są to deskryptory znormalizowanego kształtu z siatki próbkowanej, nie strumień w lumenach, rzeczywiste całkowanie producenta ani kryterium użytkowe. Grupy dzielą się częściowo na skupione ku osi i szersze rozsyły, ale nakładają się; interpretacja jest jakościowa i wymaga przeglądu reprezentantów, nie etykiet eksperta.
 
@@ -664,3 +666,40 @@ AE nie wniósł mierzalnej wartości względem Fourier-PCA-32: ma niższy Recall
 Ograniczenia: jeden katalog i podział, 50 zapytań, kanoniczny RMSE zamiast produkcyjnego rankingu po obrotach, pula duża względem train, 500 ocenionych par pochodzi z wcześniejszego doboru kandydatów metod i jedna osoba je oceniła. Wynik nie dowodzi zamienności opraw ani jakości detekcji na nieoznaczonych błędach. Nie oceniano zamrożonego testu.
 
 Środowisko: Python 3.12.16, NumPy 2.5.5, scikit-learn 1.9.1, Windows 11. Sumy i konfigurację zapisano w `benchmark/autoencoder-study-20261212/report.json`. Prywatne artefakty ignorowane przez Git: model i checkpoint AE, PCA-32, embeddingi pełnego katalogu, krzywa uczenia CSV/SVG, wyniki per-query, obrót i metryki ocen.
+
+## 12 grudnia 2026 — korekta anomalii, ARI i ocen eksperckich
+
+### Anomalie: potwierdzenie błędu i protokół korekty
+
+W starym generatorze `corrupt()` skala `sqrt(sin(gamma))` była większa od `sqrt(_angular_weights())` o czynnik `sqrt(36 * sum(sin(gamma))) = 20,7429`. Czyste obserwacje zachowywały poprawne wagi, a syntetyczne były około 20,743× większe. Wagi są teraz pobierane bezpośrednio z `analysis._angular_weights()`. Wartość gamma=0 ma wagę zero i jest nieodwracalnie utracona w 684D; rekonstrukcja ustawia ją na zero, a zarówno czyste, jak zaburzone wektory przechodzą przez ten sam odzysk widocznej intensywności, normalizację maksimum i ponowne ważenie. Perturbacja kątowa przesuwa próbki gamma (`axis=1`) w wybranych sąsiednich płaszczyznach C; wcześniej `axis=0` przesuwało C, przeciwnie do opisu.
+
+Protokół zamrożono przed scoringiem testu: 12 000 oryginalnych wektorów z istniejącej próby; grupy kształtów po rotacji C według `shape_groups`, promień `1e-4`; grupowy split 60/20/20 seed `20261215`; 5 957 grup, bez przecięć między 3 574/1 191/1 192 grupami train/tune/test. Liczby korzeni: 7 104/2 351/2 545. Dla tune i test przydzielono po jednej z 12 kombinacji perturbacji i poziomu, z niezależnym przemieszaniem seedami 20261226/20261227. Każdy podział zawiera tyle oryginałów, co wariantów. PCA dopasowano na normalnym train, progi wyłącznie na tune; sześć metod/reprezentacji określono przed testem. Protokół powtórzono po dodaniu kontroli sum przygotowanych plików; jego SHA-256: `e246fba66b9978a8160b987c242f1b35a54803f31bfe96af205fe596fe57106d`. Test i pliki wariantów są weryfikowane względem tych sum przed fitowaniem.
+
+| Reprezentacja | Detektor | ROC-AUC | AP | Precision | Recall | F1 | Fit (s) | Score testu (s) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Ważone 684D | Isolation Forest | 0,669 | 0,609 | 0,588 | 0,870 | 0,702 | 0,402 | 0,148 |
+| Ważone 684D | LOF novelty | 0,713 | 0,649 | 0,655 | 0,757 | 0,702 | 0,523 | 0,278 |
+| PCA-32 | Isolation Forest | 0,661 | 0,638 | 0,552 | 0,911 | 0,688 | 0,361 | 0,080 |
+| PCA-32 | LOF novelty | 0,675 | 0,616 | 0,564 | 0,876 | 0,686 | 0,108 | 0,069 |
+| Fourier-PCA-32 | Isolation Forest | **0,718** | **0,651** | 0,606 | **0,945** | **0,739** | 0,306 | 0,085 |
+| Fourier-PCA-32 | LOF novelty | 0,632 | 0,567 | 0,570 | 0,886 | 0,694 | 0,092 | 0,063 |
+
+Metodę wybrano na podstawie wyłącznie tune: Isolation Forest Fourier-PCA-32 miał najwyższe tune F1 `0,740` (próg `0,3561`), a następnie na zamrożonym teście uzyskał F1 `0,739`. Zostaje warunkowym wyborem do dalszego eksperymentu na kontrolowanych perturbacjach; nie jest zatwierdzonym detektorem błędów. Test AP/ROC-AUC nie zależą od progu. Każdy z czterech typów i trzech poziomów był reprezentowany; szczegóły per typ/poziom, progi, wersje i czasy są w prywatnym `benchmark/anomaly-corrected-20261212/corrected-run/results.json`.
+
+Stare raporty pod `benchmark/anomaly-20261212/` pozostają bez zmian, lokalnie i ignorowane przez Git, ale powyżej oznaczono je jako metodologicznie unieważnione. Współdzielenie podobnych rodzin przez pierwotny root-ID split również wykryto: obecny eksperyment używa już grup po podobieństwie z uwzględnieniem obrotu. Ograniczenia: gamma=0 nie do odtworzenia; próba 12k; prevalencja testowa 50%; syntetyczne klasy i poziomy; wynik nie mówi o częstości ani poprawności realnych opraw. Końcowy odtworzony przebieg i jego agregat zapisano lokalnie w `benchmark/anomaly-corrected-final-20261212/`; skróty sum oraz zagregowane metryki bez danych wejściowych są śledzone w [`ml_audit_results_20261212.json`](ml_audit_results_20261212.json).
+
+### Grupowanie: audyt ARI i odtworzenie
+
+Plik `comparison.csv` wykazywał identyczne średnie ARI „inne ziarno” dla KMeans i MiniBatchKMeans. Raw `kmeans_results.json` zawiera tablice powtórzeń, które po odtworzeniu seedami `20261213–20261215` dokładnie odpowiadają MiniBatchKMeans, nie KMeans. Wartość MiniBatch została skopiowana do wiersza KMeans. Wykonano tylko brakujący audyt stabilności; nie powtarzano silhouette, cluster assignments ani pełnego fitu katalogowego.
+
+| Reprezentacja | KMeans: inne ziarno | KMeans: podpróba 80% | MiniBatch: inne ziarno | MiniBatch: podpróba 80% |
+|---|---:|---:|---:|---:|
+| Ważone 684D | 0,811 | 0,794 | 0,674 | 0,628 |
+| PCA-32 | 0,929 | 0,855 | 0,683 | 0,695 |
+| Fourier-PCA-32 | 0,943 | 0,920 | 0,837 | 0,662 |
+
+Powtórzenia seedowe porównano z etykietami bazowymi `20261212`; podpróby to niezależne, bez zwracania wybrane 80% obserwacji, a ARI liczy się tylko na wspólnych ID. Zachowano oryginalne dopasowania, rozmiary klastrów i pełny eksport. MiniBatchKMeans Fourier-PCA-32 pozostaje warunkowym wyborem dla istniejącego podziału katalogu ze względu na fit `0,17 s`, pełny istniejący fit i niezmienność przy niezależnym obrocie; nie przypisuje mu się już przewagi stabilności. Reprodukcja audytu: `python -m photolab.ml_clustering_study --source benchmark/clustering-20261212/representations.npz --raw-dir benchmark/clustering-20261212 --output benchmark/clustering-20261212/ari-audit.json`.
+
+### Autoencoder: zatwierdzona migawka i pule
+
+`v000500.csv` i zatwierdzone `v000501.csv` są bajtowo identyczne (SHA-256 obu: `89d490f42cd98938946d15ab6ffc653c81f1da3096e57aa80707ea55d88fb698`). Obejmują dokładnie te same 500 unikalnych par, wszystkie ocenione; zapisane embeddingi mają pokrycie 500/500 dla PCA-32, Fourier-PCA-32 i autoencodera. Przeliczenie metryk nie było potrzebne. Audyt puli w zamrożonym zestawie par potwierdza: classic top-10 224, Fourier top-10 224, Fourier pool-2000 300, LSH top-10 172, LSH pool-2000 208. W porównaniu retrieval AE z 50 zapytaniami każdy z trzech modeli zwrócił faktycznie 2 000 kandydatów na każde zapytanie (min/mediana/max `2000/2000/2000`). Nie zmieniono wyników ani nie trenowano ponownie AE. Read-only weryfikacja: `python -m photolab.ml_autoencoder_audit --expert-dir benchmark/ml_expert_v1 --study-dir benchmark/autoencoder-study-20261212 --output benchmark/autoencoder-study-20261212/audit.json`.

@@ -5,22 +5,62 @@ import numpy as np
 from sklearn.ensemble import IsolationForest
 from sklearn.neighbors import LocalOutlierFactor
 
-from .analysis import GAMMA_GRID
+from .analysis import _angular_weights
 from .ml_fourier_pca import fourier_magnitude
 
 SEED = 20261215
 CORRUPTION_TYPES = ('local_jump', 'noise', 'dropout', 'angular_inconsistency')
 
 
+def _weight_sqrt() -> np.ndarray:
+    return np.sqrt(_angular_weights()).astype(np.float32)
+
+
+def normalize_weighted(vector: np.ndarray) -> np.ndarray:
+    """Recover visible normalized intensity and reapply the shared shape-v2 weights.
+
+    Gamma=0 has zero solid-angle weight and is unrecoverable from the feature;
+    its intensity is explicitly set to zero for both clean and corrupted rows.
+    """
+    source = np.asarray(vector, dtype=np.float32)
+    if source.shape[-1] != 684 or not np.isfinite(source).all():
+        raise ValueError('Expected finite 684D weighted shapes')
+    matrix = source.reshape(-1, 36, 19)
+    weights = _weight_sqrt()[0]
+    intensity = np.divide(matrix, weights[None, None, :], out=np.zeros_like(matrix),
+                          where=weights[None, None, :] > 0)
+    intensity[:, :, 0] = 0.0
+    maximum = intensity.max(axis=(1, 2), keepdims=True)
+    if np.any(~np.isfinite(maximum)) or np.any(maximum <= 0):
+        raise ValueError('No recoverable emission at positive gamma angles')
+    intensity /= maximum
+    return (intensity * weights[None, None, :]).reshape(-1, 684).astype(np.float32)
+
+
+def angular_inconsistency(intensity: np.ndarray, severity: int,
+                          rng: np.random.Generator) -> np.ndarray:
+    """Shift gamma samples within a short run of C planes (gamma axis=1)."""
+    x = np.asarray(intensity, dtype=np.float32).reshape(36, 19).copy()
+    if severity not in (1, 2, 3):
+        raise ValueError('Unknown severity')
+    start = int(rng.integers(0, 36)); width = (2, 5, 9)[severity-1]
+    shift = (1, 3, 6)[severity-1]
+    planes = np.arange(start, start + width) % 36
+    x[planes] = np.roll(x[planes], shift, axis=1)
+    return x
+
+
 def corrupt(vector: np.ndarray, kind: str, severity: int, rng: np.random.Generator) -> np.ndarray:
-    """Return a modified weighted shape; never mutates the source vector."""
+    """Return a perturbed shape with the same normalized angular weights as input."""
     if kind not in CORRUPTION_TYPES or severity not in (1, 2, 3):
         raise ValueError('Unknown corruption or severity')
     source = np.asarray(vector, dtype=np.float32)
     if source.shape != (684,) or not np.isfinite(source).all():
         raise ValueError('Expected one finite 684D weighted shape')
-    weights = np.sqrt(np.sin(np.deg2rad(GAMMA_GRID))).astype(np.float32)
-    intensity = np.divide(source.reshape(36, 19), weights[None, :], out=np.zeros((36, 19), np.float32), where=weights[None, :] > 1e-6)
+    normalized = normalize_weighted(source)
+    weights = _weight_sqrt()[0]
+    intensity = np.divide(normalized.reshape(36, 19), weights[None, :],
+                          out=np.zeros((36, 19), np.float32), where=weights[None, :] > 0)
     x = intensity.copy()
     if kind == 'local_jump':
         c, g = int(rng.integers(0, 36)), int(rng.integers(3, 17))
@@ -33,11 +73,9 @@ def corrupt(vector: np.ndarray, kind: str, severity: int, rng: np.random.Generat
         cw, gw = ((1, 2), (3, 4), (6, 6))[severity-1]
         x[np.arange(c-cw, c+cw+1) % 36, max(1,g-gw):min(19,g+gw+1)] = 0
     else:
-        start = int(rng.integers(0, 36)); width = (2, 5, 9)[severity-1]
-        shift = (1, 3, 6)[severity-1]
-        rows = (np.arange(start, start+width) % 36)
-        x[rows] = np.roll(x[rows], shift, axis=0)
+        x = angular_inconsistency(x, severity, rng)
     x = np.maximum(x, 0)
+    x[:, 0] = 0.0
     maximum = float(x.max())
     if not np.isfinite(maximum) or maximum <= 0:
         raise ValueError('Corruption removed all emission')
