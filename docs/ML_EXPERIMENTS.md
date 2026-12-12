@@ -631,4 +631,36 @@ W zapisie pierwszego źródła 198 par pochodziło z kolejki klasycznej i 102 z 
 
 Przed oceną w jednej transakcji read-only sprawdzono 541 różnych rekordów par: zgodne ID i skróty z zamrożonych plików, 541/541 zgodnych ponownie obliczonych wektorów oraz zgodne znane klucze produktów. Utworzono `snapshot.json`; ekran sprawdza aktualny stan każdej pary i jej klucze przed wyświetleniem. Plik zapytań SHA-256 `c9c6e18b29598e2452401feed4ceaf24de2d8fe7c66ad86dc800d915e462642f`, par `6fe390202d1aa537cf3e5ed6b0e70d5a5ab24d592d67c983cef4acc935e030ed`, migawki `534240f65d571fb1665f6bd8e9d7b10a476be615537f4ca581c2556c926524c6`. Prywatne artefakty znajdują się w `benchmark/ml_expert_v1/` katalogu integracyjnego. Dobór trwał 415,14 s, szczyt roboczej pamięci 2 277 224 448 bajtów.
 
-W ekranie każdy oceniający używa innego kodu; każdy zapis tworzy nową niezmienną wersję jego pliku CSV. Interfejs nie pokazuje metod, odległości, producentów ani ocen innych kodów, ale lokalne pliki nie są systemem kontroli dostępu. Skala 0–3 i uwagi są zachowane. Test Streamlit otworzył parę i wykresy bez błędów oraz bez zapisania oceny. W chwili przygotowania próby ocen wynosi zero; nie wygenerowano żadnych etykiet. Wyniki będą mogły opisywać wyłącznie ocenioną pulę i będą ograniczone nieznanymi aliasami, tym samym źródłem danych i metodą doboru. Do metryk potrzebne są rzeczywiste oceny, a do zgodności między oceniającymi — niezależne oceny tych samych par przez więcej niż jedną osobę.
+W ekranie każdy oceniający używa innego kodu; każdy zapis tworzy nową niezmienną wersję jego pliku CSV. Interfejs nie pokazuje metod, odległości, producentów ani ocen innych kodów, ale lokalne pliki nie są systemem kontroli dostępu. Skala 0–3 i uwagi są zachowane. Test Streamlit otworzył parę i wykresy bez błędów oraz bez zapisania oceny. W chwili przygotowania próby ocen wynosi zero; nie wygenerowano żadnych etykiet. Wyniki będą mogły opisywać wyłącznie ocenioną pulę i będą ograniczone nieznanymi aliasami, tym samym źródłem danych i metodą doboru. Do metryk potrzebne są rzeczywiste oceny, a do zgodności między oceniającymi — niezależne oceny tych samych par przez więcej niż jedną osobę.\n\n## 12 grudnia 2026 — ograniczone porównanie autoenkodera 32D
+
+### Audyt anomalii
+
+Kontrola kodu i artefaktów `benchmark/anomaly-20261212` potwierdza, że oryginały i ich perturbacje pozostały w podziale tego samego `file_id`. Przydział 12 typów i poziomów był zrównoważony, z osobnym przemieszaniem dla tune/test. PCA dopasowano na normalnych rekordach treningowych, progi wyłącznie na tune. Nie znaleziono przecieku etykiet ani dopasowania preprocessingu do testu.
+
+Jest jednak ograniczenie podziału: korzenie losowano po ID, bez grupowania podobnych oryginalnych rozsyłów. Audyt wszystkich 12 000 oryginałów istniejącą regułą grupowania (FFT-magnituda/obrót C, promień `1e-4`, bez metadanych produktu) znalazł 5 957 grup; 627 współdzieliło train/tune, 630 train/test, 399 tune/test. W 2 732/4 163/4 117 wierszach train/tune/test grupa miała reprezentantów w innym podzbiorze. Warianty syntetyczne nie przeciekają między podziałami, ale rodziny podobnych oryginałów mogą. Ponadto test miał sztuczną prevalencję 50%, równy udział znanych perturbacji i ponowną normalizację po zaburzeniu. Wyniki opisują kontrolowane perturbacje, a nie trafność na nowych rodzinach, błędach producentów ani częstość błędów w katalogu. Badania anomalii nie zmieniano ani nie powtarzano.
+
+### Protokół
+
+Użyto istniejącego eksportu 11 211 kształtów `export-strata-32x500-20261206` i jego grupowego podziału po podobieństwie z uwzględnieniem obrotu C i znanych wariantów produktu (`split-strata-rotation-20261206`): 6 768 train, 2 072 validation, 2 259 zamrożonego testu i 112 wykluczonych. Loader zweryfikował manifesty i zgodność modelu Fourier-PCA z podziałem. Testu nie użyto do strojenia ani oceny. Istniejący deduplikowany eksport 441 413 kształtów wykorzystano do pomiaru transformacji pełnego katalogu; eksportu ani indeksu nie budowano ponownie.
+
+Wejście AE to 361 modułów magnitudy RFFT po osi 36 płaszczyzn C istniejącej ważonej cechy 684D. Magnituda zachowuje rozkład składowych gamma i jest niezmiennicza na cykliczny obrót C. Architektura `361 → 128 → 32 → 128 → 361`, ReLU w warstwach ukrytych, liniowa rekonstrukcja, MSE, Adam, learning rate `0,001`, batch 256, L2 `1e-4`, seed `20261218`, jeden wątek. Standaryzator dopasowano wyłącznie na treningu. Wczesne zatrzymanie monitorowało grupowy holdout z outer train (650 kształtów), patience 10, limit 100 epok; najlepszy checkpoint w epoce 97. Trening osiągnął limit epok przed wyczerpaniem patience. Model końcowy wytrenowano od nowa na całym outer train przez 97 epok. Łączny fit: 61,34 s.
+
+PCA-32 dopasowano na outer train w przestrzeni 684D. Fourier-PCA-32 to istniejący model 32D z tego samego train; nie zmieniano jego artefaktu. Retrieval porównano na tych samych 50 deterministycznych zapytaniach validation, względem outer train (6 768 kształtów), pula 2 000, z wykluczeniem własnego ID i dostępnego klucza produktu. Referencją było top-10 ważonego RMSE w orientacji kanonicznej, bez rankingu po 36 obrotach. 500 ocen eksperckich użyto wyłącznie opisowo: średnia korelacja Spearmana w 50 zestawach po 10 ocenionych par i AUC dla reguły `ocena ≥ 2`. Oceny nie brały udziału w treningu ani wyborze epoki.
+
+### Wyniki
+
+| Metoda | Fit (s) | RMSE walidacji | Recall@10, pula 2000 | Spearman ocen | AUC ocen ≥2 (500 par) | Inferencja 50 zapytań | Transformacja 441 413 kształtów |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| PCA-32, ważone 684D | 0,326 | 0,001323 (684D) | 1,000 | 0,697 | 0,918 | 0,00122 s | 6,73 s |
+| Fourier-PCA-32, magnituda 361D | 0,304* | 0,000671 (361D) | 1,000 | 0,784 | 0,951 | 0,00079 s | 13,97 s |
+| Autoencoder-32, magnituda 361D | 61,336 | 0,522532 (wejście standaryzowane) | 0,940 | 0,718 | 0,915 | 0,00126 s | 16,88 s |
+
+`*` Czas Fourier-PCA zmierzono przez jednorazowe odtworzenie tego samego `PCA(32)` na outer train, aby uzupełnić brak w istniejącym raporcie; modelu nie zmieniano ani nie zapisywano. Czasy fit PCA pomijają ekstrakcję cech; fit AE obejmuje standaryzację, trening early-stop i refit na całym train. Są to pojedyncze lokalne pomiary.
+
+RMSE z różnych przestrzeni wejściowych nie jest bezpośrednio porównywalny. Pula 2 000 to blisko 30% korpusu train i nasyca recall PCA/Fourier w tej małej próbie. Maksymalny dryf latentny po 36 obrotach, dla 10 zapytań: PCA 0,290, Fourier-PCA `2,1e-7`, AE `8,4e-5`. Resztkowy dryf AE wynika z precyzji numerycznej.
+
+AE nie wniósł mierzalnej wartości względem Fourier-PCA-32: ma niższy Recall@10 (0,94 vs 1,00), słabszą zgodność z ocenami (Spearman 0,718 vs 0,784; AUC 0,915 vs 0,951), około 200× dłuższy fit i najdłuższą transformację pełnego eksportu. Nie integruje się go z aplikacją.
+
+Ograniczenia: jeden katalog i podział, 50 zapytań, kanoniczny RMSE zamiast produkcyjnego rankingu po obrotach, pula duża względem train, 500 ocenionych par pochodzi z wcześniejszego doboru kandydatów metod i jedna osoba je oceniła. Wynik nie dowodzi zamienności opraw ani jakości detekcji na nieoznaczonych błędach. Nie oceniano zamrożonego testu.
+
+Środowisko: Python 3.12.16, NumPy 2.5.5, scikit-learn 1.9.1, Windows 11. Sumy i konfigurację zapisano w `benchmark/autoencoder-study-20261212/report.json`. Prywatne artefakty ignorowane przez Git: model i checkpoint AE, PCA-32, embeddingi pełnego katalogu, krzywa uczenia CSV/SVG, wyniki per-query, obrót i metryki ocen.

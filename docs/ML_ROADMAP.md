@@ -7,7 +7,7 @@ Termin wewnętrzny całego projektu: **27 grudnia 2026**. Dni 28–31 grudnia s�
 - **10–13 grudnia:** zachować zamrożony Fourier-PCA-32 i pulę 2000; przygotować skalowalną budowę indeksu deduplikowanego katalogu, rozpocząć integrację wyszukiwania z aplikacją i CLI oraz przygotować analizę 500 rzeczywistych ocen. Prace niezależne prowadzić bez oczekiwania na oceniającego.
 - **12–15 grudnia:** grupowanie: KMeans, MiniBatchKMeans, HDBSCAN, uzasadnione reprezentacje, silhouette, stabilność, interpretacja fotometryczna, reprezentanci i wizualizacje.
 - **15–17 grudnia:** Isolation Forest i LOF na danych rzeczywistych oraz kontrolowanych zaburzeniach; rozróżniać błędne dane od poprawnych, nietypowych rozsyłów.
-- **18–19 grudnia:** ograniczony autoencoder względem PCA i Fourier-PCA, bez rozbudowy sieci i szerokiego strojenia. Istotne problemy opisać jako ograniczenie zamiast blokować projekt.
+- **18–19 grudnia — wykonano 12 grudnia:** ograniczone porównanie autoenkodera 32D na grupowym podziale, z oceną 500 par wykorzystaną wyłącznie opisowo. Autoencoder nie poprawił Fourier-PCA-32 i nie będzie integrowany. Szczegóły oraz audyt ograniczeń anomalii w `ML_EXPERIMENTS.md`.
 - **Do 21 grudnia:** integracja zweryfikowanych metod, zapisanych modeli i indeksów; pełne testy regresyjne i integracyjne.
 - **Do 24 grudnia:** zamknięcie badań, raportów, tabel, wykresów i wniosków oraz zamrożenie aplikacji.
 - **Do 27 grudnia:** ukończenie całości pracy i projektu; 28–31 grudnia pozostają rezerwą na poprawki.
@@ -104,3 +104,5 @@ Wstępna kontrola dostępności materiału dla przyszłej próby niezależnej: p
 Kandydat badawczy Fourier-PCA-32 z pulą 2000 został zamrożony przed nowym sprawdzianem 100 grupowo odseparowanych zapytań z tej samej populacji i uzyskał Recall@10 1,000 względem rankingu klasycznego. To nie jest zewnętrzna walidacja ani dowód zamienności. Dalszy priorytet: nowa, odseparowana próba do rzeczywistej oceny ekspertów; [metoda, wyniki i ograniczenia](ML_EXPERIMENTS.md).
 
 Przygotowano zaślepioną próbę ekspercką v1: 50 zapytań, 500 pustych par i migawkę 541 różnych rekordów, z oddzielnymi wersjonowanymi zapisami dla oceniających. Wyniki metod w wielu przypadkach pokrywają się, co ogranicza porównanie; szczegóły i instrukcje: [dziennik](ML_EXPERIMENTS.md), [README](../README.md). Następnym krokiem jest rzeczywista ocena człowieka, a nie generowanie etykiet.
+
+**12 grudnia — autoencoder i audyt anomalii:** ukończono ograniczony model 32D, transformację pełnego istniejącego eksportu, porównanie wyszukiwania na walidacji i opisową analizę 500 ocen. Bez testowego dostrajania. Fourier-PCA-32 pozostało lepsze i tańsze; autoencoder nie trafia do aplikacji. Audyt anomalii wykrył współdzielenie bliskich rodzin kształtów między częściami root-ID split; wyniki pozostają kontrolowaną oceną perturbacji, nie niezależnym testem generalizacji. Zapisano modele, checkpoint, krzywą uczenia i tabele w prywatnym katalogu. Etap 4 zakończony.
