@@ -20,6 +20,8 @@ Nie dostrajać na zamrożonych zbiorach testowych, nie tworzyć fikcyjnych ocen 
 
 **Integracja wyszukiwania:** eksperymentalny odczyt indeksu Fourier z dokładnym rankingiem jest dostępny w CLI i aplikacji, z kontrolą sum i wybranych kandydatów w bazie. Wykonano pojedynczą kontrolę przepływu na próbnym indeksie 124 023 kształtów. Pełny eksport, kontrola aktualności całego katalogu i szersze testy integracyjne pozostają otwarte.
 
+**12 grudnia — pełny indeks:** spójny eksport 1 486 853 kwalifikujących się plików dał 441 413 reprezentantów; zbudowano pełny indeks oraz sprawdzono ich skróty, statusy i klucze w bieżącej migawce bazy. Przeprowadzono pojedynczą kontrolę przepływu, testy UI i CLI. Ograniczenia kontroli, związane z oryginałami, niezindeksowanymi duplikatami i możliwymi późniejszymi zmianami, opisano w [dzienniku](ML_EXPERIMENTS.md). Kolejny priorytet według harmonogramu: badania grupowania.
+
 Stan: 7 grudnia 2026. Statusy oznaczają: wykonane, przetestowane, wymagające walidacji na większej próbie.
 
 **Stan po korekcie, 8 grudnia 2026:** użytkownik zgłosił zakończenie poprawy plików. Powtórne migawki i przeliczenie cech potwierdziły zgodność bieżącej fotometrii i wektorów w 246 rekordach ocenianych prób oraz w kontrolnej próbce 128 rekordów większego eksportu. Wynik próbki nie potwierdza całej bazy ani historycznej fotometrii. Trzy niemal identyczne pary między pilotem a holdout nadal występują; ocena niezależności oraz dalsze wyniki wymagają uwzględnienia tego ograniczenia. Szczegóły w `ML_EXPERIMENTS.md`.

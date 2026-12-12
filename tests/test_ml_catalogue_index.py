@@ -9,6 +9,7 @@ from photolab.ml_catalogue_index import build
 from photolab.ml_fourier_pca import fourier_magnitude
 from photolab.ml_split import _digest
 from photolab.ml_catalogue_search import select_candidates, search
+from photolab.ml_catalogue_audit import audit
 from photolab.demo import make_ies
 from photolab.features import build_feature
 from photolab.parsers import load_photometry
@@ -83,6 +84,29 @@ def test_search_filters_before_limit_and_detects_corruption(tmp_path, monkeypatc
         select_candidates(out, fourier, feature)
 
 
+def test_search_fills_pool_after_excluding_same_product(tmp_path, monkeypatch):
+    catalogue, fourier, _, model, _, manifest = fixture_export(tmp_path, monkeypatch)
+    model_path = fourier / 'pca-32.npz'
+    np.savez(model_path, **model)
+    monkeypatch.setattr('photolab.ml_catalogue_index.FROZEN_MODEL_SHA256', _digest(model_path))
+    monkeypatch.setattr('photolab.ml_catalogue_search.FROZEN_MODEL_SHA256', _digest(model_path))
+    vectors = np.zeros((2004, 684), dtype=np.float32)
+    np.save(catalogue/'vectors-000000.npy', vectors)
+    rows = [dict(file_id=i+1, feature_digest=str(i), sha256=str(i), manufacturer='x',
+                 catalogue_number='same' if i < 4 else str(i)) for i in range(len(vectors))]
+    metadata = catalogue/'metadata.jsonl'
+    metadata.write_text(''.join(json.dumps(row)+'\n' for row in rows), encoding='utf-8')
+    manifest.update(exported_shapes=len(vectors), metadata_sha256=_digest(metadata),
+                    chunks=[{'file': 'vectors-000000.npy', 'rows': len(vectors),
+                             'sha256': _digest(catalogue/'vectors-000000.npy')}])
+    (catalogue/'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+    out = tmp_path/'index'
+    build(tmp_path, tmp_path, tmp_path, fourier, catalogue, out)
+    ids, _, _ = select_candidates(out, fourier, SimpleNamespace(vector=vectors[0], digest='query'),
+                                  reference_product=('x', 'same'))
+    assert ids == list(range(5, 2005))
+
+
 def test_search_reranks_exactly_and_rejects_stale_database(monkeypatch, tmp_path):
     reference = load_photometry('q.ies', make_ies('Query', 'narrow'))
     same = load_photometry('a.ies', make_ies('A', 'narrow'))
@@ -126,3 +150,23 @@ def test_catalogue_search_cli_reads_file_and_emits_results(tmp_path, monkeypatch
     output = json.loads(capsys.readouterr().out)
     assert output['candidates_examined'] == 1 and output['results'][0]['file_id'] == 3
     assert calls[0][1]['reference_sha256'] == _digest(path)
+
+
+def test_index_audit_detects_changed_database_digest(tmp_path, monkeypatch):
+    catalogue, fourier, _, _, _, _ = fixture_export(tmp_path, monkeypatch)
+    index = tmp_path/'index'
+    build(tmp_path, tmp_path, tmp_path, fourier, catalogue, index)
+    class Cursor:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def execute(self, query, params=None):
+            if params:
+                self.results = [(i, str(i-1), 'valid', 'changed' if i == 2 else str(i-1), i, 'x', str(i-1))
+                                for i in params[1]]
+        def fetchall(self): return self.results
+    class Connection:
+        def cursor(self): return Cursor()
+    report = audit(Connection(), index, tmp_path/'audit.json', batch_size=2)
+    assert report['counts']['checked'] == 4
+    assert report['counts']['digest_mismatch'] == 1
+    assert report['counts']['product_mismatch'] == 0

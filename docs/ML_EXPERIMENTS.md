@@ -1,5 +1,15 @@
 # Dziennik eksperymentów ML
 
+## 12 grudnia 2026 — pełny eksport i indeks katalogowy
+
+Eksport wykonany w transakcji `REPEATABLE READ READ ONLY` objął 1 486 853 plików o statusie `valid` lub `valid with limitations`, wszystkie z zapisaną fotometrią i cechami `shape-v2`. Po deduplikacji według skrótu kształtu pozostało 441 413 reprezentantów. Liczba przeskanowanych rekordów zgadza się z licznikiem kwalifikujących się cech w tej samej migawce; 0 plików bez cech oraz 0 bez rekordu fotometrii. Manifest eksportu ma SHA-256 `ff14048e2bd814259c49bc700f02a81dca338519678b3c1ebe8bac0a833123d2`. Nie jest to dowód poprawności oryginalnych bajtów ani wszystkich zapisanych wektorów.
+
+Zbudowano lokalny indeks Fourier dla wszystkich 441 413 reprezentantów, bez ponownego trenowania: czas budowy 184,68 s, rozmiar plików 228 091 829 bajtów. Manifest indeksu ma SHA-256 `dc88057ccc0ac042650c7ebae878ccaa6347bb684f91b70641fcfa6238abe696`. Artefakty pozostają w `benchmark/full-catalogue-export-20261210/` i `benchmark/full-fourier-index-20261212/`, poza Git.
+
+Bieżące liczniki kwalifikujących się plików, cech i fotometrii ponownie wyniosły po 1 486 853. Dodatkowy audyt `ml_catalogue_audit`, wykonany na jednej migawce read-only, sprawdził wszystkie 441 413 rekordów reprezentantów: 0 rozbieżności skrótów plików, skrótów cech i kluczy produktów, 0 niekwalifikujących się statusów oraz 0 brakujących rekordów fotometrii; czas 41,73 s. Raport pozostaje lokalnie w `benchmark/full-fourier-index-audit-20261212.json`. Audyt nie przelicza fotometrii ani wektorów, nie sprawdza oryginalnych plików i nie dowodzi niezmienności rekordów niebędących reprezentantami; zgodność liczników nie wyklucza zmian w ich składzie.
+
+Kontrola przepływu na jednym wcześniej użytym zapytaniu walidacyjnym `689169`: 2000 pobranych i sprawdzonych kandydatów, 10 zwróconych wyników, 22,307 s dla pojedynczego wywołania. To kontrola działania, nie benchmark jakości, test zewnętrzny ani gwarancja czasu innych zapytań. Katalog indeksu jest migawką, więc kolejne zmiany bazy wymagają odrębnej kontroli i przebudowy; wyszukiwanie sprawdza bieżącą fotometrię i cechy wybranych kandydatów, nie wszystkich możliwych kandydatów.
+
 ## 10 grudnia 2026 — kontrola integracji wyszukiwania Fourier
 
 Jedno zapytanie walidacyjne `689169` uruchomiono na lokalnym indeksie 124 023 kształtów z poprzedniej sekcji. Wyszukiwanie wybrało 2000 kandydatów, odczytało ich fotometrie z PostgreSQL, sprawdziło zgodność skrótów, kluczy produktów, jakości i ponownie wyznaczonych cech oraz zwróciło 10 wyników po dokładnym porównaniu. Czas pojedynczego wywołania wyniósł 14,747 s; nie jest to reprezentatywny benchmark ani pełny czas aplikacji. Baza była użyta tylko do odczytu. Do kontroli nie wykorzystywano zamrożonego zbioru testowego ani ocen do strojenia.
