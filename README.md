@@ -70,6 +70,12 @@ The application has a Polish interface and runs **locally**. It requires no acco
 
 ## Project documentation
 
+Instrukcja odtworzenia zapisanych modeli grupowania i anomalii, pełnego scoringu,
+checkpointów oraz uruchomienia sekcji ML znajduje się w
+[docs/ML_DEPLOYMENT.md](docs/ML_DEPLOYMENT.md). Punktacja anomalii oznacza
+statystyczną nietypowość; syntetyczny próg nie ustala błędu ani nie zmienia
+raportu jakości.
+
 Interfejs prowadzi przez jedną stronę: katalog lub upload, jakość wybranej
 oprawy, diagnostykę, porównanie oraz eksperymentalną eksplorację ML. Wybrana
 oprawa jest wybierana w sekcji 2 dla jakości danych i diagnostyki w sekcji 3;

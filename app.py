@@ -7,18 +7,21 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 from dataclasses import replace
+import os
+import json
 from pathlib import Path, PureWindowsPath
 from photolab.artifacts import artifact_root, read_source, ArtifactError
 from photolab.database import list_sources
 
-from photolab.analysis import (C_GRID, GAMMA_GRID, compare, embedding,
+from photolab.analysis import (C_GRID, GAMMA_GRID, compare,
                                estimated_downward_lumens, find_similar,
                                shape_matrix)
 from photolab.database import DatabaseError, database_url, register_file_import
 from photolab.database import list_catalogue, load_stored_photometries
 from photolab.indexing import rank_catalogue
 from photolab.ml_pipeline import HybridIndex, load_index
-from photolab.ml_ui import choose_cluster_count, has_second_pca_dimension
+from photolab.ml_deployment import (DEFAULT_BUNDLE, ModelBundleError, load_bundle_cached,
+                                    predict_items)
 from photolab.identifiers import identify_file
 from photolab.parsers import PhotometryError, load_photometry
 from photolab.quality import assess_quality, rejected_file_report
@@ -600,41 +603,84 @@ with tquality:
 
 with t3:
     st.header('5. ML exploration (experimental)')
-    st.write("PCA projection and KMeans clustering are for **dataset exploration**. "
-             "Isolation Forest anomaly detection runs with at least 8 files. "
-             "Exploration results are not an assessment of model performance.")
-    if len(eligible) < 3:
-        st.info("At least 3 comparable luminaires are required.")
+    st.caption('Wyniki są niezależne od raportu jakości danych. Nietypowość statystyczna nie oznacza błędu fotometrii.')
+    if not eligible:
+        st.info('Dodaj co najmniej jedną poprawną do porównania oprawę lub plik, aby zobaczyć przypisanie do grupy i punktację.')
     else:
-        groups = choose_cluster_count(st, len(eligible))
-        xy, clusters, anomalies, explained = embedding(eligible, groups)
-        two_dimensional = has_second_pca_dimension(explained)
-        ml_data = pd.DataFrame({
-            "File": [i.filename for i in eligible], "PC1": xy[:,0],
-            "PC2": xy[:,1] if two_dimensional else np.zeros(len(eligible)),
-            "Cluster": [f"Group {x+1}" for x in clusters],
-            "Anomalous": ["yes" if bool(v) else "no" for v in anomalies] if anomalies is not None else ["not assessed"]*len(eligible),
-        })
-        if two_dimensional:
-            fig_ml = px.scatter(ml_data, x="PC1", y="PC2", color="Cluster", symbol="Anomalous",
-                                hover_name="File", title="PCA · photometric distribution features")
-        else:
-            st.info("PC2 nie wnosi istotnej zmienności. Wykres pokazuje tylko PC1; "
-                    "przy tak małej lub podobnej próbce podział KMeans należy traktować orientacyjnie.")
-            ml_data["Item"] = np.arange(1, len(eligible) + 1)
-            fig_ml = px.scatter(ml_data, x="PC1", y="Item", color="Cluster", symbol="Anomalous",
-                                hover_name="File", title="PCA · one informative dimension")
-            fig_ml.update_yaxes(tickmode="array", tickvals=ml_data["Item"],
-                                title="Luminaire in selected set")
-        fig_ml.update_traces(marker=dict(size=12))
-        fig_ml.update_layout(height=480)
-        st.plotly_chart(fig_ml, width='stretch')
-        if not two_dimensional:
-            ml_data = ml_data.drop(columns="Item")
-        st.caption(f"Explained variance: PC1 {explained[0]*100:.1f}%, PC2 {explained[1]*100:.1f}%")
-        st.dataframe(ml_data, width='stretch', hide_index=True)
-        st.download_button("Download ML results CSV", ml_data.to_csv(index=False, sep=";").encode("utf-8-sig"),
-                           "ml_results.csv", mime="text/csv")
+        model_root = Path(os.environ.get('PHOTOLAB_ML_MODEL_DIR', str(DEFAULT_BUNDLE)))
+        try:
+            deployment_bundle = load_bundle_cached(str(model_root.resolve()))
+            ml_predictions = predict_items(eligible, deployment_bundle)
+            cluster_xy = ml_predictions['cluster_embedding']
+            anomaly_values = ml_predictions['anomaly_scores']
+            quality_by_name = {report.filename: report.status for report in quality_reports}
+            ml_data = pd.DataFrame({
+                'Plik': [item.filename for item in eligible],
+                'PC1': cluster_xy[:, 0], 'PC2': cluster_xy[:, 1],
+                'Klaster': [f"Grupa {int(value)+1}" for value in ml_predictions['cluster_labels']],
+                'Punktacja nietypowości': anomaly_values,
+                'Jakość danych': [quality_by_name.get(item.filename, 'brak raportu') for item in eligible],
+            })
+            figure = px.scatter(ml_data, x='PC1', y='PC2', color='Klaster',
+                                hover_name='Plik', hover_data=['Punktacja nietypowości','Jakość danych'],
+                                title='MiniBatchKMeans · Fourier-PCA-32')
+            figure.update_traces(marker=dict(size=12))
+            figure.update_layout(height=440)
+            st.plotly_chart(figure, width='stretch')
+            st.dataframe(ml_data, width='stretch', hide_index=True)
+            st.download_button('Pobierz wyniki ML CSV', ml_data.to_csv(index=False, sep=';').encode('utf-8-sig'),
+                               'photometry_ml_results.csv', mime='text/csv')
+            tune_threshold = deployment_bundle['anomaly_manifest']['configuration']['selected_tune_threshold']
+            st.caption(f"Isolation Forest · Fourier-PCA-32. Wyższa punktacja oznacza większą nietypowość względem danych treningowych. "
+                       f"Próg {tune_threshold:.4f} dobrano na syntetycznych perturbacjach; nie oznacza on błędu w rzeczywistych danych. "
+                       'Status jakości powyżej pochodzi z osobnej kontroli fotometrii.')
+            st.subheader('Rzeczywiste reprezentanty klastrów')
+            scoring_root = Path(os.environ.get('PHOTOLAB_ML_RESULTS_DIR', 'benchmark/ml-scoring-final2-20261212'))
+            representative_path = scoring_root / 'representatives.json'
+            representative_ids = []
+            representative_error = None
+            try:
+                representative_record = json.loads(representative_path.read_text(encoding='utf-8'))
+                if representative_record.get('models_sha256') != deployment_bundle['bundle_pair_sha256']:
+                    raise ValueError('Reprezentanci pochodzą z innej wersji modeli.')
+                scoring_report = json.loads((scoring_root / 'report.json').read_text(encoding='utf-8'))
+                if (scoring_report.get('model_manifests_sha256') != deployment_bundle['bundle_pair_sha256'] or
+                        representative_record.get('source_manifest_sha256') != scoring_report.get('source_manifest_sha256')):
+                    raise ValueError('Raport scoringu i plik reprezentantów są niezgodne.')
+                representative_ids = [int(row['file_id']) for row in representative_record['representatives']]
+            except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
+                representative_error = str(error)
+            if representative_ids:
+                try:
+                    representatives = load_stored_photometries(database_url(), representative_ids)
+                except DatabaseError as error:
+                    representatives = {}
+                    representative_error = str(error)
+                if representatives:
+                    for cluster_id, file_id in enumerate(representative_ids):
+                        item = representatives.get(file_id)
+                        if item is None:
+                            continue
+                        st.write(f"**Grupa {cluster_id+1}: {product_label(item)}**")
+                        polar = go.Figure()
+                        for target_c in (0, 90, 180, 270):
+                            row = int(np.argmin(np.abs(item.c_angles - target_c)))
+                            values = item.intensity[row]
+                            maximum = float(np.max(values))
+                            if maximum > 0:
+                                polar.add_trace(go.Scatterpolar(r=values/maximum, theta=item.gamma_angles,
+                                                                mode='lines', name=f'C {item.c_angles[row]:g}°'))
+                        polar.update_layout(height=300, title='Rozsył natywny · każda krzywa znormalizowana osobno',
+                                            polar=dict(radialaxis=dict(title='I / Imax')))
+                        st.plotly_chart(polar, width='stretch', key=f'ml_cluster_rep_{cluster_id}')
+                else:
+                    st.info(f'Nie udało się odczytać fotometrii reprezentantów. Wyniki predykcji pozostają dostępne. {representative_error or ""}')
+            else:
+                st.info('Brak zweryfikowanych reprezentantów klastrów. Uruchom scoring pełnego eksportu zgodnie z instrukcją. '
+                        f'{representative_error or ""}')
+        except (ModelBundleError, OSError, ValueError, DatabaseError) as error:
+            st.warning(f'Zapisane modele ML są niedostępne lub niezgodne: {error}. '
+                       'Sprawdź PHOTOLAB_ML_MODEL_DIR i uruchom instrukcję wdrożenia w docs/ML_EXPERIMENTS.md.')
 
     st.subheader("Historical offline PCA + exact reranking (sample index)")
     st.caption("Uses the historical pca32-v5 artifact, not the Fourier-PCA research candidate. "

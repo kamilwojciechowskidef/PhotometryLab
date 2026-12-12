@@ -1,5 +1,9 @@
 # Dziennik eksperymentów ML
 
+## 12 grudnia 2026 — wdrożeniowe manifesty i pełny scoring
+
+Odtworzenie modeli, SHA-256 manifestów, eksportu, wyników i checkpointu oraz instrukcja UI/CLI znajdują się w [ML_DEPLOYMENT.md](ML_DEPLOYMENT.md). W skrócie: bundle klasteryzacji i IF ma niezależne PCA; pełna partia 441 413 kształtów zajęła 46,07 s i 211 808 256 B peak RSS. Etykiety klastrów są zgodne w 100% z zapisanym pełnym wynikiem. Wyniki IF pozostają punktacją statystycznej nietypowości; syntetyczny próg nie oznacza błędu jakościowego.
+
 ## 12 grudnia 2026 — Isolation Forest i LOF dla anomalii fotometrycznych
 
 > **UNIEWAŻNIONE METODOLOGICZNIE:** tabele i artefakty `benchmark/anomaly-20261212` zachowano wyłącznie jako ślad audytowy. Generator zaburzeń użył nieznormalizowanych wag `sqrt(sin γ)`, podczas gdy normalne wektory używają `sqrt(analysis._angular_weights())`; klasy różniły się skalą około 20,743×. Poprawione badanie, nowy podział grupowy i wybór metody są opisane w sekcji audytu z 12 grudnia poniżej.
