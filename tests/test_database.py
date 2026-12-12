@@ -2,7 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from photolab.database import DatabaseError, database_url, migration_files, register_file_import
+from photolab.database import (DatabaseError, catalogue_data_revision, database_url,
+                               migration_files, register_file_import)
 from photolab.quality import QualityReport
 from photolab.database import load_stored_photometry
 from photolab.demo import make_ies
@@ -51,6 +52,16 @@ def test_catalogue_rejects_unbounded_request():
         list_catalogue('unused', limit=10000)
 
 
+def test_catalogue_omits_empty_filter_predicates(monkeypatch):
+    cursor = FakeCursor([])
+    monkeypatch.setattr('photolab.database.psycopg.connect', lambda *a, **k: FakeConnection(cursor))
+    list_catalogue('unused', manufacturer='  ', model='')
+    sql, params = cursor.calls[0]
+    assert 'WHERE' not in sql
+    assert 'strpos(' not in sql
+    assert params == (50, 0)
+
+
 def test_catalogue_exact_manufacturer_and_count_use_same_filters(monkeypatch):
     cursor = FakeCursor([(17,)])
     monkeypatch.setattr('photolab.database.psycopg.connect', lambda *a, **k: FakeConnection(cursor))
@@ -59,6 +70,25 @@ def test_catalogue_exact_manufacturer_and_count_use_same_filters(monkeypatch):
     assert ' = lower(%s)' in sql
     assert "O'Reilly" not in sql
     assert params == ("O'Reilly", 'A%')
+
+
+def test_empty_catalogue_count_uses_photometries_only(monkeypatch):
+    cursor = FakeCursor([(42,)])
+    monkeypatch.setattr('photolab.database.psycopg.connect', lambda *a, **k: FakeConnection(cursor))
+    assert count_catalogue('unused') == 42
+    sql, params = cursor.calls[0]
+    assert sql == 'SELECT count(*) FROM photolab.photometries p'
+    assert params == ()
+
+
+def test_catalogue_revision_uses_read_only_postgres_snapshot(monkeypatch):
+    cursor = FakeCursor([('1:5:',)])
+    options = {}
+    monkeypatch.setattr('photolab.database.psycopg.connect',
+                        lambda url, **kwargs: options.update(kwargs) or FakeConnection(cursor))
+    assert catalogue_data_revision('unused') == '1:5:'
+    assert 'default_transaction_read_only=on' in options['options']
+    assert 'txid_current_snapshot()' in cursor.calls[0][0]
 
 
 def test_manufacturers_search_is_parameterized_and_bounded(monkeypatch):

@@ -9,6 +9,7 @@ PAGES_PER_RANGE = 1000
 PAGES_PER_SUBRANGE = 100
 BRAND_LIMIT = 500
 MAX_COMPARISON_FILES = 20
+_catalogue_cache_revision = 0
 
 
 def add_to_comparison(selection, selected_ids, choices):
@@ -43,8 +44,14 @@ def _brands(url, search, tick):
 
 
 def invalidate_catalogue_cache():
+    global _catalogue_cache_revision
+    _catalogue_cache_revision += 1
     _count.cache_clear()
     _brands.cache_clear()
+
+
+def catalogue_cache_revision():
+    return _catalogue_cache_revision
 
 
 def get_count(url, manufacturer='', model=''):

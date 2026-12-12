@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
+from functools import lru_cache
 import hashlib
+import os
 import json
 from pathlib import Path
 import sqlite3
@@ -10,19 +13,102 @@ import sqlite3
 import numpy as np
 import psycopg
 
-from .analysis import compare
+from .analysis import compare_many, shape_matrix
 from .database import DatabaseError, database_url
 from .features import FEATURE_VERSION, build_feature
 from .indexing import CatalogueSearch
 from .ml_candidate_policy import product_key
 from .ml_catalogue_index import FROZEN_MODEL_SHA256
 from .ml_fourier_pca import REPRESENTATION_VERSION, fourier_magnitude
-from .ml_groups import load_product_keys
 from .ml_search import MAX_SOURCE_BYTES
-from .ml_snapshot import read_records
 from .ml_split import _digest
 from .parsers import load_photometry
 from .storage import photometry_from_data
+
+_METADATA_BATCH_SIZE = 5_000
+
+
+def _file_change_time(path: Path, fallback: int) -> int:
+    """Use Windows ChangeTime (not creation time) when available."""
+    if os.name != 'nt':
+        return fallback
+    from ctypes import wintypes
+
+    class FileBasicInfo(ctypes.Structure):
+        _fields_ = [('CreationTime', ctypes.c_longlong), ('LastAccessTime', ctypes.c_longlong),
+                    ('LastWriteTime', ctypes.c_longlong), ('ChangeTime', ctypes.c_longlong),
+                    ('FileAttributes', wintypes.DWORD)]
+
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                     wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+    kernel32.GetFileInformationByHandleEx.argtypes = [wintypes.HANDLE, ctypes.c_int,
+                                                      wintypes.LPVOID, wintypes.DWORD]
+    kernel32.GetFileInformationByHandleEx.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    handle = kernel32.CreateFileW(str(path), 0x80, 0x1 | 0x2 | 0x4, None, 3, 0x80, None)
+    if handle == wintypes.HANDLE(-1).value:
+        return fallback
+    try:
+        info = FileBasicInfo()
+        if kernel32.GetFileInformationByHandleEx(handle, 0, ctypes.byref(info), ctypes.sizeof(info)):
+            return info.ChangeTime
+        return fallback
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+@lru_cache(maxsize=1_024)
+def _digest_for_file_state(path: str, size: int, modified_ns: int, changed_ns: int, file_id: int) -> str:
+    """Reuse a verified digest while the local file identity and stat stay fixed."""
+    return _digest(Path(path))
+
+
+def _verified_digest(path: Path) -> str:
+    resolved = path.resolve(strict=True)
+    stat = resolved.stat()
+    changed = _file_change_time(resolved, getattr(stat, 'st_ctime_ns', 0))
+    return _digest_for_file_state(str(resolved), stat.st_size, stat.st_mtime_ns,
+                                  changed, getattr(stat, 'st_ino', 0))
+
+
+def artifact_state_signature(index_dir, fourier_dir):
+    """Cheaply invalidate displayed results when any search artifact changes."""
+    index_dir, fourier_dir = Path(index_dir), Path(fourier_dir)
+    manifest_path = index_dir / 'manifest.json'
+    paths = [manifest_path, fourier_dir / 'pca-32.npz', index_dir / 'catalogue.sqlite3']
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+        for number, chunk in enumerate(manifest.get('chunks', [])):
+            for field, fallback in (("embedding_file", f"embedding-{number:06d}.npy"),
+                                    ("ids_file", f"ids-{number:06d}.npy")):
+                name = chunk.get(field)
+                if isinstance(name, str) and Path(name).name == name:
+                    paths.append(index_dir / name)
+                else:
+                    paths.append(index_dir / fallback)
+    except (OSError, TypeError, ValueError):
+        pass
+    signatures = []
+    for path in dict.fromkeys(paths):
+        try:
+            resolved = path.resolve(strict=True)
+            stat = resolved.stat()
+            signatures.append((str(resolved), stat.st_size, stat.st_mtime_ns,
+                               _file_change_time(resolved, getattr(stat, 'st_ctime_ns', 0)),
+                               getattr(stat, 'st_ino', 0)))
+        except OSError:
+            signatures.append((str(path.resolve()), None))
+    return tuple(signatures)
+
+
+def _same_product(manufacturer, catalogue_number, reference_product) -> bool:
+    if reference_product is None or not manufacturer or not catalogue_number:
+        return False
+    return (str(manufacturer).strip().casefold() == reference_product[0] and
+            str(catalogue_number).strip().casefold() == reference_product[1])
 
 
 def select_candidates(index_dir, fourier_dir, feature, *, reference_sha256=None, reference_product=None):
@@ -32,8 +118,8 @@ def select_candidates(index_dir, fourier_dir, feature, *, reference_sha256=None,
     db_path = index_dir / 'catalogue.sqlite3'
     if (manifest.get('schema_version') != 1 or manifest.get('feature_version') != FEATURE_VERSION or
             manifest.get('representation_version') != REPRESENTATION_VERSION or manifest.get('candidate_pool') != 2000 or
-            manifest.get('model_sha256') != FROZEN_MODEL_SHA256 or _digest(model_path) != FROZEN_MODEL_SHA256 or
-            _digest(db_path) != manifest.get('catalogue_sqlite_sha256')):
+            manifest.get('model_sha256') != FROZEN_MODEL_SHA256 or _verified_digest(model_path) != FROZEN_MODEL_SHA256 or
+            _verified_digest(db_path) != manifest.get('catalogue_sqlite_sha256')):
         raise ValueError('Index or model integrity verification failed')
     with np.load(model_path, allow_pickle=False) as saved:
         mean, components = saved['mean'], saved['components']
@@ -49,25 +135,28 @@ def select_candidates(index_dir, fourier_dir, feature, *, reference_sha256=None,
             if chunk.get('embedding_file') != ename or chunk.get('ids_file') != iname:
                 raise ValueError('Invalid index chunk path')
             ep, ip = index_dir / ename, index_dir / iname
-            if _digest(ep) != chunk.get('embedding_sha256') or _digest(ip) != chunk.get('ids_sha256'):
+            if _verified_digest(ep) != chunk.get('embedding_sha256') or _verified_digest(ip) != chunk.get('ids_sha256'):
                 raise ValueError('Index chunk checksum mismatch')
             emb, ids = np.load(ep, mmap_mode='r', allow_pickle=False), np.load(ip, mmap_mode='r', allow_pickle=False)
             if emb.shape != (chunk['rows'], 32) or ids.shape != (chunk['rows'],) or emb.dtype != np.float32 or ids.dtype != np.int64:
                 raise ValueError('Index chunk shape mismatch')
-            for offset in range(0, len(ids), 500):
-                subset = ids[offset:offset+500]
-                values = np.asarray(emb[offset:offset+500])
+            for offset in range(0, len(ids), _METADATA_BATCH_SIZE):
+                subset = ids[offset:offset + _METADATA_BATCH_SIZE]
+                values = np.asarray(emb[offset:offset + _METADATA_BATCH_SIZE])
                 if not np.isfinite(values).all():
                     raise ValueError('Non-finite index embedding')
-                records = db.execute('SELECT file_id,digest,sha256,manufacturer,catalogue_number FROM records WHERE file_id IN (' + ','.join('?' for _ in subset) + ')', [int(x) for x in subset]).fetchall()
+                records = db.execute(
+                    'SELECT file_id,digest,sha256,manufacturer,catalogue_number FROM records WHERE file_id IN (' +
+                    ','.join('?' for _ in subset) + ')', [int(x) for x in subset]
+                ).fetchall()
                 metadata = {row[0]: row for row in records}
                 if len(metadata) != len(subset):
                     raise ValueError('Index IDs missing or duplicated')
                 eligible = []
                 for pos, file_id in enumerate(subset):
                     _, digest, file_sha, manufacturer, catalogue = metadata[int(file_id)]
-                    key = product_key({'manufacturer': manufacturer, 'catalogue_number': catalogue})
-                    if digest != feature.digest and file_sha != reference_sha256 and (reference_product is None or key != reference_product):
+                    if (digest != feature.digest and file_sha != reference_sha256 and
+                            not _same_product(manufacturer, catalogue, reference_product)):
                         eligible.append(pos)
                 chosen = np.asarray(eligible, dtype=int)
                 distances = np.linalg.norm(values[chosen] - query, axis=1)
@@ -104,22 +193,52 @@ def search(url, reference, index_dir, fourier_dir, *, reference_sha256=None, res
 
 def _rank_database(url, reference, ids, expected):
     with psycopg.connect(url, connect_timeout=10, options='-c default_transaction_read_only=on -c statement_timeout=120000') as connection:
-        records = read_records(connection, ids)
-        keys = load_product_keys(connection, ids)
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT f.id, f.sha256, f.quality_status, p.schema_version, p.data,
+                       s.feature_digest, s.vector, b.manufacturer, b.catalogue_number
+                FROM photolab.photometry_files f
+                LEFT JOIN photolab.photometries p ON p.file_id = f.id
+                LEFT JOIN photolab.feature_sets s
+                  ON s.file_id = f.id AND s.algorithm_version = %s
+                LEFT JOIN LATERAL (
+                    SELECT product.metadata->>'manufacturString' AS manufacturer,
+                           product.metadata->>'lumcat' AS catalogue_number
+                    FROM photolab.zip_bundle_assets asset
+                    JOIN photolab.zip_product_bundles product ON product.id = asset.bundle_id
+                    WHERE asset.photometry_file_id = f.id
+                    ORDER BY asset.bundle_id LIMIT 1
+                ) b ON TRUE
+                WHERE f.id = ANY(%s)
+            """, (FEATURE_VERSION, ids))
+            records = {
+                int(file_id): (file_sha, quality, schema, data, digest, vector, manufacturer, catalogue)
+                for file_id, file_sha, quality, schema, data, digest, vector, manufacturer, catalogue
+                in cursor.fetchall()
+            }
+        if len(records) != len(ids):
+            raise ValueError('Database record differs from index; rebuild or audit the index')
         ranked = []
-        for file_id, key in zip(ids, keys):
+        for file_id in ids:
             current = records.get(file_id)
             digest, file_sha, manufacturer, catalogue = expected[file_id]
-            if (current is None or current['sha256'] != file_sha or current['feature_digest'] != digest or
-                    current['quality_status'] not in ('valid', 'valid with limitations') or
-                    product_key({'manufacturer': key[0], 'catalogue_number': key[1]}) != product_key({'manufacturer': manufacturer, 'catalogue_number': catalogue})):
+            if current is None:
                 raise ValueError('Database record differs from index; rebuild or audit the index')
-            item = photometry_from_data(current['photometry'])
-            actual = build_feature(item)
-            if actual.digest != digest or not np.array_equal(actual.vector, np.asarray(current['feature_vector'], dtype=np.float32)):
+            current_sha, quality, schema, data, current_digest, vector, current_manufacturer, current_catalogue = current
+            if (current_sha.strip() != file_sha or current_digest is None or current_digest.strip() != digest or
+                    quality not in ('valid', 'valid with limitations') or schema != 1 or
+                    product_key({'manufacturer': current_manufacturer, 'catalogue_number': current_catalogue}) !=
+                    product_key({'manufacturer': manufacturer, 'catalogue_number': catalogue})):
+                raise ValueError('Database record differs from index; rebuild or audit the index')
+            item = photometry_from_data(data)
+            sampled = shape_matrix(item)
+            actual = build_feature(item, sampled_shape=sampled)
+            if actual.digest != digest or vector is None or not np.array_equal(actual.vector, np.asarray(vector, dtype=np.float32)):
                 raise ValueError('Current photometry differs from indexed features; rebuild or audit the index')
-            ranked.append((file_id, compare(reference, item, True)))
-    return ranked
+            ranked.append((file_id, item, sampled))
+    scores = compare_many(reference, [item for _, item, _ in ranked], True,
+                          candidate_shapes=[sampled for _, _, sampled in ranked])
+    return [(file_id, score) for (file_id, _, _), score in zip(ranked, scores)]
 
 
 def main():

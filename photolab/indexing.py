@@ -6,7 +6,7 @@ from typing import Callable
 
 import psycopg
 
-from .analysis import Similarity, compare
+from .analysis import Similarity, compare_many
 from .database import DatabaseError, load_stored_photometries, store_feature
 from .features import FEATURE_VERSION, FeatureSet, build_feature
 from .models import Photometry
@@ -166,10 +166,9 @@ def rank_catalogue(
     _, candidate_ids = candidate_file_ids(url, reference, max_candidates=max_candidates,
                                           unique_shapes=True, reference_sha256=reference_sha256)
     candidates = load_stored_photometries(url, candidate_ids)
-    ranked = [
-        (file_id, compare(reference, item, allow_rotation))
-        for file_id, item in candidates.items()
-    ]
+    file_ids = list(candidates)
+    scores = compare_many(reference, [candidates[file_id] for file_id in file_ids], allow_rotation)
+    ranked = list(zip(file_ids, scores))
     ranked.sort(key=lambda value: (value[1].rmse, -value[1].cosine, value[0]))
     return CatalogueSearch(candidates_examined=len(candidates), results=ranked[:result_limit])
 

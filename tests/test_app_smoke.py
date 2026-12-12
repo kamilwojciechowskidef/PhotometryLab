@@ -12,8 +12,14 @@ from types import ModuleType, SimpleNamespace
 @pytest.fixture(autouse=True)
 def catalogue_statistics_without_database(monkeypatch):
     import photolab.catalogue_controls as controls
+    import photolab.database as database
     monkeypatch.setattr(controls, 'get_count', lambda *args, **kwargs: 100)
     monkeypatch.setattr(controls, 'get_brands', lambda *args, **kwargs: ('Example',))
+    monkeypatch.setattr(database, 'catalogue_data_revision', lambda *args, **kwargs: 'test-revision')
+
+
+def open_main_catalogue(app):
+    app.checkbox(key='main_catalogue_browser').check().run(timeout=30)
 
 
 @pytest.mark.parametrize('unavailable', [False, True])
@@ -88,7 +94,9 @@ def test_app_uploaded_files_flow(monkeypatch, include_rejected):
     if include_rejected:
         uploads.append(SimpleNamespace(name='damaged.ies', getvalue=lambda: b'bad'))
     stub.file_uploader = lambda *a, **k: uploads
-    stub.checkbox = lambda *a, **k: False if k.get('key') in ('browse_catalogue', 'browse_sources', 'open_bulk', 'catalogue_assets', 'show_import_progress') else True
+    stub.checkbox = lambda *a, **k: False if k.get('key') in (
+        'browse_catalogue', 'main_catalogue_browser', 'browse_sources', 'open_bulk',
+        'catalogue_assets', 'show_import_progress') else True
     stub.button = lambda *a, **k: False
     stub.expander = lambda *a, **k: nullcontext()
     stub.container = lambda *a, **k: nullcontext()
@@ -104,6 +112,46 @@ def test_app_uploaded_files_flow(monkeypatch, include_rejected):
     monkeypatch.setitem(sys.modules, 'streamlit', stub)
     runpy.run_path('app.py', run_name='__main__')
     assert len(quality_tables) == 1
+
+
+def test_app_reuses_upload_parse_across_reruns(monkeypatch):
+    from photolab.demo import make_ies
+    import photolab.parsers as parsers
+
+    stub = ModuleType('streamlit')
+    stub.session_state = {}
+    stub.sidebar = nullcontext()
+    noop = lambda *args, **kwargs: None
+    for method in ['set_page_config', 'title', 'caption', 'write', 'header', 'divider',
+                   'warning', 'info', 'error', 'success', 'dataframe', 'download_button',
+                   'plotly_chart', 'subheader']:
+        setattr(stub, method, noop)
+    content = make_ies('Fixture', 'narrow')
+    upload = SimpleNamespace(name='fixture.ies', getvalue=lambda: content)
+    stub.file_uploader = lambda *a, **k: [upload]
+    stub.checkbox = lambda *a, **k: False
+    stub.button = lambda *a, **k: False
+    stub.expander = lambda *a, **k: nullcontext()
+    stub.container = lambda *a, **k: nullcontext()
+    stub.tabs = lambda labels: [nullcontext() for _ in labels]
+    stub.columns = lambda count: [SimpleNamespace(metric=noop, subheader=noop, plotly_chart=noop) for _ in range(count)]
+    stub.metric = noop
+    stub.selectbox = lambda label, options, **k: list(options)[0]
+    stub.slider = lambda *args, **kwargs: kwargs['value']
+    stub.multiselect = lambda label, options, **k: []
+    stub.number_input = lambda *args, **kwargs: kwargs.get('value', 1)
+    stub.text_input = lambda *args, **kwargs: ''
+    monkeypatch.setitem(sys.modules, 'streamlit', stub)
+    original = parsers.load_photometry
+    calls = []
+    monkeypatch.setattr(parsers, 'load_photometry', lambda *args, **kwargs:
+                        calls.append(args[0]) or original(*args, **kwargs))
+
+    runpy.run_path('app.py', run_name='__main__')
+    runpy.run_path('app.py', run_name='__main__')
+
+    assert calls == ['fixture.ies']
+    assert len(stub.session_state['_photometry_parse_cache']) == 1
 
 
 def test_app_exports_quality_report_for_rejected_file(monkeypatch):
@@ -137,6 +185,7 @@ def test_app_exports_quality_report_for_rejected_file(monkeypatch):
 def test_app_saves_uploaded_file_to_catalogue(monkeypatch):
     from photolab.demo import make_ies
     import photolab.database as database
+    import photolab.catalogue_controls as controls
 
     stub = ModuleType('streamlit')
     stub.sidebar = nullcontext()
@@ -163,6 +212,8 @@ def test_app_saves_uploaded_file_to_catalogue(monkeypatch):
     stub.text_input = lambda *args, **kwargs: ''
     stub.stop = lambda: (_ for _ in ()).throw(AssertionError('Unexpected stop'))
     registered = []
+    invalidations = []
+    monkeypatch.setattr(controls, 'invalidate_catalogue_cache', lambda: invalidations.append(True))
     monkeypatch.setattr(database, 'database_url', lambda: 'postgresql://test')
     monkeypatch.setattr(database, 'register_file_import',
                         lambda *args, **kwargs: registered.append(kwargs) or SimpleNamespace(duplicate=False))
@@ -174,6 +225,7 @@ def test_app_saves_uploaded_file_to_catalogue(monkeypatch):
     assert registered[0]['source_description'] == 'Streamlit upload'
     assert registered[0]['photometry'].filename == 'fixture.ies'
     assert notices == ['Added 1 new file(s) to the catalogue.']
+    assert invalidations == [True]
 
 
 def test_app_searches_indexed_catalogue_with_one_uploaded_reference(monkeypatch):
@@ -265,6 +317,7 @@ def test_main_catalogue_manufacturer_and_number_filters(monkeypatch):
     monkeypatch.setattr(database, 'list_catalogue', listing)
 
     app = AppTest.from_file(Path(__file__).resolve().parents[1] / 'app.py').run(timeout=30)
+    open_main_catalogue(app)
     assert 'Example' in app.selectbox(key='main_catalogue_brand').options
     app.selectbox(key='main_catalogue_brand').select('Example').run(timeout=30)
     app.text_input(key='main_catalogue_model').set_value('CAT-10').run(timeout=30)
@@ -272,6 +325,21 @@ def test_main_catalogue_manufacturer_and_number_filters(monkeypatch):
     assert calls[-1]['manufacturer_exact'] is True
     assert calls[-1]['model'] == 'CAT-10'
     assert not app.exception
+
+
+def test_main_catalogue_is_not_loaded_until_expanded(monkeypatch):
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
+    import photolab.catalogue_controls as controls
+
+    def unexpected_query(*args, **kwargs):
+        raise AssertionError('The collapsed catalogue must not query PostgreSQL')
+
+    monkeypatch.setattr(controls, 'get_brands', unexpected_query)
+    monkeypatch.setattr(controls, 'get_count', unexpected_query)
+    app = AppTest.from_file(Path(__file__).resolve().parents[1] / 'app.py').run(timeout=30)
+    assert not app.exception
+    assert app.checkbox(key='main_catalogue_browser').value is False
 
 
 def test_displayed_catalogue_luminaire_works_without_upload(monkeypatch):
@@ -288,6 +356,7 @@ def test_displayed_catalogue_luminaire_works_without_upload(monkeypatch):
     monkeypatch.setattr(database, 'load_stored_photometries',
                         lambda url, ids: {10: load_photometry('10.ies', make_ies('CAT-10', 'narrow'))})
     app = AppTest.from_file(Path(__file__).resolve().parents[1] / 'app.py').run(timeout=30)
+    open_main_catalogue(app)
     app.button(key='main_add_displayed').click().run(timeout=30)
     assert list(app.session_state['selected_catalogue_files']) == [10]
     assert app.selectbox(key='ref_file').value.startswith('[DB 10]')
@@ -305,8 +374,10 @@ def test_experimental_fourier_catalogue_search_in_interface(monkeypatch):
     from photolab.parsers import load_photometry
     import photolab.database as database
     import photolab.ml_catalogue_search as fourier
+    revision = ['revision-1']
 
     monkeypatch.setattr(database, 'database_url', lambda: 'unused')
+    monkeypatch.setattr(database, 'catalogue_data_revision', lambda *a, **k: revision[0])
     monkeypatch.setattr(database, 'list_catalogue', lambda *a, **kw: [
         dict(file_id=10, filename='10.ies', manufacturer='Example', model='Lamp',
              catalogue_number='CAT-10', format='IES', sha256='a' * 64)])
@@ -319,6 +390,7 @@ def test_experimental_fourier_catalogue_search_in_interface(monkeypatch):
                         (calls.append((args, kwargs)) or SimpleNamespace(candidates_examined=1, results=[(42, score)]),
                          {'shapes': 123}))
     app = AppTest.from_file(Path(__file__).resolve().parents[1] / 'app.py').run(timeout=30)
+    open_main_catalogue(app)
     app.button(key='main_add_displayed').click().run(timeout=30)
     app.selectbox(key='catalogue_method').select('Fourier-PCA-32 (experimental)').run(timeout=30)
     app.text_input(key='fourier_catalogue_index').set_value('index').run(timeout=30)
@@ -327,6 +399,13 @@ def test_experimental_fourier_catalogue_search_in_interface(monkeypatch):
     assert len(calls) == 1 and calls[0][0][2:] == (Path('index'), Path('model'))
     assert any('Catalogue ID' in frame.value.columns and frame.value['Catalogue ID'].tolist() == [42]
                for frame in app.dataframe)
+    app.run(timeout=30)
+    assert len(calls) == 1
+    assert any('Catalogue ID' in frame.value.columns and frame.value['Catalogue ID'].tolist() == [42]
+               for frame in app.dataframe)
+    revision[0] = 'revision-2'
+    app.run(timeout=30)
+    assert not any('Catalogue ID' in frame.value.columns for frame in app.dataframe)
     assert not app.exception
 
 
@@ -348,6 +427,7 @@ def test_missing_fourier_index_is_reported_without_crashing_interface(monkeypatc
         FileNotFoundError('index manifest missing')))
 
     app = AppTest.from_file(Path(__file__).resolve().parents[1]/'app.py').run(timeout=30)
+    open_main_catalogue(app)
     app.button(key='main_add_displayed').click().run(timeout=30)
     app.selectbox(key='catalogue_method').select('Fourier-PCA-32 (experimental)').run(timeout=30)
     app.text_input(key='fourier_catalogue_index').set_value('missing-index').run(timeout=30)
@@ -376,6 +456,7 @@ def test_main_catalogue_adds_across_pages_and_removes_individual_file(monkeypatc
                         lambda url, ids: {i: load_photometry(f'{i}.ies', make_ies(f'CAT-{i}', 'narrow'))
                                           for i in ids})
     app = AppTest.from_file(Path(__file__).resolve().parents[1] / 'app.py').run(timeout=30)
+    open_main_catalogue(app)
     assert not app.tabs
     section_headers = [header.value for header in app.main.header]
     assert section_headers == ['1. Catalogue and file selection', '2. Data quality',

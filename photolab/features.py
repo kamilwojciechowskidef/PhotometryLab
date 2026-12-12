@@ -39,11 +39,14 @@ def _projections() -> np.ndarray:
     )
 
 
-def _canonical_vector(item: Photometry) -> tuple[np.ndarray, int]:
-    matrix = weighted_shape_vector(item).astype("<f4", copy=False)
-    choices = [(np.roll(matrix, shift, axis=0).tobytes(), shift) for shift in range(len(C_GRID))]
-    _, shift = min(choices)
-    return np.ascontiguousarray(np.roll(matrix, shift, axis=0).reshape(-1), dtype="<f4"), int(C_GRID[shift])
+def _canonical_vector(item: Photometry, sampled_shape: np.ndarray | None = None) -> tuple[np.ndarray, int]:
+    matrix = weighted_shape_vector(item, sampled_shape).astype("<f4", copy=False)
+    shifts = np.arange(len(C_GRID))
+    positions = np.arange(len(C_GRID))
+    rotations = matrix[(positions[None, :] - shifts[:, None]) % len(C_GRID)]
+    flattened = rotations.reshape(len(C_GRID), -1)
+    shift = min(range(len(C_GRID)), key=lambda index: flattened[index].tobytes())
+    return np.ascontiguousarray(flattened[shift], dtype="<f4"), int(C_GRID[shift])
 
 
 def feature_bucket_matrix(vectors: np.ndarray) -> np.ndarray:
@@ -64,9 +67,9 @@ def feature_buckets(vector: np.ndarray) -> tuple[int, ...]:
     return tuple(int(value) for value in feature_bucket_matrix(vector)[0])
 
 
-def build_feature(item: Photometry) -> FeatureSet:
+def build_feature(item: Photometry, *, sampled_shape: np.ndarray | None = None) -> FeatureSet:
     """Build deterministic features from the same normalized shape as comparison."""
-    vector, rotation = _canonical_vector(item)
+    vector, rotation = _canonical_vector(item, sampled_shape)
     norm = float(np.linalg.norm(vector))
     if not np.isfinite(norm) or norm <= 0:
         raise ValueError("Cannot create a feature for an empty distribution.")

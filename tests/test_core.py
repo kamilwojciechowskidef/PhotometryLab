@@ -3,7 +3,7 @@ import pytest
 
 from photolab.parsers import load_photometry, PhotometryError
 from photolab.demo import make_ies, make_ldt
-from photolab.analysis import (C_GRID, GAMMA_GRID, compare, embedding,
+from photolab.analysis import (C_GRID, GAMMA_GRID, compare, compare_many, embedding,
                                estimated_downward_lumens, sample, shape_matrix)
 from photolab.models import Photometry
 from photolab.quality import assess_quality, rejected_file_report
@@ -178,6 +178,25 @@ def test_rotation_invariant_comparison():
     assert fixed.rmse > 0.05
     assert free.rmse < 1e-12
     assert free.rotation_deg == 270
+
+
+def test_compare_many_matches_single_comparisons_and_tie_rules():
+    cs = np.arange(0, 360, 10)
+    gamma = np.array([0., 45., 90.])
+    values = 5 + 20 * (1 + np.cos(np.deg2rad(cs[:, None]))) * np.array([1, 0.7, 0.2])[None, :]
+    reference = Photometry('reference', 'test', 'a', 'b', cs, gamma, values,
+                           'none', 'cd', 1).validate()
+    rotated = Photometry('rotated', 'test', 'a', 'b', cs,
+                         gamma, np.roll(values, 9, axis=0), 'none', 'cd', 1).validate()
+    candidates = [reference, rotated, rotated]
+    batched = compare_many(reference, candidates)
+    scalar = [compare(reference, item) for item in candidates]
+    assert [(item.rmse, item.cosine, item.rotation_deg) for item in batched] == [
+        (item.rmse, item.cosine, item.rotation_deg) for item in scalar
+    ]
+    assert batched[1].rotation_deg == 270
+    assert [item.rotation_deg for item in compare_many(reference, candidates, False)] == [0, 0, 0]
+    assert compare_many(reference, []) == []
 
 
 def test_no_data_in_downward_hemisphere_excluded():

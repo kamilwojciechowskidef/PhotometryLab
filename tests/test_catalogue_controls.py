@@ -1,6 +1,7 @@
 import pytest
 
-from photolab.catalogue_controls import add_to_comparison, select_page
+from photolab.catalogue_controls import (add_to_comparison, catalogue_cache_revision,
+                                         invalidate_catalogue_cache, select_page)
 
 
 class Stub:
@@ -43,6 +44,12 @@ def test_partial_range_has_only_existing_pages():
 def test_empty_catalogue_has_single_page():
     stub = Stub()
     assert select_page(stub, 0, key='test') == 1
+
+
+def test_catalogue_invalidation_advances_the_session_cache_revision():
+    before = catalogue_cache_revision()
+    invalidate_catalogue_cache()
+    assert catalogue_cache_revision() == before + 1
 
 
 def test_adding_catalogue_items_preserves_ids_and_avoids_duplicates():

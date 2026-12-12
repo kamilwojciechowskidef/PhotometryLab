@@ -33,6 +33,7 @@ def test_streamlit_ml_panel_uses_saved_inference_and_keeps_quality_separate(monk
     monkeypatch.setenv('PHOTOLAB_ML_RESULTS_DIR', str(tmp_path/'scoring'))
 
     app=AppTest.from_file(Path(__file__).resolve().parents[1]/'app.py').run(timeout=30)
+    app.checkbox(key='main_catalogue_browser').check().run(timeout=30)
     app.button(key='main_add_displayed').click().run(timeout=30)
     assert not app.exception
     assert loads and predictions == [['[DB 81] catalogue.ies']]
@@ -65,6 +66,7 @@ def test_streamlit_ml_panel_keeps_predictions_usable_when_models_are_missing(mon
     monkeypatch.setenv('PHOTOLAB_ML_MODEL_DIR', str(tmp_path/'absent'))
 
     app = AppTest.from_file(Path(__file__).resolve().parents[1]/'app.py').run(timeout=30)
+    app.checkbox(key='main_catalogue_browser').check().run(timeout=30)
     app.button(key='main_add_displayed').click().run(timeout=30)
     assert not app.exception
     assert any('Saved ML models are unavailable or incompatible' in message.value

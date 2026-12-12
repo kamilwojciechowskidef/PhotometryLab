@@ -87,6 +87,18 @@ def database_url(env_path: Path | str = ".env") -> str:
     raise DatabaseError("DATABASE_URL is not configured.")
 
 
+def catalogue_data_revision(url: str) -> str:
+    """Return a PostgreSQL snapshot token for invalidating UI result caches."""
+    try:
+        with psycopg.connect(url, connect_timeout=5,
+                             options="-c default_transaction_read_only=on") as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT txid_current_snapshot()::text")
+                return cursor.fetchone()[0]
+    except psycopg.Error:
+        raise DatabaseError("Cannot check the catalogue revision.") from None
+
+
 def check_connection(url: str) -> DatabaseHealth:
     """Connect to PostgreSQL and return only non-sensitive server information."""
     try:
@@ -310,19 +322,30 @@ def list_catalogue(url: str, *, manufacturer: str = "", model: str = "", manufac
     try:
         with psycopg.connect(url, connect_timeout=5) as connection:
             with connection.cursor() as cursor:
-                manufacturer_condition = ("lower(trim(coalesce(p.data->>'manufacturer', ''))) = lower(%s)"
-                                          if manufacturer_exact and manufacturer.strip() else
-                                          "strpos(lower(coalesce(p.data->>'manufacturer', '')), lower(%s)) > 0")
+                conditions = []
+                parameters = []
+                if manufacturer.strip():
+                    conditions.append(
+                        "lower(trim(coalesce(p.data->>'manufacturer', ''))) = lower(%s)"
+                        if manufacturer_exact else
+                        "strpos(lower(coalesce(p.data->>'manufacturer', '')), lower(%s)) > 0"
+                    )
+                    parameters.append(manufacturer.strip())
+                if model.strip():
+                    conditions.append(
+                        "strpos(lower(concat_ws(' ', p.data->>'luminaire', p.data->>'catalogue_number')), lower(%s)) > 0"
+                    )
+                    parameters.append(model.strip())
+                where_clause = "WHERE " + " AND ".join(conditions) if conditions else ""
                 cursor.execute(
                     f"""SELECT p.file_id, p.data->>'filename', p.data->>'manufacturer',
                               p.data->>'luminaire', p.data->>'format', f.sha256,
                               p.data->>'catalogue_number'
                        FROM photolab.photometries p
                        JOIN photolab.photometry_files f ON f.id = p.file_id
-                       WHERE {manufacturer_condition}
-                         AND strpos(lower(concat_ws(' ', p.data->>'luminaire', p.data->>'catalogue_number')), lower(%s)) > 0
+                       {where_clause}
                        ORDER BY p.file_id LIMIT %s OFFSET %s""",
-                    (manufacturer.strip(), model.strip(), limit, offset),
+                    (*parameters, limit, offset),
                 )
                 return [dict(zip(('file_id', 'filename', 'manufacturer', 'model', 'format', 'sha256', 'catalogue_number'), row))
                         for row in cursor.fetchall()]
@@ -350,17 +373,27 @@ def list_catalogue_manufacturers(url: str, *, search: str = '', limit: int = 500
 def count_catalogue(url: str, *, manufacturer: str = '', model: str = '',
                     manufacturer_exact: bool = False) -> int:
     """Count records using the same filtering rules as list_catalogue."""
-    manufacturer_condition = ("lower(trim(coalesce(p.data->>'manufacturer', ''))) = lower(%s)"
-                              if manufacturer_exact and manufacturer.strip() else
-                              "strpos(lower(coalesce(p.data->>'manufacturer', '')), lower(%s)) > 0")
+    conditions = []
+    parameters = []
+    if manufacturer.strip():
+        conditions.append(
+            "lower(trim(coalesce(p.data->>'manufacturer', ''))) = lower(%s)"
+            if manufacturer_exact else
+            "strpos(lower(coalesce(p.data->>'manufacturer', '')), lower(%s)) > 0"
+        )
+        parameters.append(manufacturer.strip())
+    if model.strip():
+        conditions.append(
+            "strpos(lower(concat_ws(' ', p.data->>'luminaire', p.data->>'catalogue_number')), lower(%s)) > 0"
+        )
+        parameters.append(model.strip())
+    where_clause = " WHERE " + " AND ".join(conditions) if conditions else ""
     try:
         with psycopg.connect(url, connect_timeout=5) as connection:
             with connection.cursor() as cursor:
-                cursor.execute(f'''SELECT count(*) FROM photolab.photometries p
-                    JOIN photolab.photometry_files f ON f.id = p.file_id
-                    WHERE {manufacturer_condition}
-                      AND strpos(lower(concat_ws(' ', p.data->>'luminaire', p.data->>'catalogue_number')), lower(%s)) > 0''',
-                    (manufacturer.strip(), model.strip()))
+                # photometries.file_id is a foreign key to photometry_files.id, so
+                # the join contributes no filtering and only adds work to this count.
+                cursor.execute(f'SELECT count(*) FROM photolab.photometries p{where_clause}', tuple(parameters))
                 return int(cursor.fetchone()[0])
     except psycopg.Error:
         raise DatabaseError('Cannot count catalogue records.') from None

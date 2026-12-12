@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import hashlib
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 from dataclasses import replace
 import os
 import json
+from collections import OrderedDict
 from pathlib import Path, PureWindowsPath
 from photolab.artifacts import artifact_root, read_source, ArtifactError
 from photolab.database import list_sources
@@ -16,7 +18,8 @@ from photolab.database import list_sources
 from photolab.analysis import (C_GRID, GAMMA_GRID, compare,
                                estimated_downward_lumens, find_similar,
                                shape_matrix)
-from photolab.database import DatabaseError, database_url, register_file_import
+from photolab.database import (DatabaseError, catalogue_data_revision, database_url,
+                               register_file_import)
 from photolab.database import list_catalogue, load_stored_photometries
 from photolab.indexing import rank_catalogue
 from photolab.ml_pipeline import HybridIndex, load_index
@@ -27,12 +30,28 @@ from photolab.parsers import PhotometryError, load_photometry
 from photolab.quality import assess_quality, rejected_file_report
 from photolab.product_labels import product_label
 from photolab.catalogue_controls import (BRAND_LIMIT, MAX_COMPARISON_FILES, add_to_comparison,
-                                         get_brands, get_count, invalidate_catalogue_cache, select_page)
+                                         catalogue_cache_revision, get_brands, get_count,
+                                         invalidate_catalogue_cache, select_page)
 
 
 APP_VERSION = "0.1"
 
+
+def _photometry_signature(item, source_sha256=None):
+    digest = hashlib.sha256()
+    for array in (item.c_angles, item.gamma_angles, item.intensity):
+        value = np.ascontiguousarray(array)
+        digest.update(str(value.dtype).encode('ascii'))
+        digest.update(np.asarray(value.shape, dtype='<i8').tobytes())
+        digest.update(value.tobytes())
+    for value in (item.filename, item.format, item.manufacturer, item.luminaire,
+                  item.symmetry, item.unit, item.to_cd, item.catalogue_number, source_sha256):
+        digest.update(repr(value).encode('utf-8'))
+        digest.update(b'\0')
+    return digest.hexdigest()
+
 st.set_page_config(page_title="PhotometryLab | Photometric Analysis", page_icon="💡", layout="wide")
+session_state = getattr(st, 'session_state', {})
 
 st.title("💡 PhotometryLab")
 st.caption("Research version 0.1 · IES and LDT comparison · All calculations run locally")
@@ -75,16 +94,27 @@ for upload in files or []:
 
 parsed = []
 quality_reports = []
+parse_cache = session_state.setdefault('_photometry_parse_cache', OrderedDict())
 for name, content in payload.items():
-    try:
-        item = load_photometry(name, content)
+    cache_key = (name, reference_hashes[name])
+    cached = parse_cache.get(cache_key)
+    if cached is None:
+        try:
+            item = load_photometry(name, content)
+            cached = (item, assess_quality(item))
+        except PhotometryError as error:
+            cached = (None, rejected_file_report(name, str(error)))
+        parse_cache[cache_key] = cached
+    else:
+        parse_cache.move_to_end(cache_key)
+    item, report = cached
+    if item is not None:
         parsed.append(item)
-        quality_reports.append(assess_quality(item))
-    except PhotometryError as error:
-        quality_reports.append(rejected_file_report(name, str(error)))
+    quality_reports.append(report)
+while len(parse_cache) > 16:
+    parse_cache.popitem(last=False)
 
 with st.sidebar:
-    session_state = getattr(st, 'session_state', {})
     selected_catalogue = session_state.setdefault('selected_catalogue_files', {})
     browse_catalogue = st.checkbox("Browse saved catalogue", value=False, key="browse_catalogue")
     if browse_catalogue:
@@ -237,91 +267,93 @@ with t0:
     saved_message = session_state.pop('main_catalogue_message', None)
     if saved_message:
         st.success(saved_message)
-    try:
-        if st.button('Refresh saved catalogue', key='main_refresh_catalogue'):
-            invalidate_catalogue_cache()
-        main_url = database_url()
-        main_brand_search = st.text_input('Find manufacturer in catalogue', key='main_brand_search')
-        main_brands = get_brands(main_url, main_brand_search)
-        if len(main_brands) == BRAND_LIMIT:
-            st.caption('Showing the first 500 manufacturers. Refine the search to find others.')
-        if main_brand_search.strip() and not main_brands:
-            st.info('No manufacturers match the search. Clear it to see the full list.')
-        main_brand = st.selectbox('Catalogue manufacturer', [None, *main_brands],
-            key='main_catalogue_brand', format_func=lambda brand: brand if brand is not None else 'All manufacturers')
-        main_model = st.text_input('Catalogue number or model', key='main_catalogue_model')
-        main_total = get_count(main_url, main_brand or '', main_model)
-        st.caption(f'{main_total:,} matching photometry file(s).')
-        catalogue_page_main = select_page(st, main_total, key=f'main_page_{main_brand}_{main_model}')
-        main_rows = list_catalogue(main_url, manufacturer=main_brand or '',
-                                   manufacturer_exact=bool(main_brand), model=main_model,
-                                   limit=50, offset=(int(catalogue_page_main) - 1) * 50)
-        if main_rows:
-            st.dataframe(pd.DataFrame([{
-                'ID': row['file_id'], 'Brand': row['manufacturer'],
-                'Catalogue / model': row.get('catalogue_number') or row['model'] or 'Unavailable',
-                'Format': row['format'],
-            } for row in main_rows]), width='stretch', hide_index=True)
-            main_choices = {row['file_id']: row for row in main_rows}
-            main_selected = st.multiselect('Choose saved luminaires on this catalogue page', list(main_choices),
-                key=f'main_choose_{main_brand}_{main_model}_{catalogue_page_main}',
-                format_func=lambda file_id: f"#{file_id} · {main_choices[file_id]['manufacturer']} · "
-                    f"{main_choices[file_id].get('catalogue_number') or main_choices[file_id]['model'] or 'Unavailable'}")
-            if st.button('Add selected catalogue files to comparison', key='main_add_catalogue'):
-                try:
-                    added = add_to_comparison(selected_catalogue, main_selected, main_choices)
-                    session_state['select_catalogue_reference'] = main_selected[0]
-                    session_state['main_catalogue_message'] = f'{added} saved file(s) added to the comparison set.'
-                    st.rerun()
-                except ValueError as error:
-                    st.warning(str(error))
-            st.caption('Select up to 20 saved photometry files. Selection persists across pages and sidebar filters. '
-                       'Only files that pass quality checks are available for comparison. '
-                       'Each IES and LDT remains a separate entry.')
-            main_file = st.selectbox('Saved photometry details', list(main_choices),
-                format_func=lambda key: f"#{key} · {main_choices[key]['manufacturer']} · "
-                                        f"{main_choices[key].get('catalogue_number') or main_choices[key]['model'] or 'Unavailable'}",
-                key='catalogue_main_file')
-            st.caption(f"Original filename: {main_choices[main_file]['filename']}")
-            if st.button('Add this luminaire to analysis', key='main_add_displayed'):
-                try:
-                    added = add_to_comparison(selected_catalogue, [main_file], main_choices)
-                    session_state['select_catalogue_reference'] = main_file
-                    session_state['main_catalogue_message'] = (
-                        'Luminaire added to your analysis set.' if added else
-                        'Luminaire is already in your analysis set.'
-                    )
-                    st.rerun()
-                except ValueError as error:
-                    st.warning(str(error))
-            if st.checkbox('Show associated ZIP assets', key='catalogue_assets'):
-                from photolab.zip_products import list_related_bundles, load_bundle, preview_image
-                try:
-                    bundles = list_related_bundles(database_url(), main_file)
-                    if not bundles:
-                        st.info('No ZIP bundle is linked to this file. Older imports remain accessible as photometry.')
-                    else:
-                        bundle_names = dict(bundles)
-                        selected_bundle = st.selectbox('Import bundle', list(bundle_names),
-                            format_func=lambda key: f"#{key} · {bundle_names[key]}")
-                        metadata, assets = load_bundle(database_url(), selected_bundle)
-                        st.dataframe(pd.DataFrame(assets).drop(columns=['sha256']), width='stretch', hide_index=True)
-                        if metadata is not None:
-                            with st.expander('Original JSON metadata'):
-                                st.json(metadata)
-                        pictures = [asset for asset in assets if asset['kind'] in ('jpg', 'png')]
-                        if pictures:
-                            photo_by_name = {asset['filename']: asset for asset in pictures}
-                            photo = st.selectbox('Product image', list(photo_by_name))
-                            st.image(preview_image(artifact_root(), photo_by_name[photo]), caption=photo)
-                        st.caption('ZIP group is based on archive path and filename; '
-                                   'it does not prove that IES and LDT describe identical photometry.')
-                except (DatabaseError, ArtifactError, OSError, ValueError) as error:
-                    st.warning(str(error))
-        else:
-            st.info('No saved photometry matches these filters on this page.')
-    except DatabaseError as error:
-        st.info(f'Catalogue unavailable: {error}')
+    if st.checkbox('Browse saved luminaires', value=False, key='main_catalogue_browser'):
+        with st.container():
+            try:
+                if st.button('Refresh saved catalogue', key='main_refresh_catalogue'):
+                    invalidate_catalogue_cache()
+                main_url = database_url()
+                main_brand_search = st.text_input('Find manufacturer in catalogue', key='main_brand_search')
+                main_brands = get_brands(main_url, main_brand_search)
+                if len(main_brands) == BRAND_LIMIT:
+                    st.caption('Showing the first 500 manufacturers. Refine the search to find others.')
+                if main_brand_search.strip() and not main_brands:
+                    st.info('No manufacturers match the search. Clear it to see the full list.')
+                main_brand = st.selectbox('Catalogue manufacturer', [None, *main_brands],
+                    key='main_catalogue_brand', format_func=lambda brand: brand if brand is not None else 'All manufacturers')
+                main_model = st.text_input('Catalogue number or model', key='main_catalogue_model')
+                main_total = get_count(main_url, main_brand or '', main_model)
+                st.caption(f'{main_total:,} matching photometry file(s).')
+                catalogue_page_main = select_page(st, main_total, key=f'main_page_{main_brand}_{main_model}')
+                main_rows = list_catalogue(main_url, manufacturer=main_brand or '',
+                                           manufacturer_exact=bool(main_brand), model=main_model,
+                                           limit=50, offset=(int(catalogue_page_main) - 1) * 50)
+                if main_rows:
+                    st.dataframe(pd.DataFrame([{
+                        'ID': row['file_id'], 'Brand': row['manufacturer'],
+                        'Catalogue / model': row.get('catalogue_number') or row['model'] or 'Unavailable',
+                        'Format': row['format'],
+                    } for row in main_rows]), width='stretch', hide_index=True)
+                    main_choices = {row['file_id']: row for row in main_rows}
+                    main_selected = st.multiselect('Choose saved luminaires on this catalogue page', list(main_choices),
+                        key=f'main_choose_{main_brand}_{main_model}_{catalogue_page_main}',
+                        format_func=lambda file_id: f"#{file_id} · {main_choices[file_id]['manufacturer']} · "
+                            f"{main_choices[file_id].get('catalogue_number') or main_choices[file_id]['model'] or 'Unavailable'}")
+                    if st.button('Add selected catalogue files to comparison', key='main_add_catalogue'):
+                        try:
+                            added = add_to_comparison(selected_catalogue, main_selected, main_choices)
+                            session_state['select_catalogue_reference'] = main_selected[0]
+                            session_state['main_catalogue_message'] = f'{added} saved file(s) added to the comparison set.'
+                            st.rerun()
+                        except ValueError as error:
+                            st.warning(str(error))
+                    st.caption('Select up to 20 saved photometry files. Selection persists across pages and sidebar filters. '
+                               'Only files that pass quality checks are available for comparison. '
+                               'Each IES and LDT remains a separate entry.')
+                    main_file = st.selectbox('Saved photometry details', list(main_choices),
+                        format_func=lambda key: f"#{key} · {main_choices[key]['manufacturer']} · "
+                                                f"{main_choices[key].get('catalogue_number') or main_choices[key]['model'] or 'Unavailable'}",
+                        key='catalogue_main_file')
+                    st.caption(f"Original filename: {main_choices[main_file]['filename']}")
+                    if st.button('Add this luminaire to analysis', key='main_add_displayed'):
+                        try:
+                            added = add_to_comparison(selected_catalogue, [main_file], main_choices)
+                            session_state['select_catalogue_reference'] = main_file
+                            session_state['main_catalogue_message'] = (
+                                'Luminaire added to your analysis set.' if added else
+                                'Luminaire is already in your analysis set.'
+                            )
+                            st.rerun()
+                        except ValueError as error:
+                            st.warning(str(error))
+                    if st.checkbox('Show associated ZIP assets', key='catalogue_assets'):
+                        from photolab.zip_products import list_related_bundles, load_bundle, preview_image
+                        try:
+                            bundles = list_related_bundles(database_url(), main_file)
+                            if not bundles:
+                                st.info('No ZIP bundle is linked to this file. Older imports remain accessible as photometry.')
+                            else:
+                                bundle_names = dict(bundles)
+                                selected_bundle = st.selectbox('Import bundle', list(bundle_names),
+                                    format_func=lambda key: f"#{key} · {bundle_names[key]}")
+                                metadata, assets = load_bundle(database_url(), selected_bundle)
+                                st.dataframe(pd.DataFrame(assets).drop(columns=['sha256']), width='stretch', hide_index=True)
+                                if metadata is not None:
+                                    with st.expander('Original JSON metadata'):
+                                        st.json(metadata)
+                                pictures = [asset for asset in assets if asset['kind'] in ('jpg', 'png')]
+                                if pictures:
+                                    photo_by_name = {asset['filename']: asset for asset in pictures}
+                                    photo = st.selectbox('Product image', list(photo_by_name))
+                                    st.image(preview_image(artifact_root(), photo_by_name[photo]), caption=photo)
+                                st.caption('ZIP group is based on archive path and filename; '
+                                           'it does not prove that IES and LDT describe identical photometry.')
+                        except (DatabaseError, ArtifactError, OSError, ValueError) as error:
+                            st.warning(str(error))
+                else:
+                    st.info('No saved photometry matches these filters on this page.')
+            except DatabaseError as error:
+                st.info(f'Catalogue unavailable: {error}')
 
 with t4:
     st.header('3. Photometric diagnostics')
@@ -338,42 +370,83 @@ with t1:
             fourier_index_path = st.text_input('Fourier index directory', key='fourier_catalogue_index')
             fourier_model_path = st.text_input('Fourier model directory', key='fourier_catalogue_model')
             st.caption('Fixed pool: 2000 candidates. Results cover the saved export, which may be incomplete or out of date. Rotation is enabled.')
-        if st.button("Search indexed catalogue", key="search_indexed_catalogue"):
+        search_requested = st.button("Search indexed catalogue", key="search_indexed_catalogue")
+        cached_search = session_state.get('indexed_catalogue_search')
+        cache_key = None
+        search_url = None
+        if cached_search is not None or search_requested:
+            try:
+                search_url = database_url()
+                data_revision = catalogue_data_revision(search_url)
+                index_signature = None
+                if catalogue_method != 'LSH':
+                    from photolab.ml_catalogue_search import artifact_state_signature
+                    index_signature = artifact_state_signature(
+                        Path(fourier_index_path) if fourier_index_path.strip() else Path('.missing-index'),
+                        Path(fourier_model_path) if fourier_model_path.strip() else Path('.missing-model'),
+                    )
+                cache_key = (
+                    catalogue_method,
+                    _photometry_signature(ref, reference_hashes.get(ref.filename)),
+                    allow_rotation,
+                    hashlib.sha256(search_url.encode('utf-8')).hexdigest(),
+                    data_revision,
+                    catalogue_cache_revision(),
+                    fourier_index_path if catalogue_method != 'LSH' else None,
+                    fourier_model_path if catalogue_method != 'LSH' else None,
+                    index_signature,
+                )
+            except (DatabaseError, OSError, ValueError) as error:
+                st.error(str(error))
+                session_state.pop('indexed_catalogue_search', None)
+        if cached_search is not None and cache_key != cached_search['key']:
+            session_state.pop('indexed_catalogue_search', None)
+            cached_search = None
+        if search_requested and cache_key is not None:
             try:
                 if catalogue_method == 'LSH':
-                    catalogue_search = rank_catalogue(database_url(), ref, allow_rotation=allow_rotation,
+                    catalogue_search = rank_catalogue(search_url, ref, allow_rotation=allow_rotation,
                                                       reference_sha256=reference_hashes.get(ref.filename))
+                    index_manifest = None
                 else:
                     from pathlib import Path
                     from photolab.ml_catalogue_search import search as search_fourier_catalogue
                     if not fourier_index_path.strip() or not fourier_model_path.strip():
                         raise ValueError('Provide the Fourier index and model directories.')
                     catalogue_search, index_manifest = search_fourier_catalogue(
-                        database_url(), ref, Path(fourier_index_path), Path(fourier_model_path),
+                        search_url, ref, Path(fourier_index_path), Path(fourier_model_path),
                         reference_sha256=reference_hashes.get(ref.filename))
-                    st.caption(f"Saved export: {index_manifest['shapes']} unique shapes. Product metadata may be incomplete; similarity does not establish interchangeability.")
-                indexed_df = pd.DataFrame([{
-                    "Catalogue ID": file_id,
-                    "Candidate": score.filename,
-                    "Brand": score.manufacturer or "unavailable",
-                    "Catalogue number": score.catalogue_number or "unavailable",
-                    "Cosine (1 = identical)": round(score.cosine, 5),
-                    "RMSE (0 = identical)": round(score.rmse, 5),
-                    "Rotation [°]": score.rotation_deg,
-                } for file_id, score in catalogue_search.results])
-                if indexed_df.empty:
-                    st.info("No indexed candidates were found. Build features for the saved catalogue first.")
-                else:
-                    st.subheader("Indexed catalogue candidates")
-                    st.dataframe(indexed_df, width='stretch', hide_index=True)
-                    st.download_button("Download indexed catalogue CSV", indexed_df.to_csv(index=False, sep=";").encode("utf-8-sig"),
-                                       file_name="catalogue_ranking.csv", mime="text/csv")
-                    st.caption(
-                        f"Exact metrics were calculated for {catalogue_search.candidates_examined} candidates "
-                        "retrieved from the feature index. This is a candidate search, not an exhaustive scan of the full catalogue."
-                    )
+                cached_search = {'key': cache_key, 'result': catalogue_search, 'manifest': index_manifest}
+                session_state['indexed_catalogue_search'] = cached_search
             except (DatabaseError, OSError, ValueError) as error:
+                session_state.pop('indexed_catalogue_search', None)
                 st.error(str(error))
+                cached_search = None
+        if cached_search is not None and cache_key == cached_search['key']:
+            catalogue_search = cached_search['result']
+            index_manifest = cached_search['manifest']
+            if index_manifest is not None:
+                st.caption(f"Saved export: {index_manifest['shapes']} unique shapes. Product metadata may be incomplete; similarity does not establish interchangeability.")
+            indexed_df = pd.DataFrame([{
+                "Catalogue ID": file_id,
+                "Candidate": score.filename,
+                "Brand": score.manufacturer or "unavailable",
+                "Catalogue number": score.catalogue_number or "unavailable",
+                "Cosine (1 = identical)": round(score.cosine, 5),
+                "RMSE (0 = identical)": round(score.rmse, 5),
+                "Rotation [°]": score.rotation_deg,
+            } for file_id, score in catalogue_search.results])
+            if indexed_df.empty:
+                st.info("No indexed candidates were found. Build features for the saved catalogue first.")
+            else:
+                st.subheader("Indexed catalogue candidates")
+                st.dataframe(indexed_df, width='stretch', hide_index=True)
+                st.download_button("Download indexed catalogue CSV", indexed_df.to_csv(index=False, sep=";").encode("utf-8-sig"),
+                                   file_name="catalogue_ranking.csv", mime="text/csv")
+                st.caption(
+                    f"Exact metrics were calculated for {catalogue_search.candidates_examined} candidates "
+                    "retrieved from the feature index. This is a candidate search, not an exhaustive scan of the full catalogue."
+                )
     if ref is None or len(eligible) < 2:
         st.info("Local ranking requires at least two files with γ = 0–90° data. Indexed catalogue search works with one reference file.")
     else:
@@ -536,6 +609,7 @@ with tquality:
     elif st.button("Save uploaded files to PostgreSQL", type="primary"):
         saved_new = 0
         saved_duplicates = 0
+        catalogue_changed = False
         save_errors = []
         try:
             url = database_url()
@@ -556,6 +630,7 @@ with tquality:
                         source_root=artifact_root(),
                         source_description="Streamlit upload",
                     )
+                    catalogue_changed = True
                 except (DatabaseError, ValueError, OSError) as error:
                     save_errors.append(f"{original_name}: {error}")
                     continue
@@ -563,6 +638,8 @@ with tquality:
                     saved_duplicates += 1
                 else:
                     saved_new += 1
+        if catalogue_changed:
+            invalidate_catalogue_cache()
         if saved_new:
             st.success(f"Added {saved_new} new file(s) to the catalogue.")
         if saved_duplicates:

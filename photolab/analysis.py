@@ -75,9 +75,10 @@ def _angular_weights() -> np.ndarray:
     return w / w.sum()
 
 
-def weighted_shape_vector(item: Photometry) -> np.ndarray:
+def weighted_shape_vector(item: Photometry, sampled_shape: np.ndarray | None = None) -> np.ndarray:
     """Flattened shape vector weighted by the same solid angle as cosine/RMSE."""
-    return shape_matrix(item) * np.sqrt(_angular_weights())
+    shape = shape_matrix(item) if sampled_shape is None else sampled_shape
+    return shape * np.sqrt(_angular_weights())
 
 
 @dataclass
@@ -112,9 +113,60 @@ def compare(reference: Photometry, candidate: Photometry, allow_rotation: bool =
     return best
 
 
+def compare_many(reference: Photometry, candidates: Sequence[Photometry],
+                 allow_rotation: bool = True, *,
+                 candidate_shapes: Sequence[np.ndarray] | None = None) -> list[Similarity]:
+    """Compare a batch while sampling the reference and weights only once.
+
+    Rotation planes are gathered as one NumPy operation, then scored with the
+    same scalar reductions and tie rules used by :func:`compare`.
+    """
+    items = list(candidates)
+    if not items:
+        if candidate_shapes is not None and len(candidate_shapes) != 0:
+            raise ValueError("Candidate shape count does not match candidate count.")
+        return []
+    if candidate_shapes is not None and len(candidate_shapes) != len(items):
+        raise ValueError("Candidate shape count does not match candidate count.")
+    reference_shape = shape_matrix(reference)
+    weights = _angular_weights()
+    reference_norm = np.sqrt(np.sum(weights * reference_shape * reference_shape))
+    shifts = np.arange(len(C_GRID)) if allow_rotation else np.array([0])
+    plane_positions = np.arange(len(C_GRID))
+    results = []
+    shapes = list(candidate_shapes) if candidate_shapes is not None else [shape_matrix(item) for item in items]
+    if any(np.asarray(shape).shape != (len(C_GRID), len(GAMMA_GRID)) or not np.isfinite(shape).all()
+           for shape in shapes):
+        raise ValueError("Invalid precomputed candidate shape.")
+    for candidate, candidate_shape in zip(items, shapes):
+        if allow_rotation:
+            rotated = candidate_shape[(plane_positions[None, :] - shifts[:, None]) % len(C_GRID)]
+        else:
+            rotated = candidate_shape[None, :, :]
+        best_rmse: float | None = None
+        best_cosine = 0.0
+        best_rotation = 0
+        for shift_index, shape in enumerate(rotated):
+            candidate_norm = np.sqrt(np.sum(weights * shape * shape))
+            cosine_value = float(np.sum(weights * reference_shape * shape) /
+                                 (reference_norm * candidate_norm))
+            cosine = 1.0 if cosine_value > 1.0 else -1.0 if cosine_value < -1.0 else cosine_value
+            rmse = float(np.sqrt(np.sum(weights * (reference_shape - shape) ** 2)))
+            if best_rmse is None or rmse < best_rmse - 1e-12 or (
+                abs(rmse - best_rmse) <= 1e-12 and cosine > best_cosine + 1e-12
+            ):
+                best_rmse, best_cosine = rmse, cosine
+                best_rotation = int(C_GRID[shifts[shift_index]])
+        assert best_rmse is not None
+        results.append(Similarity(candidate.filename, best_cosine, best_rmse, best_rotation,
+                                  candidate.manufacturer, candidate.catalogue_number))
+    return results
+
+
 def find_similar(reference: Photometry, candidates: Sequence[Photometry],
                  allow_rotation: bool = True) -> list[Similarity]:
-    results = [compare(reference, c, allow_rotation) for c in candidates if c.filename != reference.filename]
+    eligible = [candidate for candidate in candidates if candidate.filename != reference.filename]
+    results = compare_many(reference, eligible, allow_rotation)
     return sorted(results, key=lambda x: (x.rmse, -x.cosine, x.filename))
 
 

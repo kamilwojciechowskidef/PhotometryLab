@@ -120,12 +120,19 @@ def test_search_reranks_exactly_and_rejects_stale_database(monkeypatch, tmp_path
     expected = {i: (features[i].digest, str(i), None, None) for i in items}
     monkeypatch.setattr('photolab.ml_catalogue_search.select_candidates',
                         lambda *a, **k: ([2, 1], expected, {'shapes': 2}))
+    class Cursor:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def execute(self, statement, params): self.ids = params[1]
+        def fetchall(self):
+            return [(i, records[i]['sha256'], records[i]['quality_status'], 1,
+                     records[i]['photometry'], records[i]['feature_digest'],
+                     records[i]['feature_vector'], None, None) for i in self.ids]
     class Connection:
         def __enter__(self): return self
         def __exit__(self, *args): return False
+        def cursor(self): return Cursor()
     monkeypatch.setattr('photolab.ml_catalogue_search.psycopg.connect', lambda *a, **k: Connection())
-    monkeypatch.setattr('photolab.ml_catalogue_search.read_records', lambda *a: records)
-    monkeypatch.setattr('photolab.ml_catalogue_search.load_product_keys', lambda *a: [(None, None), (None, None)])
     result, _ = search('unused', reference, tmp_path, tmp_path)
     assert [i for i, _ in result.results] == [1, 2]
     assert result.results[0][1].rmse == pytest.approx(0, abs=1e-8)
