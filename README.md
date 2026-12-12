@@ -2,9 +2,25 @@
 
 A prototype application developed for a master's thesis: **“Comparative analysis of photometric files from different manufacturers using artificial intelligence and the implementation of an original software tool.”**
 
+**Zamrożona wersja PhotometryLab (12.12.2026):** odbiór techniczny i użytkowy zakończony; wersja `v1.0.0-thesis` na gałęzi integracyjnej. Zapisane grupowanie MiniBatchKMeans/Fourier-PCA-32 i eksploracyjna punktacja Isolation Forest są w aplikacji. Klastery mają wspólne ID 0–7 w UI i CLI, a status jakości danych jest niezależny od nietypowości statystycznej. Raport wyników: [docs/ML_FINAL_RESULTS.md](docs/ML_FINAL_RESULTS.md). Instrukcja modeli i CLI: [docs/ML_DEPLOYMENT.md](docs/ML_DEPLOYMENT.md). Procedura demonstracji i ochrona ocen: [docs/DEFENSE_DEMO.md](docs/DEFENSE_DEMO.md). Opis zamrożenia: [docs/APP_FREEZE_CANDIDATE.md](docs/APP_FREEZE_CANDIDATE.md).
+
+**Status badań:** Fourier-PCA-32 z dokładnym rankingiem jest zamrożonym kandydatem wyszukiwania dla lokalnej aplikacji badawczej; nie potwierdza zamienności produktów i nie jest certyfikowanym doborem opraw. Przykłady z `pca32-v5` opisują historyczny eksperyment z ryzykiem przecieku podobnych kształtów po obrocie; są dostępne wyłącznie w archiwum.
+
+Indeks źródłowy PCA-16 użyty przez badany Fourier-PCA-32 może być ładowany w obecnym kodzie tylko na podstawie ściśle ograniczonego, sprawdzonego dopuszczenia wersji. Jego identyfikator, sumy i ograniczenia opisuje [audyt techniczny](docs/ML_TECHNICAL_AUDIT_20261209.md).
+
 Lokalny ekran oceny par: `.venv\Scripts\python.exe -m streamlit run review_app.py`. Pozwala wybrać pilotaż lub oddzielną próbę testową, korzysta z lokalnej bazy PostgreSQL i zapisuje oceny każdego zbioru osobno; szczegóły w [protokole ML](docs/ML_PROTOCOL.md).
 
+Nowa zaślepiona próba ekspercka, o ile istnieją lokalne zweryfikowane pliki `benchmark/ml_expert_v1/`, jest dostępna w tym samym ekranie jako „Nowa ocena ekspercka — 500 par”. Każdy oceniający podaje inny kod (1–32 litery ASCII, cyfry, `_` lub `-`; wielkość liter nie rozróżnia kodów); kolejne wersje jego ocen trafiają do osobnego katalogu `ratings_<kod>/`. Kod należy zachować przy wznowieniu pracy. Metody i wyniki doboru nie są pokazywane, a ekran sprawdza każdą parę względem migawki przed wyświetleniem. Nie należy przenosić lub publikować prywatnych plików próby bez potrzeby.
+
+Jeśli ekran uruchamiany jest z osobnego katalogu integracyjnego, można wskazać istniejącą konfigurację bez kopiowania sekretów: `$env:PHOTOLAB_REVIEW_ENV_FILE = (Resolve-Path ..\PhotometryLab\.env).Path`, a następnie `..\PhotometryLab\.venv\Scripts\python.exe -m streamlit run review_app.py`. Instrukcja zakłada sąsiednie katalogi `PhotometryLab` i `PhotometryLab-integration` oraz istniejącą lokalną bazę.
+
 Eksport cech ML w partiach: `.venv\Scripts\python.exe -m photolab.ml_export --output experiments\runs\export-pilot --batch-size 250 --max-files 1000`. Zapisuje deduplikowane wektory `.npy`, metadane JSONL i manifest; katalog wyjściowy musi być nowy. Domyślny limit obejmuje 10 000 pierwszych zakwalifikowanych plików według ID, więc nie jest próbą reprezentatywną. `--max-files 0` oznacza pełny katalog i wymaga wcześniejszego oszacowania kosztu. Wynik pilota i ograniczenia: [dziennik eksperymentów](docs/ML_EXPERIMENTS.md).
+
+CLI eksportu korzysta z transakcji PostgreSQL `REPEATABLE READ READ ONLY`. Manifest zapisuje liczbę kwalifikujących się plików, cech i fotometrii w tej migawce; dla pełnego eksportu sprawdza liczbę przeskanowanych rekordów. `--env-file <ścieżka>` wskazuje konfigurację bez kopiowania sekretów. Brak manifestu oznacza niedokończony eksport. Odczyt jest ograniczony do istniejących cech o poprawnym statusie jakości; manifest ujawnia liczbę brakujących cech lub fotometrii, lecz sam nie sprawdza oryginalnych bajtów plików.
+
+Partiową budowę indeksu zamrożonego Fourier-PCA-32 z deduplikowanego eksportu zapewnia `python -m photolab.ml_catalogue_index --source <eksport-treningowy> --split <podział> --artifact <artefakt-pca> --fourier <model-fourier> --catalogue <eksport-katalogu> --output <nowy-katalog>`. Sprawdza pochodzenie modelu, sumy eksportu i unikalność rekordów; manifest wyniku powstaje dopiero po zakończeniu. Indeks dotyczy stanu i zakresu przekazanego eksportu, a nie automatycznie całej aktualnej bazy.
+
+Eksperymentalne wyszukiwanie w tym indeksie jest dostępne w sekcji rankingu aplikacji po wybraniu `Fourier-PCA-32 (experimental)` i podaniu katalogów indeksu i modelu, lub w CLI: `python -m photolab.ml_catalogue_search <plik.ies> --index <katalog-indeksu> --fourier <katalog-modelu> --env-file <plik-konfiguracji>`. Kandydaci są filtrowani przed stałym limitem 2000 i szeregowani przez dokładne porównanie z obrotami; bieżące dane wybranych kandydatów są kontrolowane względem indeksu, a wykryta zmiana przerywa wyszukiwanie. Brak lub niespójność metadanych produktu ogranicza filtr wariantów. Kontrola kandydatów nie sprawdza aktualności całej bazy ani rekordów, których nie ma w eksporcie; podobieństwo nie potwierdza zamienności opraw. Wyniki i pomiar kontrolny: [dziennik](docs/ML_EXPERIMENTS.md).
 
 Rozproszona próbka z całego zakresu ID: `.venv\Scripts\python.exe -m photolab.ml_export --output experiments\runs\export-strata --strata 32 --files-per-stratum 500`. W każdym z 32 równych przedziałów ID wybiera deterministycznie 500 zakwalifikowanych plików według skrótu ID; `--max-files` nie obowiązuje w tym trybie. Nie jest to losowanie warstwowe według producenta ani dowód reprezentatywności wszystkich kształtów. Wyniki większej próby są w [dzienniku eksperymentów](docs/ML_EXPERIMENTS.md).
 
@@ -50,11 +66,17 @@ Nowy plik można sprawdzić w zapisanym indeksie bez ponownego treningu: `.venv\
 
 Audyt metadanych, ryzyka podobnych kształtów między treningiem a walidacją oraz udziałów formatów i jakości względem zakwalifikowanych rekordów katalogu: `.venv\Scripts\python.exe -m photolab.ml_sample_audit --artifact experiments\runs\pca32-v5 --output experiments\runs\pca32-v5\population_audit.json`. Wyniki i ograniczenia opisuje [postęp specyfikacji ML](docs/ML_SPEC_PROGRESS.md).
 
-The application has a Polish interface and runs **locally**. It requires no account or external API. It imports IES (.ies) and EULUMDAT (.ldt) files, aligns luminous intensity distributions, displays similarity rankings and visualizations, and includes an experimental PCA, KMeans, and Isolation Forest module.
+The application has an English interface and runs **locally**. It requires no account or external API. It imports IES (.ies) and EULUMDAT (.ldt) files, aligns luminous intensity distributions, displays similarity rankings and visualizations, and includes saved MiniBatchKMeans clustering and Isolation Forest unusualness results.
 
 **Similarity in distribution shape does not establish luminaire equivalence.** PhotometryLab is a research prototype. It is not certified lighting design software or an automated replacement selection system.
 
 ## Project documentation
+
+Instrukcja odtworzenia zapisanych modeli grupowania i anomalii, pełnego scoringu,
+checkpointów oraz uruchomienia sekcji ML znajduje się w
+[docs/ML_DEPLOYMENT.md](docs/ML_DEPLOYMENT.md). Punktacja anomalii oznacza
+statystyczną nietypowość; syntetyczny próg nie ustala błędu ani nie zmienia
+raportu jakości.
 
 Interfejs prowadzi przez jedną stronę: katalog lub upload, jakość wybranej
 oprawy, diagnostykę, porównanie oraz eksperymentalną eksplorację ML. Wybrana
@@ -92,6 +114,15 @@ Przygotowany worker importu ZIP z podfolderów i punktem wznowienia opisano w
 [dokumentacji importu](docs/BULK_IMPORT.md); wymaga migracji `006`.
 Ponowny import może uzupełnić wynik dla wcześniej odrzuconego pliku, który
 odczytuje nowszy parser; nie nadpisuje istniejącej zapisanej fotometrii.
+Przy ponownym imporcie cechy nie są tworzone z nowego odczytu: indeksowanie
+uzupełnia je na podstawie zapisanej fotometrii. Istniejące dane wymagają osobnej
+kontrolowanej migracji po zmianie parsera. Dla LDT przeliczenie bezwzględne
+wykorzystuje łączny strumień pojedynczego zestawu; dla wielu zestawów pozostaje
+niedostępne. Niezerowe, niejednostkowe współczynniki balastu IES wymagają
+weryfikacji i wyłączają wartości bezwzględne.
+Procedurę kontrolowanego ponownego przetwarzania opisuje
+[instrukcja migracji danych](docs/REPROCESSING_PL.md), wraz z wynikami kontroli
+lokalnego katalogu z 8 grudnia 2026 r. i ograniczeniami niezależnej walidacji.
 
 `Catalogue and data quality` zawiera read-only podgląd domyślnego checkpointu workera ZIP;
 znaczenie liczników i ograniczenia opisuje [import wsadowy](docs/BULK_IMPORT.md).

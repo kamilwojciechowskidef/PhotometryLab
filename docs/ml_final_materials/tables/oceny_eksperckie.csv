@@ -1,0 +1,4 @@
+﻿Metoda;Pozycje top-10 ocenione (n);Zapytania z ocenami top-10 (n);Średnia ocena obserwowanych pozycji top-10 (0–3);Bootstrap 2,5%;Bootstrap 97,5%
+Ranking klasyczny;224;48;2,55555555556;2,36736111111;2,73125
+Fourier-PCA-32;224;48;2,55555555556;2,36735243056;2,73055555556
+LSH;172;48;2,36527777778;2,12499131944;2,58785590278

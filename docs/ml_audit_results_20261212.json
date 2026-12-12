@@ -1,0 +1,78 @@
+{
+  "audit_date": "2026-12-12",
+  "continuation_from": "0b24f29",
+  "branch": "integration/ml-audit-20261208",
+  "private_artifacts_stay_local": true,
+  "anomaly": {
+    "old_results_status": "invalidated: perturbations used sqrt(sin(gamma)), about 20.7429x the correct normalized angular weights; angular perturbation shifted the C axis rather than gamma",
+    "protocol_sha256": "e246fba66b9978a8160b987c242f1b35a54803f31bfe96af205fe596fe57106d",
+    "source_sha256": "93ade6e6ba8ced3f5a7878e1c09af7f731cafbd296a8798ed86a600d46a5e59d",
+    "source_count": 12000,
+    "split_roots": {"train": 7104, "tune": 2351, "test": 2545},
+    "groups": 5957,
+    "split_groups": {"train": 3574, "tune": 1191, "test": 1192},
+    "weight_policy": "sqrt(analysis._angular_weights()); gamma=0 unrecoverable and zero; common normalization on clean and synthetic rows",
+    "configuration": {
+      "seed": 20261215,
+      "group_rule": "36 C rotations, shape radius 0.0001",
+      "split": "GroupShuffleSplit 60/20/20; split seed 20261215 and second split seed 20261216",
+      "corruption_types": ["local_jump", "noise", "dropout", "angular_inconsistency"],
+      "severity_levels": [1, 2, 3],
+      "tune_variant_seed": 20261226,
+      "test_variant_seed": 20261227,
+      "isolation_forest": {"n_estimators":200,"contamination":"auto","n_jobs":1},
+      "lof": {"n_neighbors":20,"contamination":"auto","n_jobs":1,"held_out_mode":"novelty"},
+      "pca": {"components":32,"svd_solver":"randomized","fit_rows":"normal train only"},
+      "versions": {"python":"3.12.16","numpy":"2.5.5","scikit_learn":"1.9.1"}
+    },
+    "threshold_selection": "tune only; six configurations fixed before test; test used once",
+    "selected_on_tune": "Isolation Forest / Fourier-PCA-32",
+    "results_sha256": "0882a2ef70614d37e33222ca3f769fdaa1916221c78a8a7a7b9efbf4b6ed7065",
+    "results": [
+      {"representation":"weighted684","method":"Isolation Forest","roc_auc":0.669183,"average_precision":0.609224,"precision":0.588360,"recall":0.869941,"f1":0.701966,"fit_seconds":0.401779,"score_seconds":0.147650},
+      {"representation":"weighted684","method":"LOF novelty","roc_auc":0.713320,"average_precision":0.649489,"precision":0.655102,"recall":0.756778,"f1":0.702279,"fit_seconds":0.522960,"score_seconds":0.278078},
+      {"representation":"pca32","method":"Isolation Forest","roc_auc":0.660503,"average_precision":0.638409,"precision":0.552299,"recall":0.910806,"f1":0.687630,"fit_seconds":0.361199,"score_seconds":0.080483},
+      {"representation":"pca32","method":"LOF novelty","roc_auc":0.674827,"average_precision":0.615958,"precision":0.564447,"recall":0.875835,"f1":0.686480,"fit_seconds":0.107838,"score_seconds":0.068829},
+      {"representation":"fourier_pca32","method":"Isolation Forest","roc_auc":0.718046,"average_precision":0.650841,"precision":0.606404,"recall":0.944990,"f1":0.738750,"fit_seconds":0.306262,"score_seconds":0.084613},
+      {"representation":"fourier_pca32","method":"LOF novelty","roc_auc":0.632247,"average_precision":0.567250,"precision":0.570488,"recall":0.885658,"f1":0.693966,"fit_seconds":0.091989,"score_seconds":0.062796}
+    ],
+    "limitation": "Synthetic balanced perturbations on one 12k catalogue sample; performance does not establish real-world photometric error detection or anomaly prevalence."
+  },
+  "clustering": {
+    "source_sha256": "93ade6e6ba8ced3f5a7878e1c09af7f731cafbd296a8798ed86a600d46a5e59d",
+    "raw_report_sha256": "3b0c70b16b4a942b28f1d04ff514ccf718b8723ec9864da5f2b501bd2b0909c1",
+    "summary_csv_sha256": "d4ea96d5bffe1b7e6b68a2026b26f17f41e79415b78f266cf87ec52320bf2703",
+    "ari_audit_sha256": "25db02a59d8487ca5f8a521cd4a919117de1aac10d3606523c99924207ac6cb8",
+    "finding": "Raw repeated-seed ARI arrays match MiniBatchKMeans, not KMeans; summary copied MiniBatch mean into both rows.",
+    "configuration": {"seed":20261212,"replicate_seeds":[20261213,20261214,20261215],"clusters":8,"kmeans_n_init":10,"minibatch_n_init":3,"minibatch_batch_size":1024,"subsample_fraction":0.8,"subsample_rng_seeds":[20261213,20261214,20261215],"subsample_estimator_seed":20261212,"ari_scope":"shared IDs only"},
+    "ari_means": [
+      {"representation":"weighted684","kmeans_seed":0.810787,"kmeans_subsample80":0.794327,"minibatch_seed":0.674432,"minibatch_subsample80":0.627618},
+      {"representation":"pca32","kmeans_seed":0.928826,"kmeans_subsample80":0.854882,"minibatch_seed":0.682514,"minibatch_subsample80":0.694731},
+      {"representation":"fourier_pca32","kmeans_seed":0.943068,"kmeans_subsample80":0.920477,"minibatch_seed":0.837156,"minibatch_subsample80":0.661603}
+    ],
+    "scope": "ARI fits only; no rerun of silhouette, cluster assignments or full-catalogue assignment"
+  },
+  "expert_rating_and_autoencoder_audit": {
+    "v500_v501_identical": true,
+    "ratings_sha256": "89d490f42cd98938946d15ab6ffc653c81f1da3096e57aa80707ea55d88fb698",
+    "pair_count_and_coverage": 500,
+    "embedding_coverage": {"pca32":500,"fourier_pca32":500,"autoencoder32":500},
+    "pool_membership_counts": {"classic_top10":224,"fourier_top10":224,"fourier_pool2000":300,"lsh_top10":172,"lsh_pool2000":208},
+    "measured_candidate_pool_per_method": {"queries":50,"min":2000,"median":2000,"max":2000},
+    "expert_metric_coverage": {"pairs":500,"queries_with_defined_spearman_per_embedding":50},
+    "audit_sha256": "73ae159e2c155e934b8f73949eb027fa455a4f7e57c457ae42e2394ad3dd3ab6",
+    "rating_rows_or_manufacturer_data_included": false
+  },
+  "reproduction_commands": [
+    "python -m photolab.ml_anomaly_benchmark --source benchmark/clustering-20261212/representations.npz --output benchmark/anomaly-corrected-final-20261212 --prepare",
+    "python -m photolab.ml_anomaly_benchmark --source benchmark/anomaly-corrected-final-20261212/roots.npz --output benchmark/anomaly-corrected-final-20261212/corrected-run",
+    "python -m photolab.ml_clustering_study --source benchmark/clustering-20261212/representations.npz --raw-dir benchmark/clustering-20261212 --output benchmark/clustering-20261212/ari-audit-final.json",
+    "python -m photolab.ml_autoencoder_audit --expert-dir benchmark/ml_expert_v1 --study-dir benchmark/autoencoder-study-20261212 --output benchmark/autoencoder-study-20261212/audit.json"
+  ],
+  "artifact_sha256": {
+    "anomaly_roots.npz":"a1989c2386130ce946b1211f493beaa11c7254c43611b18c51739bc5a7b59c3d",
+    "anomaly_tune_data.npz":"3c93063bb621768e69703f94228b81c4c39e52ab6f2eb6faec925c3dabf215c4",
+    "anomaly_test_data.npz":"9c828c73ad05c18fbe9d0c186e83351984daf5e0afac4e90eba726483573d447",
+    "autoencoder_report.json":"d94e9cbf59c9f45cd09df84c534978cdefeb716af649b97917375e2b1767784e"
+  }
+}

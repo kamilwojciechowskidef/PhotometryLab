@@ -1,5 +1,11 @@
 # Plan rozwoju PhotometryLab
 
+Aktualny harmonogram projektu i badań do 27 grudnia 2026 znajduje się w [planie ML](ML_ROADMAP.md); starsze daty i zadania poniżej są historyczne.
+
+10 grudnia: powstał partiowy generator indeksu Fourier oraz eksperymentalna ścieżka wyszukiwania w aplikacji i CLI; pełny eksport, kontrola aktualności całego katalogu i szersza weryfikacja pozostają zadaniami otwartymi.
+
+12 grudnia: wykonano spójny pełny eksport kwalifikujących się rekordów, zbudowano indeks 441 413 unikalnych kształtów i sprawdzono metadane wszystkich reprezentantów wobec bazy. Zakres kontroli i jej ograniczenia opisuje [dziennik](ML_EXPERIMENTS.md).
+
 Nowa specyfikacja ML: [ML_SPEC_AGENT.md](../ML_SPEC_AGENT.md). Pierwszy przyrost offline PCA, hybrydowego rankingu, KMeans/HDBSCAN/Isolation Forest/LOF i pomiarów na 2000 kształtach opisano w [ML_SPEC_PROGRESS.md](ML_SPEC_PROGRESS.md). Trening całego katalogu, niezależna ocena klastrów i anomalii oraz pełna integracja wyników ML z UI pozostają otwarte; dashboard ma już podgląd rankingu z próbnego indeksu.
 
 Po scaleniu dashboardu z `main` artefakt PCA przebudowano do wersji lokalnej `pca32-v4` zgodnej z aktualnym kontraktem. Pierwszą ocenę stabilności KMeans i HDBSCAN zapisano w [ML_SPEC_PROGRESS.md](ML_SPEC_PROGRESS.md); interpretacja fotometryczna grup pozostaje otwarta.
@@ -146,3 +152,24 @@ pozostają do wykonania.
 ## Notatka dla agenta
 
 Nie zaczynaj fazy P3 od trenowania „zaawansowanej AI” na ośmiu próbkach `DEMO_*`. Największy zysk na tym etapie przyniesie rzetelna walidacja P0 i porządek w zbiorze P1.
+# Audyt techniczny 2026-12-07
+
+Poprawiono przeliczenie pojedynczego zestawu LDT, zabezpieczono niejednostkowe
+współczynniki IES, stan nawigacji ocen, zerową normę, wykluczenie SHA-256
+referencji i spójność nowych cech przy ponownym imporcie. Istniejące dane nie
+zostały zmigrowane. Pozostają do wykonania kontrolowana migracja i weryfikacja
+pozostałych ustaleń audytu, w tym testy na niezależnych danych producentów,
+badania przecieku, recall i wydajności oraz walidacja konwencji formatów.
+
+Audyt integracyjny z 9 grudnia 2026, obejmujący zgodność 11 211 cech, oryginałów i ograniczenia danych bezwzględnych, opisuje [raport techniczny](ML_TECHNICAL_AUDIT_20261209.md). Jeden konkretny historyczny indeks źródłowy dopuszczono na podstawie kontroli sum kodu i plików; pozostałych artefaktów to dopuszczenie nie obejmuje.
+
+## Stan końcowy PhotometryLab ML — 12 grudnia 2026
+
+Etapy badań i integracji ML zostały wykonane. Końcowe źródło wyników, tabela mapowania materiałów do rozdziałów 5–8, ograniczenia i status testów znajduje się w [ML_FINAL_RESULTS.md](ML_FINAL_RESULTS.md). Zamrożony kandydat aplikacji i kryteria odbioru opisano w [APP_FREEZE_CANDIDATE.md](APP_FREEZE_CANDIDATE.md). Dalsze zmiany do 27 grudnia ograniczyć do korekt wykrytych w regresji, kontroli naukowej tekstu oraz problemów blokujących uruchomienie. Nie uruchamiać nowych eksperymentów ani nie zmieniać zakresu.
+
+## Odbiór techniczny i demonstracja — 12 grudnia 2026
+
+- [x] Ujednolicić ID klastrów 0–7 w interfejsie i CLI.
+- [x] Ujednolicić język sekcji ML z resztą anglojęzycznego UI; zachować rozdzielenie jakości i nietypowości.
+- [x] Dodać procedurę demonstracji na obronie oraz zasady ochrony ocen indywidualnych: [DEFENSE_DEMO.md](DEFENSE_DEMO.md).
+- [x] Końcowa regresja i testy ścieżek brakujących modeli, indeksu oraz niedostępnego katalogu: 362 testy zaliczone.

@@ -1,0 +1,3 @@
+﻿Przepływ;Liczba zapytań (n);Mediana czasu (s);p95 (s);Maksimum (s);Uwagi
+Ranking klasyczny, pełna fotometria;20;98,322;119,108;121,066;"Read-only; jeden lokalny przebieg"
+Fourier-PCA-32, pula 2000;20;2,079;2,996;3,034;"Odrębny przebieg; cache i kolejność różne"

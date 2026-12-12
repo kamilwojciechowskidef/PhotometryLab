@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-labelledby="title desc">
+<title id="title">Rozkład 500 ocen eksperckich</title><desc id="desc">Liczba ocenionych par (n); wartości w legendzie, etykiety serii i kategorie opisane na wykresie.</desc>
+<rect width="100%" height="100%" fill="white"/>
+<text x="320" y="42" font-family="Arial,sans-serif" font-size="25" font-weight="bold" fill="#142333">Rozkład 500 ocen eksperckich</text>
+<line x1="320.0" y1="88" x2="320.0" y2="435" stroke="#d9e1ea"/>
+<text x="320.0" y="459" text-anchor="middle" font-family="Arial" font-size="15" fill="#526170">0</text>
+<line x1="482.0" y1="88" x2="482.0" y2="435" stroke="#d9e1ea"/>
+<text x="482.0" y="459" text-anchor="middle" font-family="Arial" font-size="15" fill="#526170">50</text>
+<line x1="644.0" y1="88" x2="644.0" y2="435" stroke="#d9e1ea"/>
+<text x="644.0" y="459" text-anchor="middle" font-family="Arial" font-size="15" fill="#526170">100</text>
+<line x1="806.0" y1="88" x2="806.0" y2="435" stroke="#d9e1ea"/>
+<text x="806.0" y="459" text-anchor="middle" font-family="Arial" font-size="15" fill="#526170">150</text>
+<line x1="968.0" y1="88" x2="968.0" y2="435" stroke="#d9e1ea"/>
+<text x="968.0" y="459" text-anchor="middle" font-family="Arial" font-size="15" fill="#526170">200</text>
+<line x1="1130.0" y1="88" x2="1130.0" y2="435" stroke="#d9e1ea"/>
+<text x="1130.0" y="459" text-anchor="middle" font-family="Arial" font-size="15" fill="#526170">250</text>
+<text x="308" y="136.4" text-anchor="end" font-family="Arial" font-size="17" fill="#1f2937">0</text>
+<rect x="320" y="131.4" width="476.3" height="24.0" rx="3" fill="#21618c"/>
+<text x="803.3" y="152.4" font-family="Arial" font-size="15" fill="#263645">147</text>
+<text x="308" y="223.1" text-anchor="end" font-family="Arial" font-size="17" fill="#1f2937">1</text>
+<rect x="320" y="218.1" width="200.9" height="24.0" rx="3" fill="#21618c"/>
+<text x="527.9" y="239.1" font-family="Arial" font-size="15" fill="#263645">62</text>
+<text x="308" y="309.9" text-anchor="end" font-family="Arial" font-size="17" fill="#1f2937">2</text>
+<rect x="320" y="304.9" width="246.2" height="24.0" rx="3" fill="#21618c"/>
+<text x="573.2" y="325.9" font-family="Arial" font-size="15" fill="#263645">76</text>
+<text x="308" y="396.6" text-anchor="end" font-family="Arial" font-size="17" fill="#1f2937">3</text>
+<rect x="320" y="391.6" width="696.6" height="24.0" rx="3" fill="#21618c"/>
+<text x="1023.6" y="412.6" font-family="Arial" font-size="15" fill="#263645">215</text>
+<text x="320" y="502" font-family="Arial" font-size="16" fill="#334155">Liczba ocenionych par (n)</text>
+<rect x="760" y="489" width="16" height="14" fill="#21618c"/><text x="783" y="502" font-family="Arial" font-size="15" fill="#263645">Liczba par (n)</text>
+</svg>

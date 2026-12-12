@@ -266,7 +266,9 @@ def register_file_import(
                            ON CONFLICT (file_id) DO NOTHING""",
                         (file_id, application_version, Jsonb(photometry_data)),
                     )
-                if feature is not None:
+                # On duplicate imports the persisted photometry may have been
+                # produced by an older parser. Backfill from stored data instead.
+                if feature is not None and not duplicate:
                     store_feature(cursor, file_id, feature)
             active_connection.commit()
     except psycopg.Error as error:

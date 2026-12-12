@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from .ml_pipeline import HybridIndex, load_index
@@ -20,6 +21,9 @@ def main():
     parser.add_argument("--candidates", type=int, default=100)
     parser.add_argument("--limit", type=int, default=10)
     args = parser.parse_args()
+    if args.artifact == Path("experiments/runs/pca32-v5"):
+        print("Warning: pca32-v5 is a historical sample with possible rotation-near split leakage; "
+              "it is not the Fourier-PCA research candidate.", file=sys.stderr)
     if args.file.suffix.lower() not in (".ies", ".ldt"):
         raise ValueError("Only IES and LDT files are supported")
     if args.file.stat().st_size > MAX_SOURCE_BYTES:

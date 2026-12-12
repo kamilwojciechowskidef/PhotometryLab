@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="603" viewBox="0 0 1200 603" role="img" aria-labelledby="title desc">
+<title id="title">Wykrywanie kontrolowanych zaburzeń — test</title><desc id="desc">F1 (próg wybrany wyłącznie na tune); wartości w legendzie, etykiety serii i kategorie opisane na wykresie.</desc>
+<rect width="100%" height="100%" fill="white"/>
+<text x="320" y="42" font-family="Arial,sans-serif" font-size="25" font-weight="bold" fill="#142333">Wykrywanie kontrolowanych zaburzeń — test</text>
+<line x1="320.0" y1="88" x2="320.0" y2="518" stroke="#d9e1ea"/>
+<text x="320.0" y="542" text-anchor="middle" font-family="Arial" font-size="15" fill="#526170">0</text>
+<line x1="482.0" y1="88" x2="482.0" y2="518" stroke="#d9e1ea"/>
+<text x="482.0" y="542" text-anchor="middle" font-family="Arial" font-size="15" fill="#526170">0.2</text>
+<line x1="644.0" y1="88" x2="644.0" y2="518" stroke="#d9e1ea"/>
+<text x="644.0" y="542" text-anchor="middle" font-family="Arial" font-size="15" fill="#526170">0.4</text>
+<line x1="806.0" y1="88" x2="806.0" y2="518" stroke="#d9e1ea"/>
+<text x="806.0" y="542" text-anchor="middle" font-family="Arial" font-size="15" fill="#526170">0.6</text>
+<line x1="968.0" y1="88" x2="968.0" y2="518" stroke="#d9e1ea"/>
+<text x="968.0" y="542" text-anchor="middle" font-family="Arial" font-size="15" fill="#526170">0.8</text>
+<line x1="1130.0" y1="88" x2="1130.0" y2="518" stroke="#d9e1ea"/>
+<text x="1130.0" y="542" text-anchor="middle" font-family="Arial" font-size="15" fill="#526170">1</text>
+<text x="308" y="128.8" text-anchor="end" font-family="Arial" font-size="17" fill="#1f2937">Isolation Forest · Ważone 684D</text>
+<rect x="320" y="123.8" width="568.6" height="24.0" rx="3" fill="#21618c"/>
+<text x="895.6" y="144.8" font-family="Arial" font-size="15" fill="#263645">0.702</text>
+<text x="308" y="200.5" text-anchor="end" font-family="Arial" font-size="17" fill="#1f2937">LOF novelty · Ważone 684D</text>
+<rect x="320" y="195.5" width="568.6" height="24.0" rx="3" fill="#21618c"/>
+<text x="895.6" y="216.5" font-family="Arial" font-size="15" fill="#263645">0.702</text>
+<text x="308" y="272.2" text-anchor="end" font-family="Arial" font-size="17" fill="#1f2937">Isolation Forest · PCA-32</text>
+<rect x="320" y="267.2" width="557.3" height="24.0" rx="3" fill="#21618c"/>
+<text x="884.3" y="288.2" font-family="Arial" font-size="15" fill="#263645">0.688</text>
+<text x="308" y="343.8" text-anchor="end" font-family="Arial" font-size="17" fill="#1f2937">LOF novelty · PCA-32</text>
+<rect x="320" y="338.8" width="555.7" height="24.0" rx="3" fill="#21618c"/>
+<text x="882.7" y="359.8" font-family="Arial" font-size="15" fill="#263645">0.686</text>
+<text x="308" y="415.5" text-anchor="end" font-family="Arial" font-size="17" fill="#1f2937">Isolation Forest · Fourier-PCA-32</text>
+<rect x="320" y="410.5" width="598.6" height="24.0" rx="3" fill="#21618c"/>
+<text x="925.6" y="431.5" font-family="Arial" font-size="15" fill="#263645">0.739</text>
+<text x="308" y="487.2" text-anchor="end" font-family="Arial" font-size="17" fill="#1f2937">LOF novelty · Fourier-PCA-32</text>
+<rect x="320" y="482.2" width="562.1" height="24.0" rx="3" fill="#21618c"/>
+<text x="889.1" y="503.2" font-family="Arial" font-size="15" fill="#263645">0.694</text>
+<text x="320" y="585" font-family="Arial" font-size="16" fill="#334155">F1 (próg wybrany wyłącznie na tune)</text>
+<rect x="760" y="572" width="16" height="14" fill="#21618c"/><text x="783" y="585" font-family="Arial" font-size="15" fill="#263645">F1</text>
+</svg>

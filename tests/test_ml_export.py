@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from photolab.features import FEATURE_DIMENSIONS
-from photolab.ml_export import _stratum_bounds, export_features
+from photolab.ml_export import _stratum_bounds, export_features, export_snapshot
 
 
 class Cursor:
@@ -63,3 +63,35 @@ def test_strata_cover_entire_id_range_without_overlap():
     assert _stratum_bounds(10, 3) == [(1, 4), (4, 7), (7, 11)]
     with pytest.raises(ValueError):
         _stratum_bounds(2, 3)
+
+
+def test_snapshot_sets_isolation_and_rejects_incomplete_export(tmp_path):
+    class SnapshotCursor(Cursor):
+        def execute(self, query, params=None):
+            if query.startswith('SET TRANSACTION'):
+                self.connection.started = True
+            elif query.startswith('SELECT count'):
+                assert self.connection.started
+                self.result = (2, 2, 2)
+            else:
+                super().execute(query, params)
+
+        def fetchone(self):
+            return self.result
+
+    class SnapshotConnection(Connection):
+        started = False
+        def cursor(self):
+            cursor = SnapshotCursor(self.rows)
+            cursor.connection = self
+            return cursor
+
+    row = (1, 'a', np.ones(FEATURE_DIMENSIONS), 'sha', 'IES', 'valid', {}, None, None)
+    with pytest.raises(ValueError, match='snapshot'):
+        export_snapshot(SnapshotConnection([row]), tmp_path/'incomplete', max_files=0)
+    assert not (tmp_path/'incomplete'/'manifest.json').exists()
+    second = (2, 'b', np.zeros(FEATURE_DIMENSIONS), 'sha2', 'IES', 'valid', {}, None, None)
+    result = export_snapshot(SnapshotConnection([row, second]), tmp_path/'complete', max_files=0, batch_size=1)
+    assert result['scanned_files'] == 2
+    assert result['database_snapshot']['eligible_missing_features'] == 0
+    assert result['database_snapshot']['isolation'] == 'repeatable read, read only'

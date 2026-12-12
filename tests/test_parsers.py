@@ -83,3 +83,28 @@ def test_ies_periodic_grid_interpolates_across_zero():
 def test_ies_rejects_incomplete_or_nonuniform_periodic_grid(planes):
     with pytest.raises(PhotometryError, match='horizontal angle range'):
         load_photometry('incomplete.ies', ies_with_planes(planes))
+
+
+@pytest.mark.parametrize('count', [1, 4, -4])
+def test_ldt_set_flux_is_not_multiplied_by_lamp_count(count):
+    lines = ldt_with_planes(1, [0]).decode().splitlines()
+    lines[26], lines[28] = str(count), '4000'
+    item = load_photometry('lamps.ldt', '\n'.join(lines).encode())
+    assert item.to_cd == pytest.approx(4)
+    assert item.source_flux_lm == 4000
+
+
+def test_ldt_multiple_sets_do_not_claim_absolute_conversion():
+    lines = ldt_with_planes(1, [0]).decode().splitlines()
+    lines[25] = '2'
+    lines[32:32] = lines[26:32]
+    item = load_photometry('sets.ldt', '\n'.join(lines).encode())
+    assert item.to_cd is None
+
+
+def test_ies_nonunit_ballast_disables_absolute_conversion():
+    lines = ies_with_planes([0]).decode().splitlines()
+    lines[3] = '0.8 1 20'
+    item = load_photometry('ballast.ies', '\n'.join(lines).encode())
+    assert item.to_cd is None
+    assert any('ballast' in warning for warning in item.warnings)

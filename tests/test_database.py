@@ -131,15 +131,17 @@ def test_import_persists_photometry_for_new_and_existing_files(monkeypatch, dupl
     )
     assert result.duplicate == duplicate
     assert connection.committed
-    statement, params = cursor.calls[-2]
+    statement, params = next(call for call in cursor.calls if 'ON CONFLICT (file_id) DO NOTHING' in call[0])
     assert 'ON CONFLICT (file_id) DO NOTHING' in statement
     assert params[0] == 20
     assert params[2].obj == photometry_to_data(item)
-    feature_statement, feature_params = cursor.calls[-1]
-    assert 'INSERT INTO photolab.feature_sets' in feature_statement
-    assert feature_params[0] == 20
-    assert feature_params[2] == 684
-    assert len(feature_params[3]) == 684
+    feature_calls = [call for call in cursor.calls if 'INSERT INTO photolab.feature_sets' in call[0]]
+    assert len(feature_calls) == (0 if duplicate else 1)
+    if feature_calls:
+        feature_params = feature_calls[0][1]
+        assert feature_params[0] == 20
+        assert feature_params[2] == 684
+        assert len(feature_params[3]) == 684
 
 
 def test_successful_duplicate_refreshes_only_missing_photometry(monkeypatch):
