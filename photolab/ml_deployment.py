@@ -102,7 +102,7 @@ def load_bundle(root: Path = DEFAULT_BUNDLE, manifest_dir: Path | None = None) -
             bundle_bytes = (root / name).read_bytes()
         except OSError as exc:
             raise ModelBundleError(f"Model manifest {name} is missing: {exc}.") from None
-        if tracked_bytes != bundle_bytes:
+        if tracked_bytes.replace(b'\r\n', b'\n') != bundle_bytes.replace(b'\r\n', b'\n'):
             raise ModelBundleError(f"Manifest {name} differs from the version recorded in the application.")
     cluster_manifest = _read_manifest(root, CLUSTER_MANIFEST)
     anomaly_manifest = _read_manifest(root, ANOMALY_MANIFEST)

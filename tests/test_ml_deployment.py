@@ -76,6 +76,21 @@ def test_loader_refuses_changed_model_bytes(tmp_path):
         load_bundle(root,manifest_dir=root)
 
 
+def test_loader_accepts_manifest_line_endings_but_rejects_content_change(tmp_path):
+    import shutil
+    root = make_bundle(tmp_path/'bundle')
+    manifests = tmp_path/'tracked'
+    manifests.mkdir()
+    for name in ('clustering.json', 'anomaly.json'):
+        data = (root/name).read_bytes()
+        (root/name).write_bytes(data.replace(b'{', b'{\r\n', 1))
+        (manifests/name).write_bytes(data.replace(b'{', b'{\n', 1))
+    load_bundle(root, manifest_dir=manifests)
+    (manifests/'clustering.json').write_bytes((manifests/'clustering.json').read_bytes()+b' ')
+    with pytest.raises(ValueError, match='differs'):
+        load_bundle(root, manifest_dir=manifests)
+
+
 def test_cli_and_application_share_prediction_path_for_real_parsed_photometry(tmp_path,monkeypatch,capsys):
     from photolab.demo import make_ies
     import photolab.ml_inspect as cli

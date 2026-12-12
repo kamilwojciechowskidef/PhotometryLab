@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import platform
+import subprocess
+import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +12,14 @@ import sklearn
 from PIL import __version__ as pillow_version
 
 from .ml_final_backup import sha256
+
+
+def git_record(root: Path, path: Path) -> dict:
+    """Hash the bytes Git stores, including its configured clean filters."""
+    relative = path.relative_to(root).as_posix()
+    blob = subprocess.check_output(['git', 'hash-object', '-w', '--path', relative, str(path)], cwd=root, text=True).strip()
+    data = subprocess.check_output(['git', 'cat-file', 'blob', blob], cwd=root)
+    return {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
 
 
 SOURCE_FILES = [
@@ -54,14 +64,15 @@ def build_manifest(project_root: Path = Path.cwd(), output: Path = Path("docs/ml
         output=project_root/output
     generated={}
     for path in sorted(p for p in output.rglob("*") if p.is_file()):
-        generated[path.relative_to(project_root).as_posix()]={"bytes":path.stat().st_size,"sha256":sha256(path)}
+        generated[path.relative_to(project_root).as_posix()]=git_record(project_root, path)
     sources={}
     for relative in SOURCE_FILES:
         path=project_root/relative
         if not path.is_file():
             sources[relative]={"status":"missing"}
         else:
-            sources[relative]={"bytes":path.stat().st_size,"sha256":sha256(path)}
+            tracked = subprocess.run(['git', 'ls-files', '--error-unmatch', '--', relative], cwd=project_root, capture_output=True).returncode == 0
+            sources[relative]=git_record(project_root, path) if tracked else {"bytes":path.stat().st_size,"sha256":sha256(path)}
     export_manifest=json.loads((project_root/"benchmark/full-catalogue-export-20261210/manifest.json").read_text(encoding="utf-8"))
     index_root=project_root/"benchmark/full-fourier-index-20261212"
     index_manifest_path=index_root/"manifest.json"
@@ -115,7 +126,7 @@ def build_manifest(project_root: Path = Path.cwd(), output: Path = Path("docs/ml
                             "present_locally":binary.is_file(),
                             "sha256_verified":binary.is_file() and sha256(binary)==record["sha256"]}
         models[model_name]={"manifest":f"photolab/model_manifests/{name}",
-                            "manifest_sha256":sha256(manifest_path),"model_version":manifest["model_version"],
+                            "manifest_sha256":git_record(project_root, manifest_path)['sha256'],"model_version":manifest["model_version"],
                             "task":manifest["task"],"feature_version":manifest["feature_version"],
                             "representation_version":manifest["representation_version"],
                             "dimensions":manifest["dimensions"],

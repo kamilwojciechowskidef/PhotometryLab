@@ -10,100 +10,100 @@
   },
   "files": {
     "figures/ae_porownanie.png": {
-      "sha256": "305bd99d11b0a68775e147fa5c4fede56839ada8d968e92f91570db453b9a33d",
-      "bytes": 77268
+      "bytes": 77268,
+      "sha256": "305bd99d11b0a68775e147fa5c4fede56839ada8d968e92f91570db453b9a33d"
     },
     "figures/ae_porownanie.svg": {
-      "sha256": "4b3759ad9a9897820b512bb4d947acc6a988e4f1a1c819db1209ccc1706d1494",
-      "bytes": 3333
+      "bytes": 3299,
+      "sha256": "8f71c1db6f3322733d401978e8451a94c5c5e317f59bd8e78d1b5077daa094ea"
     },
     "figures/f1_anomalii.png": {
-      "sha256": "c56af21049bbf4a2ee0a1c3d4f6016a720a8323dc661e76d0e08f2aafbbc7235",
-      "bytes": 110553
+      "bytes": 110553,
+      "sha256": "c56af21049bbf4a2ee0a1c3d4f6016a720a8323dc661e76d0e08f2aafbbc7235"
     },
     "figures/f1_anomalii.svg": {
-      "sha256": "d623651b8de614e570cf71f62a7c993ff3d063c4361be825c7efa90e266bca2e",
-      "bytes": 3616
+      "bytes": 3580,
+      "sha256": "77c45e2cf30c561a969a269a2ef9016ea769b4760d39c1a36a0caa772c487631"
     },
     "figures/oceny_top10.png": {
-      "sha256": "71f2b490eefe307da5ec3a1264d6dde7ea6ca0d6e9eed9273e4f3319a3fa5d9a",
-      "bytes": 65427
+      "bytes": 65427,
+      "sha256": "71f2b490eefe307da5ec3a1264d6dde7ea6ca0d6e9eed9273e4f3319a3fa5d9a"
     },
     "figures/oceny_top10.svg": {
-      "sha256": "2c6b8088407c94203fb77c560e761da7819ab35fc64f54e8ce7a5bab31eec476",
-      "bytes": 2662
+      "bytes": 2635,
+      "sha256": "3492fb2d43f568661176cbe7b56c66a7fa3777f1ad6f0b3aa1ab41c2d3be618f"
     },
     "figures/rozkład_ocen.png": {
-      "sha256": "f2f067a3c5ae36e7420856b792268da13b3e30f514216f94bb51b1407657d36d",
-      "bytes": 46710
+      "bytes": 46710,
+      "sha256": "f2f067a3c5ae36e7420856b792268da13b3e30f514216f94bb51b1407657d36d"
     },
     "figures/rozkład_ocen.svg": {
-      "sha256": "03dd9b3aed8355c96d03488dcf5f5096a4300c73c6b369fab66bd064bbca46ab",
-      "bytes": 2863
+      "bytes": 2833,
+      "sha256": "6bef8bf7d4379ff92301500031275ad496196d1f2a451f4c730f6a518e99796f"
     },
     "figures/rozmiary_klastrow.png": {
-      "sha256": "95b8ac3f82c55aaa4172255906bc830d1ad1aeb763851bd8b82c7a37f9d96c52",
-      "bytes": 100769
+      "bytes": 100769,
+      "sha256": "95b8ac3f82c55aaa4172255906bc830d1ad1aeb763851bd8b82c7a37f9d96c52"
     },
     "figures/rozmiary_klastrow.svg": {
-      "sha256": "6a620b517dc4e97f36b7cdd62bf927fdd7cdc1050f6f864decc5af7c4d33ea7b",
-      "bytes": 4079
+      "bytes": 4037,
+      "sha256": "69ddba5455942d9406f00fe70779b6a97849a5115fd63135f423335a8dcc68bc"
     },
     "figures/rzut_pca_klastry.png": {
-      "sha256": "36939099e6d9ade0ef26f4dfdd5f2854f32603834e8bf8037db329df3c38d67c",
-      "bytes": 90929
+      "bytes": 90929,
+      "sha256": "36939099e6d9ade0ef26f4dfdd5f2854f32603834e8bf8037db329df3c38d67c"
     },
     "figures/rzut_pca_klastry.svg": {
-      "sha256": "986cba813bb25140cd3f3a8b8731a3d9cb20fe6caebbe09df30d663d55a18d85",
-      "bytes": 698939
+      "bytes": 686937,
+      "sha256": "d522197bebd695b0d06d10ef1f02db2f3b98d50b4068a33cdb26165a685bee3c"
     },
     "figures/silhouette_grupowanie.png": {
-      "sha256": "ac58eb6d406dc79dcfc4af448a2e0ba008fc558bb70fbf31fd19dfacd22a920c",
-      "bytes": 124819
+      "bytes": 124819,
+      "sha256": "ac58eb6d406dc79dcfc4af448a2e0ba008fc558bb70fbf31fd19dfacd22a920c"
     },
     "figures/silhouette_grupowanie.svg": {
-      "sha256": "09d63e492d8fb35d51656c471e9ba1dd683cc2af4561ab2cf967f08a683da153",
-      "bytes": 4131
+      "bytes": 4089,
+      "sha256": "c60f77bb5c9260a7b83703b62c0303a6df33db97bf8278ac814c21158e190108"
     },
     "tables/anomalia_syntetyczna.csv": {
-      "sha256": "24d904e484d517493e7187b2febd50aa4452dedc08ef8d842adf790c865ba6bf",
-      "bytes": 619
+      "bytes": 612,
+      "sha256": "39c73dd40f54282dd81a7f7c1f733bd615af2f55d644517c03d547f411a11bcd"
     },
     "tables/autoencoder.csv": {
-      "sha256": "4e779b4712d02d421ad1f7f244f3c7fe5508c155bd9f4c45bcdc041ac96275f0",
-      "bytes": 439
+      "bytes": 435,
+      "sha256": "1c71da50df22fa178818c6db019edfab9d1304960b6c94a717759c733875c7b1"
     },
     "tables/grupowanie.csv": {
-      "sha256": "9bf0d668a74d4656a7a9749d8c7dc2f23db3806db0eeab02f9877f01a2fd52c6",
-      "bytes": 992
+      "bytes": 982,
+      "sha256": "8eea6897c3590215bb3b0d584de82017640dec314905f0dc91ed54f0753859dc"
     },
     "tables/klastry_pelnego_katalogu.csv": {
-      "sha256": "78fe9c06bdc26cffe0f544c158b8ae2e9d4f74ecb3cb835ae366e3635ec44f55",
-      "bytes": 111
+      "bytes": 102,
+      "sha256": "cfb3032d253ff7429dfdda849095fc555a55466e73a0a0909cb1a6d4cb9d4399"
     },
     "tables/oceny_eksperckie.csv": {
-      "sha256": "8899e8cb349828a529224e47102fc16cfb900b721400e7aa4d39e579da1c4b2d",
-      "bytes": 334
+      "bytes": 330,
+      "sha256": "b231c927bc544341f79e832145522ea53153fe9462e477a305691b1525f1d4ed"
     },
     "tables/orientacja_klastrowania.csv": {
-      "sha256": "4df8a4df2af85a77163f14af83ace41d523766fd782f360d25acb34372623341",
-      "bytes": 176
+      "bytes": 172,
+      "sha256": "03b5544a4b2fdb2765362b269f5f43f300a9834f2d5045120814a7ccda85d540"
     },
     "tables/rozkład_ocen.csv": {
-      "sha256": "af79c4229b5bc8abb43fb014df026e3bd8431133b8eb8e4def523acad9eba00b",
-      "bytes": 59
+      "bytes": 54,
+      "sha256": "3acd5a48b55ad97779e496d838ba24a02720a956793ff7063db0929d1d68d265"
     },
     "tables/scoring_pelnego_katalogu.csv": {
-      "sha256": "c97c9eb3e0fb963757a2a7c2bd26b2d76f7cb795b7c5062e27a1b9e1b6fc6867",
-      "bytes": 173
+      "bytes": 171,
+      "sha256": "0ab0188a1439cddf2332b9141d412ea91b1cf520cfef87dabfd05b8e977fe038"
     },
     "tables/test_wyszukiwania.csv": {
-      "sha256": "515d0845a1168c303fdfd7ef0d6daf14a02fc98b5d80d3e2f004e97d948288b6",
-      "bytes": 230
+      "bytes": 228,
+      "sha256": "7293a96893d1e4923c5241a0282c9d46f5ebafa1607773c0f89af6cc6256a31c"
     },
     "tables/wydajnosc_wyszukiwania.csv": {
-      "sha256": "60d29eb84b3feba800e6d42678c7ea1d2a88df03e4f96b5e61a9712420ff2b4c",
-      "bytes": 276
+      "bytes": 273,
+      "sha256": "8bb07209f53aa83c0303f704ab5ea3d9b0e59dcf22c11cb60a24ccc76b6579a8"
     }
   }
 }
