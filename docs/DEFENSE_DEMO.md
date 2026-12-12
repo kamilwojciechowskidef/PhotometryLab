@@ -2,16 +2,33 @@
 
 ## Przygotowanie środowiska
 
-1. Użyj zatwierdzonego commita z gałęzi integracyjnej, Pythona 3.10+ i
-   przygotowanego środowiska `.venv`. Przed obroną uruchom pełny test:
-   `..\PhotometryLab\.venv\Scripts\python.exe -m pytest -q`.
-2. Sprawdź manifest lokalnego bundle modeli i manifest indeksu Fourier-PCA-32
+1. Użyj zatwierdzonego commita z gałęzi integracyjnej. **Demonstracja z
+   zapisanymi modelami wymaga Pythona 3.12.x** (modele trenowano na 3.12.16;
+   loader dopuszcza tę samą wersję major.minor), NumPy **2.5.5** i
+   scikit-learn **1.9.1**. Pozostałe wersje zgodne ze sprawdzonym środowiskiem
+   to Streamlit 1.68.0, pandas 2.3.3, Plotly 6.9.0, psycopg 3.3.9 i Pillow
+   12.3.0. Sam interfejs bez bundle ML ma szersze minimum Python 3.10, ale
+   nie jest ono wystarczające dla zatwierdzonych modeli.
+2. Z katalogu głównego repozytorium utwórz i przygotuj środowisko:
+
+   ```powershell
+   py -3.12 -m venv .venv
+   .venv\Scripts\python.exe -m pip install -r requirements.txt `
+     numpy==2.5.5 scikit-learn==1.9.1 streamlit==1.68.0 `
+     pandas==2.3.3 plotly==6.9.0 "psycopg[binary]==3.3.9" Pillow==12.3.0
+   .venv\Scripts\python.exe -m pytest -q
+   ```
+
+   Wersje modeli pochodzą z `photolab/model_manifests/clustering.json` i
+   `anomaly.json`; pozostałe przypięte wersje odpowiadają środowisku odbioru.
+   Przed obroną uruchom pełny test.
+3. Sprawdź manifest lokalnego bundle modeli i manifest indeksu Fourier-PCA-32
    poleceniami opisanymi w [ML_DEPLOYMENT.md](ML_DEPLOYMENT.md). Wskaż
    `PHOTOLAB_ML_MODEL_DIR`, `PHOTOLAB_ML_RESULTS_DIR`, katalog indeksu oraz
    katalog modelu Fourier na kopii roboczej. Lokalny plik `.env` musi zawierać
    `DATABASE_URL` do demonstracyjnej bazy; nie pokazuj go na ekranie i nie dodawaj
    do Git. Nie przenoś artefaktów do repozytorium.
-3. Przetestuj połączenie z lokalnym PostgreSQL i odczyt wymaganych rekordów
+4. Przetestuj połączenie z lokalnym PostgreSQL i odczyt wymaganych rekordów
    reprezentantów w trybie read-only. Nie uruchamiaj migracji ani importów na
    czas demonstracji. Bez bazy działają analiza wgranych plików, diagnostyka,
    porównanie lokalnych plików i zapisane modele; wyszukiwanie katalogowe i
@@ -19,12 +36,12 @@
    zgodnego modelu. Pierwsze zapytania pełnego katalogu (producentów i
    liczebności) mogą potrwać kilkanaście sekund; otwórz aplikację przed obroną,
    sprawdź potrzebne sekcje i zostaw ją uruchomioną.
-4. Uruchom aplikację z katalogu projektu:
+5. Uruchom aplikację z katalogu projektu:
 
    ```powershell
    $env:PHOTOLAB_ML_MODEL_DIR = 'benchmark/ml-model-bundle-final-20261212'
    $env:PHOTOLAB_ML_RESULTS_DIR = 'benchmark/ml-scoring-final2-20261212'
-   ..\PhotometryLab\.venv\Scripts\python.exe -m streamlit run app.py
+   .venv\Scripts\python.exe -m streamlit run app.py
    ```
 
    Ustaw ścieżki do katalogu i modelu Fourier w sekcji rankingu, jeżeli

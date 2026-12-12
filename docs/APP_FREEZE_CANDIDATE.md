@@ -1,7 +1,7 @@
-# Kandydat zamrożenia PhotometryLab
+# Zamrożenie PhotometryLab — v1.0.0-thesis
 
-**Stan:** kandydat do odbioru końcowego, 12 grudnia 2026 r.  
-**Gałąź:** `integration/ml-audit-20261208` (bez scalania do `main`).  
+**Stan:** odbiór techniczny i użytkowy zakończony; wersja zamrożona 12 grudnia 2026 r.
+**Gałąź:** `integration/ml-audit-20261208` (bez scalania do `main`).
 **Zakres:** aplikacja lokalna badawcza; modele z zapisanych artefaktów; brak zmian PostgreSQL i zamrożonej puli wyszukiwania 2 000.
 
 ## Zawartość
@@ -15,15 +15,15 @@
 - Wykresy reprezentanta normalizują cztery przekroje C wspólnym maksimum dla danego rozsyłu. Bieżące cechy reprezentantów są sprawdzane przed prezentacją.
 - Historyczne PCA jest dostępne wyłącznie w zwijanym archiwum eksperymentalnym.
 
-## Odbiór wymagany przed wydaniem
+## Odbiór końcowy
 
-1. Uruchomić regresję całego repozytorium i testy integracyjne opisane w `AGENTS.md`.
-2. Sprawdzić model i indeks za pomocą instrukcji [ML_DEPLOYMENT.md](ML_DEPLOYMENT.md) oraz zweryfikować lokalną kopię manifestem SHA-256.
-3. Przejrzeć `ML_FINAL_RESULTS.md` i podpisy tabel/wykresów. Nie zamieniać wyniku eksploracyjnego lub syntetycznego w twierdzenie o jakości całej populacji.
-4. Wykonać ręczny smoke test UI na bieżącym katalogu w trybie read-only; porównać cechy reprezentantów z manifestem eksportu.
-5. Jeżeli powyższe kontrole przejdą, zapisać końcowy commit na gałęzi integracyjnej. Zmiany po 24 grudnia ograniczyć do poprawek blokujących.
+1. Pełna regresja: 362 testy zaliczone; osobne testy obejmują awarię brakującego modelu/indeksu i niedostępnego katalogu.
+2. Manifesty modeli, pełny indeks oraz 635-elementowa lokalna kopia zapasowa zweryfikowane SHA-256.
+3. Rzeczywisty odczytowy smoke UI i oba wyszukiwania wykonane na bieżącej bazie; Fourier-PCA użył zamrożonej puli 2 000.
+4. Końcowe materiały i mapę do rozdziałów 3–8 sprawdzono; eksploracja, testy, walidacja i wydajność są opisane oddzielnie.
+5. Zatwierdzony stan oznacza tag `v1.0.0-thesis` na końcowym commicie gałęzi integracyjnej; bez merge do `main`.
 
-## Znane ograniczenia kandydata
+## Znane ograniczenia zamrożonej wersji
 
 - Indeks opisuje migawkę 441 413 deduplikowanych kształtów. Wyszukiwanie kontroluje wybrane rekordy, nie całą bazę przy każdym żądaniu.
 - Grupy i wyniki IF są eksploracyjne; progu syntetycznego nie używa się jako kryterium błędu.

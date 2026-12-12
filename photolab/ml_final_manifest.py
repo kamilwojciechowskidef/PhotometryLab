@@ -14,11 +14,11 @@ from .ml_final_backup import sha256
 
 SOURCE_FILES = [
     "docs/ML_FINAL_RESULTS.md", "docs/ML_EXPERIMENTS.md", "docs/ML_ROADMAP.md",
-    "docs/ML_DEPLOYMENT.md", "docs/APP_FREEZE_CANDIDATE.md",
+    "docs/ML_DEPLOYMENT.md", "docs/APP_FREEZE_CANDIDATE.md", "docs/DEFENSE_DEMO.md",
     "docs/ROADMAP.md", "docs/ml_deployment_summary_20261212.json", "docs/ml_audit_results_20261212.json",
-    "README.md", "app.py", "photolab/ml_deployment.py",
+    "README.md", "app.py", "photolab/ml_deployment.py", "photolab/ml_inspect.py",
     "photolab/ml_final_reports.py", "photolab/ml_final_backup.py", "photolab/ml_final_manifest.py",
-    "tests/test_ml_deployment.py", "tests/test_ml_app_integration.py",
+    "tests/test_ml_deployment.py", "tests/test_ml_app_integration.py", "tests/test_app_smoke.py",
     "tests/test_ml_final_reports.py", "tests/test_ml_final_backup.py",
     "photolab/model_manifests/clustering.json", "photolab/model_manifests/anomaly.json",
     "benchmark/full-catalogue-export-20261210/manifest.json",
