@@ -21,7 +21,7 @@ from photolab.database import list_catalogue, load_stored_photometries
 from photolab.indexing import rank_catalogue
 from photolab.ml_pipeline import HybridIndex, load_index
 from photolab.ml_deployment import (DEFAULT_BUNDLE, ModelBundleError, load_bundle_cached,
-                                    predict_items)
+                                    predict_items, verify_representative_records)
 from photolab.identifiers import identify_file
 from photolab.parsers import PhotometryError, load_photometry
 from photolab.quality import assess_quality, rejected_file_report
@@ -617,7 +617,7 @@ with t3:
             ml_data = pd.DataFrame({
                 'Plik': [item.filename for item in eligible],
                 'PC1': cluster_xy[:, 0], 'PC2': cluster_xy[:, 1],
-                'Klaster': [f"Grupa {int(value)+1}" for value in ml_predictions['cluster_labels']],
+                'Klaster': [f"Klaster {int(value)}" for value in ml_predictions['cluster_labels']],
                 'Punktacja nietypowości': anomaly_values,
                 'Jakość danych': [quality_by_name.get(item.filename, 'brak raportu') for item in eligible],
             })
@@ -647,7 +647,8 @@ with t3:
                 if (scoring_report.get('model_manifests_sha256') != deployment_bundle['bundle_pair_sha256'] or
                         representative_record.get('source_manifest_sha256') != scoring_report.get('source_manifest_sha256')):
                     raise ValueError('Raport scoringu i plik reprezentantów są niezgodne.')
-                representative_ids = [int(row['file_id']) for row in representative_record['representatives']]
+                representative_records = sorted(representative_record['representatives'], key=lambda row: int(row['cluster']))
+                representative_ids = [int(row['file_id']) for row in representative_records]
             except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
                 representative_error = str(error)
             if representative_ids:
@@ -657,21 +658,32 @@ with t3:
                     representatives = {}
                     representative_error = str(error)
                 if representatives:
-                    for cluster_id, file_id in enumerate(representative_ids):
+                    try:
+                        verify_representative_records(representative_records, representatives, deployment_bundle)
+                    except ModelBundleError as error:
+                        representatives = {}
+                        representative_error = str(error)
+                if representatives:
+                    for record in representative_records:
+                        cluster_id = int(record['cluster'])
+                        file_id = int(record['file_id'])
                         item = representatives.get(file_id)
                         if item is None:
                             continue
-                        st.write(f"**Grupa {cluster_id+1}: {product_label(item)}**")
+                        st.write(f"**Grupa {cluster_id}: {product_label(item)}**")
                         polar = go.Figure()
+                        curves = []
                         for target_c in (0, 90, 180, 270):
                             row = int(np.argmin(np.abs(item.c_angles - target_c)))
                             values = item.intensity[row]
-                            maximum = float(np.max(values))
-                            if maximum > 0:
-                                polar.add_trace(go.Scatterpolar(r=values/maximum, theta=item.gamma_angles,
+                            curves.append((row, values))
+                        common_maximum = max((float(np.max(values)) for _, values in curves), default=0.0)
+                        if common_maximum > 0:
+                            for row, values in curves:
+                                polar.add_trace(go.Scatterpolar(r=values/common_maximum, theta=item.gamma_angles,
                                                                 mode='lines', name=f'C {item.c_angles[row]:g}°'))
-                        polar.update_layout(height=300, title='Rozsył natywny · każda krzywa znormalizowana osobno',
-                                            polar=dict(radialaxis=dict(title='I / Imax')))
+                        polar.update_layout(height=300, title='Rozsył natywny · wspólna normalizacja przekrojów C',
+                                            polar=dict(radialaxis=dict(title='I / wspólne Imax')))
                         st.plotly_chart(polar, width='stretch', key=f'ml_cluster_rep_{cluster_id}')
                 else:
                     st.info(f'Nie udało się odczytać fotometrii reprezentantów. Wyniki predykcji pozostają dostępne. {representative_error or ""}')
@@ -682,29 +694,27 @@ with t3:
             st.warning(f'Zapisane modele ML są niedostępne lub niezgodne: {error}. '
                        'Sprawdź PHOTOLAB_ML_MODEL_DIR i uruchom instrukcję wdrożenia w docs/ML_EXPERIMENTS.md.')
 
-    st.subheader("Historical offline PCA + exact reranking (sample index)")
-    st.caption("Uses the historical pca32-v5 artifact, not the Fourier-PCA research candidate. "
-               "Its split may contain near-duplicates across partitions; results cover only its saved sample.")
-    if ref is not None and st.button("Search saved PCA sample", key="offline_ml_search"):
-        try:
-            _, offline_arrays = load_index(Path("experiments/runs/pca32-v5"))
-            offline_results = HybridIndex(offline_arrays).search(
-                ref, candidates=min(100, len(offline_arrays["file_ids"])),
-                limit=min(10, len(offline_arrays["file_ids"])))
-            result_ids = [row["file_id"] for row in offline_results]
-            result_items = load_stored_photometries(database_url(), result_ids)
-            result_table = pd.DataFrame(offline_results)
-            result_table.insert(1, "file", [product_label(result_items[file_id])
-                                            if file_id in result_items else "unavailable"
-                                            for file_id in result_ids])
-            st.caption("RMSE compares distribution shape; zero means identical only at the shown precision. "
-                       "These results are candidates for review, not confirmed replacements.")
-            st.dataframe(result_table, width="stretch", hide_index=True, column_config={
-                "rmse": st.column_config.NumberColumn(format="%.8f"),
-                "cosine": st.column_config.NumberColumn(format="%.8f"),
-            })
-        except (OSError, ValueError, KeyError, DatabaseError) as error:
-            st.warning(f"Offline ML index is unavailable or incompatible: {error}")
+    with st.expander("Archiwum eksperymentalne — historyczne PCA"):
+        st.caption("Historyczny artefakt pca32-v5. Jego podział może zawierać bliskie duplikaty między częściami; wyniki obejmują wyłącznie zapisany podzbiór i nie są wynikiem końcowym.")
+        if ref is not None and st.button("Przeszukaj archiwalną próbę PCA", key="offline_ml_search"):
+            try:
+                _, offline_arrays = load_index(Path("experiments/runs/pca32-v5"))
+                offline_results = HybridIndex(offline_arrays).search(
+                    ref, candidates=min(100, len(offline_arrays["file_ids"])),
+                    limit=min(10, len(offline_arrays["file_ids"])))
+                result_ids = [row["file_id"] for row in offline_results]
+                result_items = load_stored_photometries(database_url(), result_ids)
+                result_table = pd.DataFrame(offline_results)
+                result_table.insert(1, "file", [product_label(result_items[file_id])
+                                                if file_id in result_items else "brak fotometrii"
+                                                for file_id in result_ids])
+                st.caption("RMSE porównuje kształt rozsyłu. Wyniki są kandydatami do przeglądu, nie potwierdzeniem zamienności.")
+                st.dataframe(result_table, width="stretch", hide_index=True, column_config={
+                    "rmse": st.column_config.NumberColumn(format="%.8f"),
+                    "cosine": st.column_config.NumberColumn(format="%.8f"),
+                })
+            except (OSError, ValueError, KeyError, DatabaseError) as error:
+                st.warning(f"Archiwalny indeks PCA jest niedostępny lub niezgodny: {error}")
 
 st.divider()
 st.caption("PhotometryLab 0.1 · Research use / prototype")

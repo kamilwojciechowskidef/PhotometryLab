@@ -2,7 +2,9 @@
 
 A prototype application developed for a master's thesis: **“Comparative analysis of photometric files from different manufacturers using artificial intelligence and the implementation of an original software tool.”**
 
-**Status badań:** Fourier-PCA-32 z dokładnym rankingiem jest kandydatem badawczym, nie zatwierdzonym modelem produkcyjnym. Przykłady z `pca32-v5` poniżej opisują historyczny artefakt z możliwym przeciekiem podobnych kształtów po obrocie; nie są rekomendacją modelu docelowego.
+**Stan końcowy prac ML (12.12.2026):** zapisane grupowanie MiniBatchKMeans/Fourier-PCA-32 i eksploracyjna punktacja Isolation Forest są w aplikacji; zakres pozostaje zamrożony, a końcowa regresja i odbiór są przygotowywane. Status jakości danych jest niezależny od nietypowości statystycznej. Zbiorczy raport wyników i ograniczeń: [docs/ML_FINAL_RESULTS.md](docs/ML_FINAL_RESULTS.md). Instrukcja modeli i CLI: [docs/ML_DEPLOYMENT.md](docs/ML_DEPLOYMENT.md). Kandydat zamrożenia: [docs/APP_FREEZE_CANDIDATE.md](docs/APP_FREEZE_CANDIDATE.md).
+
+**Status badań:** Fourier-PCA-32 z dokładnym rankingiem jest zamrożonym kandydatem wyszukiwania dla lokalnej aplikacji badawczej; nie potwierdza zamienności produktów i nie jest certyfikowanym doborem opraw. Przykłady z `pca32-v5` opisują historyczny eksperyment z ryzykiem przecieku podobnych kształtów po obrocie; są dostępne wyłącznie w archiwum.
 
 Indeks źródłowy PCA-16 użyty przez badany Fourier-PCA-32 może być ładowany w obecnym kodzie tylko na podstawie ściśle ograniczonego, sprawdzonego dopuszczenia wersji. Jego identyfikator, sumy i ograniczenia opisuje [audyt techniczny](docs/ML_TECHNICAL_AUDIT_20261209.md).
 

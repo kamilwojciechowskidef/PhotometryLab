@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-labelledby="title desc">
+<title id="title">Średnia ocena obserwowanych pozycji top-10</title><desc id="desc">Średnia ocena (0–3); wartości w legendzie, etykiety serii i kategorie opisane na wykresie.</desc>
+<rect width="100%" height="100%" fill="white"/>
+<text x="320" y="42" font-family="Arial,sans-serif" font-size="25" font-weight="bold" fill="#142333">Średnia ocena obserwowanych pozycji top-10</text>
+<line x1="320.0" y1="88" x2="320.0" y2="435" stroke="#d9e1ea"/>
+<text x="320.0" y="459" text-anchor="middle" font-family="Arial" font-size="15" fill="#526170">0</text>
+<line x1="482.0" y1="88" x2="482.0" y2="435" stroke="#d9e1ea"/>
+<text x="482.0" y="459" text-anchor="middle" font-family="Arial" font-size="15" fill="#526170">0.6</text>
+<line x1="644.0" y1="88" x2="644.0" y2="435" stroke="#d9e1ea"/>
+<text x="644.0" y="459" text-anchor="middle" font-family="Arial" font-size="15" fill="#526170">1.2</text>
+<line x1="806.0" y1="88" x2="806.0" y2="435" stroke="#d9e1ea"/>
+<text x="806.0" y="459" text-anchor="middle" font-family="Arial" font-size="15" fill="#526170">1.8</text>
+<line x1="968.0" y1="88" x2="968.0" y2="435" stroke="#d9e1ea"/>
+<text x="968.0" y="459" text-anchor="middle" font-family="Arial" font-size="15" fill="#526170">2.4</text>
+<line x1="1130.0" y1="88" x2="1130.0" y2="435" stroke="#d9e1ea"/>
+<text x="1130.0" y="459" text-anchor="middle" font-family="Arial" font-size="15" fill="#526170">3</text>
+<text x="308" y="150.8" text-anchor="end" font-family="Arial" font-size="17" fill="#1f2937">Ranking klasyczny</text>
+<rect x="320" y="145.8" width="690.0" height="24.0" rx="3" fill="#21618c"/>
+<text x="1017.0" y="166.8" font-family="Arial" font-size="15" fill="#263645">2.55556</text>
+<text x="308" y="266.5" text-anchor="end" font-family="Arial" font-size="17" fill="#1f2937">Fourier-PCA-32</text>
+<rect x="320" y="261.5" width="690.0" height="24.0" rx="3" fill="#21618c"/>
+<text x="1017.0" y="282.5" font-family="Arial" font-size="15" fill="#263645">2.55556</text>
+<text x="308" y="382.2" text-anchor="end" font-family="Arial" font-size="17" fill="#1f2937">LSH</text>
+<rect x="320" y="377.2" width="638.6" height="24.0" rx="3" fill="#21618c"/>
+<text x="965.6" y="398.2" font-family="Arial" font-size="15" fill="#263645">2.36528</text>
+<text x="320" y="502" font-family="Arial" font-size="16" fill="#334155">Średnia ocena (0–3)</text>
+<rect x="760" y="489" width="16" height="14" fill="#21618c"/><text x="783" y="502" font-family="Arial" font-size="15" fill="#263645">Ocena (0–3)</text>
+</svg>

@@ -37,7 +37,7 @@ def test_streamlit_ml_panel_uses_saved_inference_and_keeps_quality_separate(monk
     assert not app.exception
     assert loads and predictions == [['[DB 81] catalogue.ies']]
     ml_table=next(frame.value for frame in app.dataframe if 'Punktacja nietypowości' in frame.value.columns)
-    assert ml_table['Klaster'].tolist()==['Grupa 3']
+    assert ml_table['Klaster'].tolist()==['Klaster 2']
     quality=next(frame.value for frame in app.dataframe if 'Quality status' in frame.value.columns)
     assert 'Quality status' in quality.columns
     assert any('nie oznacza on błędu' in message.value for message in app.caption)

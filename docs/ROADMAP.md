@@ -162,3 +162,7 @@ pozostałych ustaleń audytu, w tym testy na niezależnych danych producentów,
 badania przecieku, recall i wydajności oraz walidacja konwencji formatów.
 
 Audyt integracyjny z 9 grudnia 2026, obejmujący zgodność 11 211 cech, oryginałów i ograniczenia danych bezwzględnych, opisuje [raport techniczny](ML_TECHNICAL_AUDIT_20261209.md). Jeden konkretny historyczny indeks źródłowy dopuszczono na podstawie kontroli sum kodu i plików; pozostałych artefaktów to dopuszczenie nie obejmuje.
+
+## Stan końcowy PhotometryLab ML — 12 grudnia 2026
+
+Etapy badań i integracji ML zostały wykonane. Końcowe źródło wyników, tabela mapowania materiałów do rozdziałów 5–8, ograniczenia i status testów znajduje się w [ML_FINAL_RESULTS.md](ML_FINAL_RESULTS.md). Zamrożony kandydat aplikacji i kryteria odbioru opisano w [APP_FREEZE_CANDIDATE.md](APP_FREEZE_CANDIDATE.md). Dalsze zmiany do 27 grudnia ograniczyć do korekt wykrytych w regresji, kontroli naukowej tekstu oraz problemów blokujących uruchomienie. Nie uruchamiać nowych eksperymentów ani nie zmieniać zakresu.

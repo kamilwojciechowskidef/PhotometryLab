@@ -38,6 +38,10 @@ Wyniki są lokalne: `file_ids.npy`, `cluster_labels.npy`, `anomaly_scores.npy`, 
 
 Zagregowane wyniki i sumy kontrolne bez danych źródłowych są wersjonowane w [`ml_deployment_summary_20261212.json`](ml_deployment_summary_20261212.json).
 
+Reprezentanci klastrów są zapisani z `feature_digest` pochodzącym z metadanych eksportu. UI sprawdza aktualny digest fotometrii i ponownie wyznaczoną etykietę klastra przed rysowaniem galerii; niezgodność ukrywa galerię i nie blokuje pozostałych predykcji. Przekroje C jednego wykresu mają wspólne maksimum normalizacji, a podpis zachowuje rzeczywiste ID klastra.
+
+Peak RSS z pełnego score to szczytowy working set procesu Windows (`GetProcessMemoryInfo.PeakWorkingSetSize`), a nie bieżący odczyt RSS. Wartość dla 441 413 kształtów jest zapisana w lokalnym `report.json`; tabele końcowe: [ML_FINAL_RESULTS.md](ML_FINAL_RESULTS.md). Lokalny, sumowany backup modeli, indeksów i wyników, bez bazy oraz surowych ocen, można zweryfikować poleceniem `python -m photolab.ml_final_backup --verify benchmark/local-final-backup-20261212`.
+
 W przebiegu z 12 grudnia 2026 scoring 441 413 wektorów w batchach po 512 trwał 46,07 s, a szczyt working set procesu wyniósł 211 808 256 B (około 202 MiB). Klastery dokładnie odtworzyły istniejące pełne etykiety: 100% zgodności. Liczebności: 56 720, 118 455, 73 669, 35 254, 42 131, 64 301, 32 400, 18 483. Punktacja IF: minimum 0,328, mediana 0,379, q90 0,493, q95 0,535, q99 0,593, maksimum 0,709. Próg wybrany na syntetycznych perturbacjach przekroczyło 278 462 rekordów; nie są to zidentyfikowane błędy fotometryczne ani ich oszacowana częstość. Hash wyników i checkpointu zapisano w prywatnym `benchmark/ml-scoring-final2-20261212/report.json`.
 
 ## Aplikacja i CLI

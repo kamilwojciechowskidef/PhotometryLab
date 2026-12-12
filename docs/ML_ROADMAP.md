@@ -110,3 +110,18 @@ Przygotowano zaślepioną próbę ekspercką v1: 50 zapytań, 500 pustych par i 
 **12 grudnia — zamknięcie audytu przed integracją:** poprawione sześć konfiguracji anomalii odtworzono ponownie z zamrożonym protokołem i kontrolą SHA-256 przygotowanych wejść. Wynik wyboru pozostaje Isolation Forest / Fourier-PCA-32 (test F1 0,739; wybór/progowanie wyłącznie na tune), wyłącznie dla kontrolowanych zaburzeń. Weryfikacja ARI potwierdziła skopiowanie wartości MiniBatchKMeans do wierszy KMeans; poprawione średnie zapisano w dzienniku. Zatwierdzona migawka obejmuje dokładnie 500/500 par, bez rozbieżności względem `v000500.csv`, a zmierzone pule wynoszą 2 000 na zapytanie. Testy i sumy artefaktów: [zagregowany audyt](ml_audit_results_20261212.json). Pozostałe etapy: integracja zweryfikowanych metod, regresja całej aplikacji, końcowe raporty i zamrożenie do 24 grudnia.
 
 **12 grudnia — etap 5 integracji:** zapisane manifesty MiniBatchKMeans Fourier-PCA-32 i IF Fourier-PCA-32 mają niezależne bazy PCA oraz SHA-256; binarne artefakty pozostają lokalne. Odtworzono 100% etykiet istniejącego pełnego grupowania i wykonano batchowy scoring 441 413 kształtów (46,07 s, peak RSS 211 808 256 B) z checkpointem. UI/CLI korzystają ze wspólnej ścieżki inferencji i nie trenują modeli przy odświeżaniu; wyszukiwanie i jakość danych pozostają rozdzielone od nietypowości. Instrukcja i komendy: [ML_DEPLOYMENT.md](ML_DEPLOYMENT.md). Kontrole integracyjne/regresyjne i zgodność wyników opisano w dzienniku eksperymentów. Następny krok: zamknięcie raportów i zamrożenie wersji do 24 grudnia.
+
+## Zamknięcie projektu — 12 grudnia 2026
+
+Etapy 1–5 harmonogramu zakończono, a etap 6 jest w realizacji na gałęzi integracyjnej. Zbiorcze zweryfikowane wyniki i materiały do pracy: [ML_FINAL_RESULTS.md](ML_FINAL_RESULTS.md). Nie powtarzać eksportu, treningów ani zamkniętych eksperymentów. Nie używać 500 ocen do strojenia. Nie interpretować przekroczeń syntetycznego progu IF jako błędów.
+
+| Termin | Priorytet końcowy | Status |
+|---|---|---|
+| 12–14 grudnia | Poprawki UI, raport końcowy, tabele/figury, manifest i kopia lokalna; pełna regresja; kandydat zamrożenia | W toku, bez nowych badań |
+| 15–21 grudnia | Wyłącznie poprawki wykryte przez recenzję materiałów lub regresję; weryfikacja wdrożenia na zapisanych artefaktach | Nie rozszerzać funkcji ani modeli |
+| 22–24 grudnia | Zamknięcie wyników do pracy, zamrożenie aplikacji i manifestu wydania | Termin zamrożenia |
+| 25–27 grudnia | Tylko poprawki błędów, składu pracy i reprodukowalności | Wewnętrzny termin zakończenia |
+| 28–31 grudnia | Rezerwa na odbiór i pakowanie pracy/aplikacji | Nie planować eksperymentów |
+| 1 stycznia 2027 | Nieprzekraczalny termin oddania | Bezwzględny |
+
+Bramka końcowa: raporty muszą zachować rozdział walidacji, zamrożonego testu, eksploracji i pomiarów wydajności; kopia artefaktów ma być zweryfikowana SHA-256, bez PostgreSQL i indywidualnych ocen. Jeżeli błąd nie blokuje poprawności ani odtworzenia, odnotować go jako ograniczenie zamiast rozpoczynać nowe badanie.

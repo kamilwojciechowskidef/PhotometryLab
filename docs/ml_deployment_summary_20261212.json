@@ -2,10 +2,24 @@
   "date": "2026-12-12",
   "feature_version": "shape-v2-c36-g19-maxnorm-weighted-canonical-centered-lsh96",
   "representation_version": "fourier-magnitude-rfft-c36-g19-ortho-v1",
-  "versions": {"python":"3.12.16","numpy":"2.5.5","scikit_learn":"1.9.1"},
+  "versions": {
+    "python": "3.12.16",
+    "numpy": "2.5.5",
+    "scikit_learn": "1.9.1"
+  },
   "manifests": {
-    "clustering": {"file":"photolab/model_manifests/clustering.json","sha256":"08fac3ce91d1c7fadb2ecd24f76e75c1402dbc1234af196a55f8e8df76d0a930","pca_joblib_sha256":"fb8947c4473b2c22aa04a5a7ef94dcad36ec62a6f3abe09f02e1a8add57bafe9","estimator_joblib_sha256":"10d9faf8d3308f3a4b061ac147f17856037d36180a35732cd6a17db0a1ab8385"},
-    "anomaly": {"file":"photolab/model_manifests/anomaly.json","sha256":"a210289c26ef2f11058cc243aae3da34959ff80452f4bc9d864568c9e3549c75","pca_joblib_sha256":"641b2ed1b78c6e8954b3fe899d5240de4b4311479fd7d313f1204a0a4192834a","estimator_joblib_sha256":"68f3043a516150f468fe32c5918a51f14215d04e03c621b37a425857789d7eca"},
+    "clustering": {
+      "file": "photolab/model_manifests/clustering.json",
+      "sha256": "08fac3ce91d1c7fadb2ecd24f76e75c1402dbc1234af196a55f8e8df76d0a930",
+      "pca_joblib_sha256": "fb8947c4473b2c22aa04a5a7ef94dcad36ec62a6f3abe09f02e1a8add57bafe9",
+      "estimator_joblib_sha256": "10d9faf8d3308f3a4b061ac147f17856037d36180a35732cd6a17db0a1ab8385"
+    },
+    "anomaly": {
+      "file": "photolab/model_manifests/anomaly.json",
+      "sha256": "a210289c26ef2f11058cc243aae3da34959ff80452f4bc9d864568c9e3549c75",
+      "pca_joblib_sha256": "641b2ed1b78c6e8954b3fe899d5240de4b4311479fd7d313f1204a0a4192834a",
+      "estimator_joblib_sha256": "68f3043a516150f468fe32c5918a51f14215d04e03c621b37a425857789d7eca"
+    },
     "binary_artifacts_in_git": false
   },
   "full_catalogue_scoring": {
@@ -15,20 +29,71 @@
     "peak_rss_bytes": 211808256,
     "source_manifest_sha256": "ff14048e2bd814259c49bc700f02a81dca338519678b3c1ebe8bac0a833123d2",
     "cluster_agreement_with_existing_full_labels": 1.0,
-    "cluster_sizes": [56720,118455,73669,35254,42131,64301,32400,18483],
-    "isolation_forest_score_quantiles": {"min":0.3284305930137634,"median":0.3791382908821106,"q90":0.4928132891654968,"q95":0.5348152995109557,"q99":0.5928012132644653,"max":0.7094325423240662},
+    "cluster_sizes": [
+      56720,
+      118455,
+      73669,
+      35254,
+      42131,
+      64301,
+      32400,
+      18483
+    ],
+    "isolation_forest_score_quantiles": {
+      "min": 0.3284305930137634,
+      "median": 0.3791382908821106,
+      "q90": 0.4928132891654968,
+      "q95": 0.5348152995109557,
+      "q99": 0.5928012132644653,
+      "max": 0.7094325423240662
+    },
     "scores_above_synthetic_tune_threshold": 278462,
     "synthetic_threshold_is_real_error_threshold": false,
-    "local_report_sha256": "0e99ac2596f5cb0cc6994c9f80effe5c077dab0651f52d8002b7e9535b0a32f0",
+    "local_report_sha256": "6e69556e4d0f2e3fbd369f00b599a3d740561b5ef31450859dff7f986373b0d1",
     "local_checkpoint_sha256": "2b3d96b4972ba68702b9c6f28e60bf3c33840924c6c3bad35d7aabb21ced291d",
     "local_outputs_sha256": {
-      "file_ids.npy":"cb71f242453f0a5ac48484012addec4d41a8c0e6bf98721cc3c41650b8e213b7",
-      "cluster_labels.npy":"9787f3b1fd8c50ee1ee04c840cdbaef70e9bcd96808091f9bb8c615ce893bf83",
-      "anomaly_scores.npy":"16ea7e033a075545faf84886983a80f159a1fce7fafa0510bb9fa69f668e022a",
-      "representatives.json":"1507134be5a4c23794f42e7b37a147a93bcf23c8a4e9f7954ad966b593eaae3f"
-    }
+      "file_ids.npy": "cb71f242453f0a5ac48484012addec4d41a8c0e6bf98721cc3c41650b8e213b7",
+      "cluster_labels.npy": "9787f3b1fd8c50ee1ee04c840cdbaef70e9bcd96808091f9bb8c615ce893bf83",
+      "anomaly_scores.npy": "16ea7e033a075545faf84886983a80f159a1fce7fafa0510bb9fa69f668e022a",
+      "representatives.json": "a99559b01bf51ff315df844517541b246c18e9c6f0295970d1137a81c4b117ff"
+    },
+    "peak_memory_measure": "Windows GetProcessMemoryInfo.PeakWorkingSetSize; process high-water mark"
   },
-  "prediction_parity_on_real_export_rows": {"rows":128,"cluster_labels_equal":true,"max_absolute_score_difference":2.9508109622433665e-8},
-  "readonly_catalogue_verification": {"real_photometries_loaded":8,"features_equal_export":true,"application_inference_cluster_equal_offline":true,"max_absolute_score_difference":1.1773072017273734e-8,"streamlit_actual_catalogue_smoke":{"selected_rows":1,"representatives_loaded":8,"charts":15,"exceptions":0,"database_writes":0},"cli_actual_catalogue_curve_roundtrip":{"parsed_photometry_feature_allclose":true,"quality_status":"valid","cluster_returned":true,"threshold_is_error_verdict":false}},
-  "scope_limits": ["IF score is statistical unusualness, not photometric error or quality status", "No database, quality status, retrieval model, candidate pool, index or research result was modified", "Manufacturer data, ratings and large artifacts are local and excluded from this file"]
+  "prediction_parity_on_real_export_rows": {
+    "rows": 128,
+    "cluster_labels_equal": true,
+    "max_absolute_score_difference": 2.9508109622433665e-08
+  },
+  "readonly_catalogue_verification": {
+    "real_photometries_loaded": 8,
+    "features_equal_export": true,
+    "application_inference_cluster_equal_offline": true,
+    "max_absolute_score_difference": 1.1773072017273734e-08,
+    "streamlit_actual_catalogue_smoke": {
+      "selected_rows": 1,
+      "representatives_loaded": 8,
+      "charts": 15,
+      "exceptions": 0,
+      "database_writes": 0
+    },
+    "cli_actual_catalogue_curve_roundtrip": {
+      "parsed_photometry_feature_allclose": true,
+      "quality_status": "valid",
+      "cluster_returned": true,
+      "threshold_is_error_verdict": false
+    },
+    "representative_feature_validation": {
+      "loaded": 8,
+      "feature_digest_current_for_all": true,
+      "predicted_cluster_matches_saved_id_for_all": true,
+      "database_operations": "read-only SELECT"
+    },
+    "representative_plot_normalization": "one common maximum across four plotted C sections for each representative",
+    "representative_cluster_id_display": "saved cluster ID, no enumerate-derived label"
+  },
+  "scope_limits": [
+    "IF score is statistical unusualness, not photometric error or quality status",
+    "No database, quality status, retrieval model, candidate pool, index or research result was modified",
+    "Manufacturer data, ratings and large artifacts are local and excluded from this file"
+  ]
 }

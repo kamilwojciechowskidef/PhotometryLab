@@ -9,9 +9,10 @@ from sklearn.cluster import MiniBatchKMeans
 from sklearn.decomposition import PCA
 from sklearn.ensemble import IsolationForest
 
-from photolab.features import FEATURE_VERSION
+from photolab.features import FEATURE_VERSION, build_feature
 from photolab.ml_deployment import (_digest, load_bundle, predict_items,
-                                    predict_vectors)
+                                    predict_vectors, verify_representative_records,
+                                    _peak_rss_bytes)
 from photolab.ml_fourier_pca import REPRESENTATION_VERSION
 from photolab.ml_inspect import inspect_file
 from photolab.parsers import load_photometry
@@ -97,3 +98,22 @@ def test_cli_and_application_share_prediction_path_for_real_parsed_photometry(tm
     cli.main()
     cli_output=json.loads(capsys.readouterr().out)
     assert cli_output['statistical_unusualness']==result['statistical_unusualness']
+
+
+def test_representative_check_accepts_current_feature_and_real_cluster_id(tmp_path):
+    from photolab.demo import make_ies
+
+    root = make_bundle(tmp_path/'bundle')
+    bundle = load_bundle(root, manifest_dir=root)
+    item = load_photometry('sample.ies', make_ies('Fixture', 'oval'))
+    prediction = predict_items([item], bundle)
+    row = {'file_id': 123, 'cluster': int(prediction['cluster_labels'][0]),
+           'feature_digest': build_feature(item).digest}
+    verify_representative_records([row], {123: item}, bundle)
+    with pytest.raises(ValueError, match='nieaktualne'):
+        verify_representative_records([{**row, 'feature_digest': 'stale'}], {123: item}, bundle)
+
+
+def test_peak_rss_reports_process_high_water_mark():
+    peak = _peak_rss_bytes()
+    assert peak is None or peak > 0

@@ -1,0 +1,451 @@
+{
+  "schema_version": 1,
+  "closed_on": "2026-12-12",
+  "versions": {
+    "python": "3.12.16",
+    "numpy": "2.5.5",
+    "scikit_learn": "1.9.1",
+    "pillow": "12.3.0"
+  },
+  "feature_version": "shape-v2-c36-g19-maxnorm-weighted-canonical-centered-lsh96",
+  "representation_version": "fourier-magnitude-rfft-c36-g19-ortho-v1",
+  "frozen_search_index": {
+    "manifest_sha256": "dc88057ccc0ac042650c7ebae878ccaa6347bb684f91b70641fcfa6238abe696",
+    "representation_version": "fourier-magnitude-rfft-c36-g19-ortho-v1",
+    "feature_version": "shape-v2-c36-g19-maxnorm-weighted-canonical-centered-lsh96",
+    "candidate_pool": 2000,
+    "model_sha256": "168385aa925f9720ddd8bd7d4e45290e3a65bc1115efcd433dd0c71947de165e",
+    "model_source_path": "../PhotometryLab/experiments/runs/fourier-pca-100q-final2-20261207/pca-32.npz",
+    "model_binary_bytes": 1430815,
+    "model_binary_present": true,
+    "model_binary_sha256_matches": true,
+    "model_configuration": {
+      "seed": 42,
+      "components": 32,
+      "training_size": 6768,
+      "validation_size": 2072,
+      "test_size_not_evaluated": 2259,
+      "query_count": 100,
+      "top_k": 10,
+      "candidate_sizes": [
+        25,
+        50,
+        100
+      ],
+      "versions": {
+        "python": "3.12.16",
+        "numpy": "2.5.5",
+        "scikit_learn": "1.9.1"
+      },
+      "run_manifest_sha256": "b0bbf2f6b7e26679d681588cdc85f8970eac0d011c8ce64d9b1850a39c239249"
+    },
+    "source_manifest_sha256": "ff14048e2bd814259c49bc700f02a81dca338519678b3c1ebe8bac0a833123d2",
+    "shapes": 441413,
+    "index_chunks": 285,
+    "index_total_bytes": 228091829,
+    "build_seconds": 184.67729250000048,
+    "integrity": {
+      "chunk_hash_mismatches": [],
+      "sqlite_matches_manifest": true,
+      "metadata_matches_manifest": true,
+      "source_manifest_matches_export": true
+    }
+  },
+  "models": {
+    "clustering": {
+      "manifest": "photolab/model_manifests/clustering.json",
+      "manifest_sha256": "08fac3ce91d1c7fadb2ecd24f76e75c1402dbc1234af196a55f8e8df76d0a930",
+      "model_version": "minibatch-fourier-pca32-v1",
+      "task": "clustering",
+      "feature_version": "shape-v2-c36-g19-maxnorm-weighted-canonical-centered-lsh96",
+      "representation_version": "fourier-magnitude-rfft-c36-g19-ortho-v1",
+      "dimensions": {
+        "input": 684,
+        "fourier": 361,
+        "pca": 32
+      },
+      "preprocessing": {
+        "canonical_weighted_shape": true,
+        "fourier": "RFFT magnitude over 36 C planes, orthonormal; gamma samples preserved",
+        "pca_centering": "sklearn PCA mean_"
+      },
+      "configuration": {
+        "algorithm": "MiniBatchKMeans",
+        "n_clusters": 8,
+        "n_init": 3,
+        "batch_size": 1024,
+        "max_iter": 200,
+        "random_state": 20261212
+      },
+      "versions": {
+        "python": "3.12.16",
+        "numpy": "2.5.5",
+        "scikit_learn": "1.9.1"
+      },
+      "fit_scope": "clustering comparison sample only",
+      "artifacts": {
+        "pca": {
+          "file": "clustering/fourier-pca32.joblib",
+          "sha256": "fb8947c4473b2c22aa04a5a7ef94dcad36ec62a6f3abe09f02e1a8add57bafe9",
+          "bytes": 45588,
+          "present_locally": true,
+          "sha256_verified": true
+        },
+        "estimator": {
+          "file": "clustering/minibatch-kmeans.joblib",
+          "sha256": "10d9faf8d3308f3a4b061ac147f17856037d36180a35732cd6a17db0a1ab8385",
+          "bytes": 9877,
+          "present_locally": true,
+          "sha256_verified": true
+        }
+      }
+    },
+    "anomaly": {
+      "manifest": "photolab/model_manifests/anomaly.json",
+      "manifest_sha256": "a210289c26ef2f11058cc243aae3da34959ff80452f4bc9d864568c9e3549c75",
+      "model_version": "isolation-forest-fourier-pca32-v1",
+      "task": "synthetic-anomaly-screening",
+      "feature_version": "shape-v2-c36-g19-maxnorm-weighted-canonical-centered-lsh96",
+      "representation_version": "fourier-magnitude-rfft-c36-g19-ortho-v1",
+      "dimensions": {
+        "input": 684,
+        "fourier": 361,
+        "pca": 32
+      },
+      "preprocessing": {
+        "weights": "sqrt(analysis._angular_weights())",
+        "zero_weight_gamma": "zero; original value unrecoverable",
+        "intensity": "recover, per-row max-normalize, reapply weights",
+        "fourier": "RFFT magnitude over 36 C planes"
+      },
+      "configuration": {
+        "detector": "IsolationForest",
+        "n_estimators": 200,
+        "contamination": "auto",
+        "n_jobs": 1,
+        "random_state": 20261215,
+        "fit_rows": 7104,
+        "selected_tune_threshold": 0.35607520086355404
+      },
+      "versions": {
+        "python": "3.12.16",
+        "numpy": "2.5.5",
+        "scikit_learn": "1.9.1"
+      },
+      "fit_scope": "normal training roots only",
+      "artifacts": {
+        "pca": {
+          "file": "anomaly/fourier-pca32.joblib",
+          "sha256": "641b2ed1b78c6e8954b3fe899d5240de4b4311479fd7d313f1204a0a4192834a",
+          "bytes": 45615,
+          "present_locally": true,
+          "sha256_verified": true
+        },
+        "estimator": {
+          "file": "anomaly/isolation-forest.joblib",
+          "sha256": "68f3043a516150f468fe32c5918a51f14215d04e03c621b37a425857789d7eca",
+          "bytes": 474325,
+          "present_locally": true,
+          "sha256_verified": true
+        }
+      }
+    }
+  },
+  "generated_final_materials": {
+    "docs/ml_final_materials/figures/ae_porownanie.png": {
+      "bytes": 77268,
+      "sha256": "305bd99d11b0a68775e147fa5c4fede56839ada8d968e92f91570db453b9a33d"
+    },
+    "docs/ml_final_materials/figures/ae_porownanie.svg": {
+      "bytes": 3333,
+      "sha256": "4b3759ad9a9897820b512bb4d947acc6a988e4f1a1c819db1209ccc1706d1494"
+    },
+    "docs/ml_final_materials/figures/f1_anomalii.png": {
+      "bytes": 110553,
+      "sha256": "c56af21049bbf4a2ee0a1c3d4f6016a720a8323dc661e76d0e08f2aafbbc7235"
+    },
+    "docs/ml_final_materials/figures/f1_anomalii.svg": {
+      "bytes": 3616,
+      "sha256": "d623651b8de614e570cf71f62a7c993ff3d063c4361be825c7efa90e266bca2e"
+    },
+    "docs/ml_final_materials/figures/oceny_top10.png": {
+      "bytes": 65427,
+      "sha256": "71f2b490eefe307da5ec3a1264d6dde7ea6ca0d6e9eed9273e4f3319a3fa5d9a"
+    },
+    "docs/ml_final_materials/figures/oceny_top10.svg": {
+      "bytes": 2662,
+      "sha256": "2c6b8088407c94203fb77c560e761da7819ab35fc64f54e8ce7a5bab31eec476"
+    },
+    "docs/ml_final_materials/figures/rozkład_ocen.png": {
+      "bytes": 46710,
+      "sha256": "f2f067a3c5ae36e7420856b792268da13b3e30f514216f94bb51b1407657d36d"
+    },
+    "docs/ml_final_materials/figures/rozkład_ocen.svg": {
+      "bytes": 2863,
+      "sha256": "03dd9b3aed8355c96d03488dcf5f5096a4300c73c6b369fab66bd064bbca46ab"
+    },
+    "docs/ml_final_materials/figures/rozmiary_klastrow.png": {
+      "bytes": 100769,
+      "sha256": "95b8ac3f82c55aaa4172255906bc830d1ad1aeb763851bd8b82c7a37f9d96c52"
+    },
+    "docs/ml_final_materials/figures/rozmiary_klastrow.svg": {
+      "bytes": 4079,
+      "sha256": "6a620b517dc4e97f36b7cdd62bf927fdd7cdc1050f6f864decc5af7c4d33ea7b"
+    },
+    "docs/ml_final_materials/figures/rzut_pca_klastry.png": {
+      "bytes": 90929,
+      "sha256": "36939099e6d9ade0ef26f4dfdd5f2854f32603834e8bf8037db329df3c38d67c"
+    },
+    "docs/ml_final_materials/figures/rzut_pca_klastry.svg": {
+      "bytes": 698939,
+      "sha256": "986cba813bb25140cd3f3a8b8731a3d9cb20fe6caebbe09df30d663d55a18d85"
+    },
+    "docs/ml_final_materials/figures/silhouette_grupowanie.png": {
+      "bytes": 124819,
+      "sha256": "ac58eb6d406dc79dcfc4af448a2e0ba008fc558bb70fbf31fd19dfacd22a920c"
+    },
+    "docs/ml_final_materials/figures/silhouette_grupowanie.svg": {
+      "bytes": 4131,
+      "sha256": "09d63e492d8fb35d51656c471e9ba1dd683cc2af4561ab2cf967f08a683da153"
+    },
+    "docs/ml_final_materials/manifest.json": {
+      "bytes": 4158,
+      "sha256": "2805146a838e83d8c331bf957cf348347c3f02772df4895626147b3002d8831d"
+    },
+    "docs/ml_final_materials/tables/anomalia_syntetyczna.csv": {
+      "bytes": 619,
+      "sha256": "24d904e484d517493e7187b2febd50aa4452dedc08ef8d842adf790c865ba6bf"
+    },
+    "docs/ml_final_materials/tables/autoencoder.csv": {
+      "bytes": 439,
+      "sha256": "4e779b4712d02d421ad1f7f244f3c7fe5508c155bd9f4c45bcdc041ac96275f0"
+    },
+    "docs/ml_final_materials/tables/grupowanie.csv": {
+      "bytes": 992,
+      "sha256": "9bf0d668a74d4656a7a9749d8c7dc2f23db3806db0eeab02f9877f01a2fd52c6"
+    },
+    "docs/ml_final_materials/tables/klastry_pelnego_katalogu.csv": {
+      "bytes": 111,
+      "sha256": "78fe9c06bdc26cffe0f544c158b8ae2e9d4f74ecb3cb835ae366e3635ec44f55"
+    },
+    "docs/ml_final_materials/tables/oceny_eksperckie.csv": {
+      "bytes": 334,
+      "sha256": "8899e8cb349828a529224e47102fc16cfb900b721400e7aa4d39e579da1c4b2d"
+    },
+    "docs/ml_final_materials/tables/orientacja_klastrowania.csv": {
+      "bytes": 176,
+      "sha256": "4df8a4df2af85a77163f14af83ace41d523766fd782f360d25acb34372623341"
+    },
+    "docs/ml_final_materials/tables/rozkład_ocen.csv": {
+      "bytes": 59,
+      "sha256": "af79c4229b5bc8abb43fb014df026e3bd8431133b8eb8e4def523acad9eba00b"
+    },
+    "docs/ml_final_materials/tables/scoring_pelnego_katalogu.csv": {
+      "bytes": 173,
+      "sha256": "c97c9eb3e0fb963757a2a7c2bd26b2d76f7cb795b7c5062e27a1b9e1b6fc6867"
+    },
+    "docs/ml_final_materials/tables/test_wyszukiwania.csv": {
+      "bytes": 230,
+      "sha256": "515d0845a1168c303fdfd7ef0d6daf14a02fc98b5d80d3e2f004e97d948288b6"
+    },
+    "docs/ml_final_materials/tables/wydajnosc_wyszukiwania.csv": {
+      "bytes": 276,
+      "sha256": "60d29eb84b3feba800e6d42678c7ea1d2a88df03e4f96b5e61a9712420ff2b4c"
+    }
+  },
+  "verified_source_artifacts": {
+    "docs/ML_FINAL_RESULTS.md": {
+      "bytes": 14003,
+      "sha256": "c337a81e3c3fc1ab37199734347b10476a3cbcdd7a2d3151ffe85249b931f411"
+    },
+    "docs/ML_EXPERIMENTS.md": {
+      "bytes": 129431,
+      "sha256": "f30349c02eef6ddc0319a27c6a1ee0dc813360e8316517eaebef4c2a33171bfd"
+    },
+    "docs/ML_ROADMAP.md": {
+      "bytes": 24435,
+      "sha256": "f94956d4f89197cdb4633be0e8c17bb7b2c786da6bca6079b43df42e2eb6d9e9"
+    },
+    "docs/ML_DEPLOYMENT.md": {
+      "bytes": 5679,
+      "sha256": "24fe0550814543a4d453e53c3a7f8cdf47c41512841e9c4c305465153c60be15"
+    },
+    "docs/APP_FREEZE_CANDIDATE.md": {
+      "bytes": 2709,
+      "sha256": "a71940035ef056a2cd5d7bcd0dfc1c69b513b353e8e1df246e73738f761b0a61"
+    },
+    "docs/ROADMAP.md": {
+      "bytes": 12840,
+      "sha256": "778a338fbe7c47db4d64d32fbdf673e9f17a2e8a478a6b193ce2b792400e5e1d"
+    },
+    "docs/ml_deployment_summary_20261212.json": {
+      "bytes": 4181,
+      "sha256": "0c06d11c90d69a4cc364d1d436ff2af71dd8c837df5951341af5a774b777e2c6"
+    },
+    "docs/ml_audit_results_20261212.json": {
+      "bytes": 6669,
+      "sha256": "65180c7a967100495872f7e68201acbe16c35a6f7a6e87a39ca6a5e123fa209b"
+    },
+    "README.md": {
+      "bytes": 33965,
+      "sha256": "7608446ef536372c866ab5f164f619ebe2c4228ee2e0a6a0988347739da00a60"
+    },
+    "app.py": {
+      "bytes": 47237,
+      "sha256": "e404645691fa206a71df36ed2b208fe77e73342ec57d4a83a8172b11f7439e54"
+    },
+    "photolab/ml_deployment.py": {
+      "bytes": 31069,
+      "sha256": "17ecc28228ab81fd94919ebf90bbb73c5074dec0abb9b4b6dc3cc96508a184e5"
+    },
+    "photolab/ml_final_reports.py": {
+      "bytes": 19395,
+      "sha256": "edaa63806ba6919e70d778ac73f98670d09fcebd0bbefa0ad086289748ec8ea6"
+    },
+    "photolab/ml_final_backup.py": {
+      "bytes": 9275,
+      "sha256": "d06342f7b9b6950db85b6368cae7d01964c78f54e56dda16bf446c131e3e2377"
+    },
+    "photolab/ml_final_manifest.py": {
+      "bytes": 11679,
+      "sha256": "a494a0a331444dc42fee194289beb528bb7a4b081525c18cf95bd095bbc0fed4"
+    },
+    "tests/test_ml_deployment.py": {
+      "bytes": 5971,
+      "sha256": "153e08fc3a694cb90adb2fd5c106219d1b2ddc6c6a1a0263fd3505a887d2843f"
+    },
+    "tests/test_ml_app_integration.py": {
+      "bytes": 2467,
+      "sha256": "9d4c62068b7dae5a7c709dfb69be2a87ca80f7373585ea709d4162727085fb25"
+    },
+    "tests/test_ml_final_reports.py": {
+      "bytes": 1295,
+      "sha256": "b7a5dcf55545fbd610186b2d8caea5c331d182c98b6118d2b1041a0dc0719c9e"
+    },
+    "tests/test_ml_final_backup.py": {
+      "bytes": 746,
+      "sha256": "da2fa7d20a8a8001d3955ddf03f9d83c0e08582fc3c05d0542a7b02301668f8b"
+    },
+    "photolab/model_manifests/clustering.json": {
+      "bytes": 1370,
+      "sha256": "08fac3ce91d1c7fadb2ecd24f76e75c1402dbc1234af196a55f8e8df76d0a930"
+    },
+    "photolab/model_manifests/anomaly.json": {
+      "bytes": 1776,
+      "sha256": "a210289c26ef2f11058cc243aae3da34959ff80452f4bc9d864568c9e3549c75"
+    },
+    "benchmark/full-catalogue-export-20261210/manifest.json": {
+      "bytes": 45329,
+      "sha256": "ff14048e2bd814259c49bc700f02a81dca338519678b3c1ebe8bac0a833123d2"
+    },
+    "benchmark/full-fourier-index-20261212/manifest.json": {
+      "bytes": 87565,
+      "sha256": "dc88057ccc0ac042650c7ebae878ccaa6347bb684f91b70641fcfa6238abe696"
+    },
+    "benchmark/ml-scoring-final2-20261212/report.json": {
+      "bytes": 1439,
+      "sha256": "6e69556e4d0f2e3fbd369f00b599a3d740561b5ef31450859dff7f986373b0d1"
+    },
+    "benchmark/ml-scoring-final2-20261212/checkpoint.json": {
+      "bytes": 45602,
+      "sha256": "2b3d96b4972ba68702b9c6f28e60bf3c33840924c6c3bad35d7aabb21ced291d"
+    },
+    "benchmark/ml-scoring-final2-20261212/file_ids.npy": {
+      "bytes": 3531432,
+      "sha256": "cb71f242453f0a5ac48484012addec4d41a8c0e6bf98721cc3c41650b8e213b7"
+    },
+    "benchmark/ml-scoring-final2-20261212/cluster_labels.npy": {
+      "bytes": 882954,
+      "sha256": "9787f3b1fd8c50ee1ee04c840cdbaef70e9bcd96808091f9bb8c615ce893bf83"
+    },
+    "benchmark/ml-scoring-final2-20261212/anomaly_scores.npy": {
+      "bytes": 1765780,
+      "sha256": "16ea7e033a075545faf84886983a80f159a1fce7fafa0510bb9fa69f668e022a"
+    },
+    "benchmark/ml-scoring-final2-20261212/representatives.json": {
+      "bytes": 1835,
+      "sha256": "a99559b01bf51ff315df844517541b246c18e9c6f0295970d1137a81c4b117ff"
+    },
+    "benchmark/clustering-20261212/comparison.csv": {
+      "bytes": 1294,
+      "sha256": "d4ea96d5bffe1b7e6b68a2026b26f17f41e79415b78f266cf87ec52320bf2703"
+    },
+    "benchmark/clustering-20261212/ari-audit-final.json": {
+      "bytes": 4847,
+      "sha256": "25db02a59d8487ca5f8a521cd4a919117de1aac10d3606523c99924207ac6cb8"
+    },
+    "benchmark/clustering-20261212/orientation_results.json": {
+      "bytes": 545,
+      "sha256": "6d30210bf3d8cabe4b2a541eb9f2ee9c8d595c1124afb9e40f3b2f22c1d85eb5"
+    },
+    "benchmark/clustering-20261212/cluster_photometric_summary.csv": {
+      "bytes": 599,
+      "sha256": "0b0bf7bb14eb7796d13bdedd6967f01184381ba03d0d4a166e49b444cd4a4aa4"
+    },
+    "benchmark/clustering-20261212/full_minibatch_fourier_pca32.npz": {
+      "bytes": 867350,
+      "sha256": "8853a213e9c57d6ec427d914f310de73eca7b7419f94dab76654a0dfcce42e0a"
+    },
+    "benchmark/anomaly-corrected-final-20261212/corrected-run/results.json": {
+      "bytes": 12319,
+      "sha256": "0882a2ef70614d37e33222ca3f769fdaa1916221c78a8a7a7b9efbf4b6ed7065"
+    },
+    "benchmark/anomaly-corrected-final-20261212/protocol.json": {
+      "bytes": 1478,
+      "sha256": "e246fba66b9978a8160b987c242f1b35a54803f31bfe96af205fe596fe57106d"
+    },
+    "benchmark/autoencoder-study-20261212/report.json": {
+      "bytes": 11569,
+      "sha256": "d94e9cbf59c9f45cd09df84c534978cdefeb716af649b97917375e2b1767784e"
+    },
+    "benchmark/autoencoder-study-20261212/method_comparison.csv": {
+      "bytes": 775,
+      "sha256": "a00852dc52ab6282b813e8619080b3caf3d44d365a94a960734e24946fa3b2cb"
+    },
+    "benchmark/ml_expert_v1/report-20261210/report.json": {
+      "bytes": 2422,
+      "sha256": "7355a9ae620d26e1e3aa318b0f8d167f38e295f2a1e237311921672306e0d240"
+    },
+    "benchmark/ml_expert_v1/report-20261210/descriptive.json": {
+      "bytes": 391,
+      "sha256": "169fdacb0428e00a1810c31399d713115c78798201ba0195167e3173ce423638"
+    },
+    "benchmark/ml_expert_v1/ratings_1/v000500.csv": {
+      "bytes": 74400,
+      "sha256": "89d490f42cd98938946d15ab6ffc653c81f1da3096e57aa80707ea55d88fb698"
+    },
+    "benchmark/ml_expert_v1/ratings_1/v000501.csv": {
+      "bytes": 74400,
+      "sha256": "89d490f42cd98938946d15ab6ffc653c81f1da3096e57aa80707ea55d88fb698"
+    },
+    "../PhotometryLab/experiments/runs/fourier-pca-100q-final2-20261207/pca-32.npz": {
+      "bytes": 1430815,
+      "sha256": "168385aa925f9720ddd8bd7d4e45290e3a65bc1115efcd433dd0c71947de165e"
+    },
+    "../PhotometryLab/experiments/runs/fourier-pca-100q-final2-20261207/run.json": {
+      "bytes": 3705,
+      "sha256": "b0bbf2f6b7e26679d681588cdc85f8970eac0d011c8ce64d9b1850a39c239249"
+    }
+  },
+  "local_backup": {
+    "manifest": "benchmark/local-final-backup-20261212/backup_manifest.json",
+    "present": true,
+    "manifest_sha256": "37040dd4067578802cc7e839734890cfaf67f364d5285bb78046db83a60dbf91"
+  },
+  "reproduction_commands": [
+    "python -m photolab.ml_final_reports --output docs/ml_final_materials",
+    "python -m photolab.ml_final_backup --refresh --destination benchmark/local-final-backup-20261212",
+    "python -m photolab.ml_final_backup --verify benchmark/local-final-backup-20261212",
+    "python -m photolab.ml_clustering_study --source benchmark/clustering-20261212/representations.npz --raw-dir benchmark/clustering-20261212 --output benchmark/clustering-20261212/ari-audit.json",
+    "Anomalies: reproduce only from benchmark/anomaly-corrected-final-20261212/protocol.json and its SHA-256-verified tune/test inputs; the exact scores are retained in corrected-run/results.json.",
+    "Autoencoder was not retrained; existing evaluation is documented in docs/ML_EXPERIMENTS.md"
+  ],
+  "policy": "Scores/tables/figures use existing validated results. No experiment was rerun for this manifest; private source data and binary artifacts remain local.",
+  "acceptance": {
+    "all_verified_sources_present": true,
+    "all_saved_model_sha256_verified": true,
+    "frozen_retrieval_model_backed_up_and_verified": true,
+    "frozen_search_index_integrity_ok": true,
+    "local_backup_present": true
+  }
+}

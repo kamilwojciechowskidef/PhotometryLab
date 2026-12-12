@@ -164,6 +164,25 @@ def predict_items(items, bundle: dict) -> dict:
     return predict_vectors(vectors, bundle)
 
 
+def verify_representative_records(records, items: dict, bundle: dict) -> None:
+    """Reject representative photometry that is stale or no longer fits its saved cluster."""
+    for row in records:
+        try:
+            file_id = int(row["file_id"])
+            cluster_id = int(row["cluster"])
+            expected_digest = str(row["feature_digest"])
+        except (KeyError, TypeError, ValueError):
+            raise ModelBundleError("Rekord reprezentanta nie zawiera ID, klastra i skrótu cechy.") from None
+        item = items.get(file_id)
+        if item is None:
+            raise ModelBundleError(f"Brakuje fotometrii reprezentanta ID {file_id}.")
+        if build_feature(item).digest != expected_digest:
+            raise ModelBundleError(f"Cechy reprezentanta ID {file_id} są nieaktualne względem eksportu.")
+        predicted_cluster = int(predict_items([item], bundle)["cluster_labels"][0])
+        if predicted_cluster != cluster_id:
+            raise ModelBundleError(f"Reprezentant ID {file_id} nie należy już do zapisanego klastra {cluster_id}.")
+
+
 def _runtime_versions() -> dict:
     return {"python": platform.python_version(), "numpy": np.__version__,
             "scikit_learn": sklearn.__version__}
@@ -276,33 +295,35 @@ def package_models(cluster_sample: Path, anomaly_roots: Path, anomaly_protocol: 
 
 
 def _peak_rss_bytes() -> int | None:
+    """Return the process resident-memory high-water mark, never the current RSS."""
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        class PROCESS_MEMORY_COUNTERS_EX(ctypes.Structure):
+            _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                        ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                        ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t), ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                        ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t),
+                        ("PrivateUsage", ctypes.c_size_t)]
+
+        counters = PROCESS_MEMORY_COUNTERS_EX()
+        counters.cb = ctypes.sizeof(counters)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        psapi = ctypes.WinDLL("psapi", use_last_error=True)
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE,
+                                               ctypes.POINTER(PROCESS_MEMORY_COUNTERS_EX), wintypes.DWORD]
+        psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+        if psapi.GetProcessMemoryInfo(kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
+            return int(counters.PeakWorkingSetSize)
+        return None
     try:
-        import psutil
-        return int(psutil.Process().memory_info().rss)
-    except ImportError:
-        if os.name == "nt":
-            import ctypes
-            from ctypes import wintypes
-
-            class PROCESS_MEMORY_COUNTERS_EX(ctypes.Structure):
-                _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
-                            ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
-                            ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
-                            ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t), ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
-                            ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t),
-                            ("PrivateUsage", ctypes.c_size_t)]
-
-            counters = PROCESS_MEMORY_COUNTERS_EX()
-            counters.cb = ctypes.sizeof(counters)
-            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-            psapi = ctypes.WinDLL("psapi", use_last_error=True)
-            kernel32.GetCurrentProcess.restype = wintypes.HANDLE
-            psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE,
-                                                   ctypes.POINTER(PROCESS_MEMORY_COUNTERS_EX), wintypes.DWORD]
-            psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
-            handle = kernel32.GetCurrentProcess()
-            if psapi.GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.cb):
-                return int(counters.PeakWorkingSetSize)
+        import resource
+        peak = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+        return peak if platform.system() == "Darwin" else peak * 1024
+    except (ImportError, AttributeError, OSError, ValueError):
         return None
 
 
@@ -353,10 +374,12 @@ def score_export(catalogue: Path, bundle_root: Path, output: Path, *, batch_size
     rep_state = checkpoint.get("representatives", {})
     representative_distances = np.full(model_bundle["cluster_model"].n_clusters, np.inf, dtype=np.float64)
     representative_ids = np.full(model_bundle["cluster_model"].n_clusters, -1, dtype=np.int64)
+    representative_digests = [None] * model_bundle["cluster_model"].n_clusters
     for cluster_key, value in rep_state.items():
         label = int(cluster_key)
         representative_distances[label] = float(value["center_distance"])
         representative_ids[label] = int(value["file_id"])
+        representative_digests[label] = value.get("feature_digest")
     metadata_path = catalogue / "metadata.jsonl"
     start = time.perf_counter(); offset = 0; chunk_records = []
     with metadata_path.open(encoding="utf-8") as metadata:
@@ -373,12 +396,21 @@ def score_export(catalogue: Path, bundle_root: Path, output: Path, *, batch_size
             if any(not line for line in lines):
                 raise ValueError("Metadane eksportu kończą się przed danymi fotometrycznymi.")
             if chunk_end <= completed:
+                missing_representatives = {int(fid):i for i,fid in enumerate(representative_ids)
+                                           if fid >= 0 and not representative_digests[i]}
+                if missing_representatives:
+                    for line in lines:
+                        row = json.loads(line)
+                        representative_index = missing_representatives.get(int(row["file_id"]))
+                        if representative_index is not None:
+                            representative_digests[representative_index] = row.get("feature_digest")
                 offset = chunk_end
                 chunk_records.append({"file":name,"sha256":chunk["sha256"],"rows":rows})
                 continue
             if chunk_start != completed:
                 raise ModelBundleError("Checkpoint kończy się w połowie partii eksportu.")
-            ids = np.asarray([json.loads(line)["file_id"] for line in lines], dtype=np.int64)
+            metadata_rows = [json.loads(line) for line in lines]
+            ids = np.asarray([row["file_id"] for row in metadata_rows], dtype=np.int64)
             for start_i in range(0, rows, batch_size):
                 end_i = min(start_i + batch_size, rows)
                 prediction = predict_vectors(vectors[start_i:end_i], model_bundle)
@@ -397,13 +429,15 @@ def score_export(catalogue: Path, bundle_root: Path, output: Path, *, batch_size
                     if distances.min() < representative_distances[int(label)]:
                         representative_distances[int(label)] = distances.min()
                         representative_ids[int(label)] = batch_ids[best]
+                        representative_digests[int(label)] = metadata_rows[start_i + best].get("feature_digest")
             for value in arrays.values():
                 value.flush()
             completed = chunk_end; offset = chunk_end
             chunk_records.append({"file":name,"sha256":chunk["sha256"],"rows":rows})
             checkpoint["completed_rows"] = completed
             checkpoint["completed_chunks"] = chunk_records.copy()
-            checkpoint["representatives"] = {str(i): {"file_id":int(fid),"center_distance":float(distance)}
+            checkpoint["representatives"] = {str(i): {"file_id":int(fid),"center_distance":float(distance),
+                                                       "feature_digest":representative_digests[i]}
                                              for i,(fid,distance) in enumerate(zip(representative_ids,representative_distances)) if fid >= 0}
             _write_json(checkpoint_path, checkpoint)
     if offset != count or completed != count:
@@ -418,7 +452,9 @@ def score_export(catalogue: Path, bundle_root: Path, output: Path, *, batch_size
         reference_agreement = float(np.mean(frozen["labels"] == labels))
     report = {"scope":"full deduplicated export; statistical score, not a photometric error verdict",
               "shapes":count,"batch_size":batch_size,"build_seconds":time.perf_counter()-start,
-              "peak_rss_bytes":_peak_rss_bytes(),"source_manifest_sha256":source_sha,
+              "peak_rss_bytes":_peak_rss_bytes(),
+              "peak_memory_measure":"process peak resident working set (Windows PeakWorkingSetSize; POSIX getrusage.ru_maxrss)",
+              "source_manifest_sha256":source_sha,
               "model_manifests_sha256":bundle_sha,
               "cluster_counts":{str(int(k)):int(v) for k,v in zip(*np.unique(labels,return_counts=True))},
               "agreement_with_existing_full_catalogue_labels":reference_agreement,
@@ -428,7 +464,8 @@ def score_export(catalogue: Path, bundle_root: Path, output: Path, *, batch_size
               "checkpoint_sha256":_digest(checkpoint_path),
               "output_sha256":{key:_digest(path) for key,path in paths.items()}}
     _write_json(output/"report.json",report)
-    representatives = [{"cluster":int(i),"file_id":int(fid),"center_distance":float(distance)}
+    representatives = [{"cluster":int(i),"file_id":int(fid),"center_distance":float(distance),
+                        "feature_digest":representative_digests[i]}
                        for i,(fid,distance) in enumerate(zip(representative_ids,representative_distances)) if fid >= 0]
     _write_json(output/"representatives.json",{"source_manifest_sha256":source_sha,"models_sha256":bundle_sha,
                                                 "representatives":representatives})
