@@ -10,7 +10,8 @@ from photolab.demo import make_ies
 from photolab.parsers import load_photometry
 from photolab.storage import photometry_to_data
 from photolab.artifacts import read_source
-from photolab.database import list_catalogue, count_catalogue, list_catalogue_manufacturers
+from photolab.database import (list_catalogue, count_catalogue, list_catalogue_manufacturers,
+                               list_catalogue_manufacturer_search_index, normalize_manufacturer_search)
 
 
 class FakeCursor:
@@ -81,14 +82,33 @@ def test_empty_catalogue_count_uses_photometries_only(monkeypatch):
     assert params == ()
 
 
-def test_catalogue_revision_uses_read_only_postgres_snapshot(monkeypatch):
-    cursor = FakeCursor([('1:5:',)])
+def test_catalogue_revision_uses_read_only_wal_position_not_transaction_snapshot(monkeypatch):
+    cursor = FakeCursor([('0/1234',)])
     options = {}
     monkeypatch.setattr('photolab.database.psycopg.connect',
                         lambda url, **kwargs: options.update(kwargs) or FakeConnection(cursor))
-    assert catalogue_data_revision('unused') == '1:5:'
+    assert catalogue_data_revision('unused') == '0/1234'
     assert 'default_transaction_read_only=on' in options['options']
-    assert 'txid_current_snapshot()' in cursor.calls[0][0]
+    assert 'pg_current_wal_insert_lsn()' in cursor.calls[0][0]
+    assert 'txid_current_snapshot' not in cursor.calls[0][0]
+
+
+def test_manufacturer_search_index_preserves_postgres_normalized_source_values(monkeypatch):
+    cursor = FakeCursor([('ACME', ' acme '), ('Acme', 'acme')])
+    monkeypatch.setattr('photolab.database.psycopg.connect', lambda *a, **k: FakeConnection(cursor))
+    assert list_catalogue_manufacturer_search_index('unused') == [('ACME', ' acme '), ('Acme', 'acme')]
+    sql, params = cursor.calls[0]
+    assert "trim(data->>'manufacturer')" in sql
+    assert "lower(data->>'manufacturer')" in sql
+    assert 'ORDER BY brand, search_value' in sql
+    assert params is None
+
+
+def test_manufacturer_search_normalization_uses_postgres_and_parameter(monkeypatch):
+    cursor = FakeCursor([('straße',)])
+    monkeypatch.setattr('photolab.database.psycopg.connect', lambda *a, **k: FakeConnection(cursor))
+    assert normalize_manufacturer_search('unused', 'Straße') == 'straße'
+    assert cursor.calls[0] == ('SELECT lower(%s)', ('Straße',))
 
 
 def test_manufacturers_search_is_parameterized_and_bounded(monkeypatch):

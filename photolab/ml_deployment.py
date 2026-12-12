@@ -140,6 +140,38 @@ def load_bundle_cached(root: str) -> dict:
     return load_bundle(Path(root))
 
 
+def bundle_artifact_state_signature(root: Path) -> tuple:
+    """Cheaply track model file identity, failing closed when it is unstable."""
+    from time import time_ns
+
+    from .ml_catalogue_search import path_state_signature
+
+    root = Path(root).resolve()
+    manifest_paths = (root / CLUSTER_MANIFEST, root / ANOMALY_MANIFEST)
+    try:
+        before = tuple(path.read_bytes() for path in manifest_paths)
+        manifests = [json.loads(value.decode('utf-8')) for value in before]
+        paths = list(manifest_paths)
+        for manifest in manifests:
+            artifacts = manifest.get('artifacts', {})
+            for record in artifacts.values():
+                relative = Path(record['file'])
+                if relative.is_absolute() or '..' in relative.parts:
+                    return ('unreadable', time_ns())
+                target = (root / relative).resolve(strict=True)
+                if root not in target.parents:
+                    return ('unreadable', time_ns())
+                paths.append(target)
+        root_state = root.stat().st_mtime_ns
+        signature = path_state_signature(paths)
+        after = tuple(path.read_bytes() for path in manifest_paths)
+        if (signature and signature[0] == 'unstable') or before != after or root.stat().st_mtime_ns != root_state:
+            return ('unstable', time_ns())
+        return (hashlib.sha256(b''.join(before)).hexdigest(), *signature)
+    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError):
+        return ('unreadable', time_ns())
+
+
 def predict_vectors(weighted_vectors: np.ndarray, bundle: dict) -> dict:
     """Run the application's single, shared vector-to-prediction code path."""
     vectors = np.asarray(weighted_vectors, dtype=np.float32)

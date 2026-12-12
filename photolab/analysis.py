@@ -118,8 +118,8 @@ def compare_many(reference: Photometry, candidates: Sequence[Photometry],
                  candidate_shapes: Sequence[np.ndarray] | None = None) -> list[Similarity]:
     """Compare a batch while sampling the reference and weights only once.
 
-    Rotation planes are gathered as one NumPy operation, then scored with the
-    same scalar reductions and tie rules used by :func:`compare`.
+    Rotation planes are gathered together; per-orientation reductions retain
+    ``compare``'s exact NumPy operation shape and stable tie behavior.
     """
     items = list(candidates)
     if not items:
@@ -134,6 +134,7 @@ def compare_many(reference: Photometry, candidates: Sequence[Photometry],
     shifts = np.arange(len(C_GRID)) if allow_rotation else np.array([0])
     plane_positions = np.arange(len(C_GRID))
     results = []
+    weighted_reference = weights * reference_shape
     shapes = list(candidate_shapes) if candidate_shapes is not None else [shape_matrix(item) for item in items]
     if any(np.asarray(shape).shape != (len(C_GRID), len(GAMMA_GRID)) or not np.isfinite(shape).all()
            for shape in shapes):
@@ -148,9 +149,9 @@ def compare_many(reference: Photometry, candidates: Sequence[Photometry],
         best_rotation = 0
         for shift_index, shape in enumerate(rotated):
             candidate_norm = np.sqrt(np.sum(weights * shape * shape))
-            cosine_value = float(np.sum(weights * reference_shape * shape) /
+            cosine_value = float(np.sum(weighted_reference * shape) /
                                  (reference_norm * candidate_norm))
-            cosine = 1.0 if cosine_value > 1.0 else -1.0 if cosine_value < -1.0 else cosine_value
+            cosine = float(np.clip(cosine_value, -1.0, 1.0))
             rmse = float(np.sqrt(np.sum(weights * (reference_shape - shape) ** 2)))
             if best_rmse is None or rmse < best_rmse - 1e-12 or (
                 abs(rmse - best_rmse) <= 1e-12 and cosine > best_cosine + 1e-12

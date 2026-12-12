@@ -15,7 +15,7 @@ from pathlib import Path, PureWindowsPath
 from photolab.artifacts import artifact_root, read_source, ArtifactError
 from photolab.database import list_sources
 
-from photolab.analysis import (C_GRID, GAMMA_GRID, compare,
+from photolab.analysis import (C_GRID, GAMMA_GRID,
                                estimated_downward_lumens, find_similar,
                                shape_matrix)
 from photolab.database import (DatabaseError, catalogue_data_revision, database_url,
@@ -24,7 +24,8 @@ from photolab.database import list_catalogue, load_stored_photometries
 from photolab.indexing import rank_catalogue
 from photolab.ml_pipeline import HybridIndex, load_index
 from photolab.ml_deployment import (DEFAULT_BUNDLE, ModelBundleError, load_bundle_cached,
-                                    predict_items, verify_representative_records)
+                                    bundle_artifact_state_signature, predict_items,
+                                    verify_representative_records)
 from photolab.identifiers import identify_file
 from photolab.parsers import PhotometryError, load_photometry
 from photolab.quality import assess_quality, rejected_file_report
@@ -49,6 +50,19 @@ def _photometry_signature(item, source_sha256=None):
         digest.update(repr(value).encode('utf-8'))
         digest.update(b'\0')
     return digest.hexdigest()
+
+
+def _session_cached(namespace, key, build, maxsize=16):
+    """Bounded per-session memoization for immutable calculation results."""
+    cache = session_state.setdefault(namespace, OrderedDict())
+    if key in cache:
+        cache.move_to_end(key)
+        return cache[key]
+    value = build()
+    cache[key] = value
+    while len(cache) > maxsize:
+        cache.popitem(last=False)
+    return value
 
 st.set_page_config(page_title="PhotometryLab | Photometric Analysis", page_icon="💡", layout="wide")
 session_state = getattr(st, 'session_state', {})
@@ -176,7 +190,26 @@ with st.sidebar:
 
 if selected_catalogue:
     try:
-        saved_items = load_stored_photometries(database_url(), list(selected_catalogue))
+        catalogue_url = database_url()
+        selected_ids = tuple(selected_catalogue)
+        try:
+            saved_revision = catalogue_data_revision(catalogue_url)
+        except DatabaseError:
+            saved_revision = None
+
+        def load_selected_items():
+            loaded = load_stored_photometries(catalogue_url, list(selected_ids))
+            reports = {file_id: assess_quality(item) for file_id, item in loaded.items()}
+            return loaded, reports
+
+        if saved_revision is None:
+            saved_items, saved_reports = load_selected_items()
+        else:
+            saved_items, saved_reports = _session_cached(
+                '_saved_photometry_cache',
+                (hashlib.sha256(catalogue_url.encode('utf-8')).hexdigest(), selected_ids, saved_revision),
+                load_selected_items, maxsize=4,
+            )
         loaded_hashes = {identify_file(content).sha256 for content in payload.values()}
         used_names = set(payload)
         for file_id, record in selected_catalogue.items():
@@ -194,7 +227,7 @@ if selected_catalogue:
             saved = replace(saved, filename=name)
             reference_hashes[name] = record['sha256']
             parsed.append(saved)
-            quality_reports.append(assess_quality(saved))
+            quality_reports.append(replace(saved_reports[file_id], filename=name))
             loaded_hashes.add(record['sha256'])
     except DatabaseError as error:
         st.error(str(error))
@@ -358,7 +391,13 @@ with t0:
 with t4:
     st.header('3. Photometric diagnostics')
     from photolab.diagnostics_ui import render_diagnostics
-    render_diagnostics(st, [selected_item] if selected_item is not None else [], selected=selected)
+    diagnostic_scope = (_photometry_signature(selected_item, reference_hashes.get(selected_item.filename))
+                        if selected_item is not None else None)
+    render_diagnostics(
+        st, [selected_item] if selected_item is not None else [], selected=selected,
+        cache=lambda key, build: _session_cached(
+            '_diagnostics_figure_cache', (diagnostic_scope, key), build, maxsize=32),
+    )
 
 with t1:
     st.header('4. Comparison and ranking')
@@ -450,7 +489,14 @@ with t1:
     if ref is None or len(eligible) < 2:
         st.info("Local ranking requires at least two files with γ = 0–90° data. Indexed catalogue search works with one reference file.")
     else:
-        results = find_similar(ref, eligible, allow_rotation)
+        eligible_signature = tuple(
+            (item.filename, _photometry_signature(item, reference_hashes.get(item.filename)))
+            for item in eligible
+        )
+        ranking_key = (_photometry_signature(ref, reference_hashes.get(ref.filename)),
+                       eligible_signature, allow_rotation)
+        results = _session_cached('_local_ranking_cache', ranking_key,
+                                  lambda: find_similar(ref, eligible, allow_rotation), maxsize=8)
         result_df = pd.DataFrame([{
             "Rank": no + 1, "Candidate": r.filename,
             "Brand": r.manufacturer or "unavailable", "Catalogue number": r.catalogue_number or "unavailable",
@@ -465,13 +511,19 @@ with t1:
         candidate_name = st.selectbox("Compare with candidate", result_df["Candidate"].tolist(),
                                       format_func=lambda name: product_label(eligible_by_filename[name]))
         cand = next(i for i in eligible if i.filename == candidate_name)
-        score = compare(ref, cand, allow_rotation)
+        score = next(result for result in results if result.filename == candidate_name)
         col_a, col_b, col_c = st.columns(3)
         col_a.metric("Cosine similarity", f"{score.cosine:.4f}")
         col_b.metric("Weighted RMSE", f"{score.rmse:.4f}")
         col_c.metric("Aligned rotation", f"{score.rotation_deg}°")
         from photolab.comparison_ui import polar_comparison
-        polar_results, polar_figures = polar_comparison(ref, cand)
+        comparison_signature = (
+            _photometry_signature(ref, reference_hashes.get(ref.filename)),
+            _photometry_signature(cand, reference_hashes.get(cand.filename)),
+        )
+        polar_results, polar_figures = _session_cached(
+            '_comparison_polar_cache', comparison_signature,
+            lambda: polar_comparison(ref, cand), maxsize=8)
         for column, label, result, figure in zip(st.columns(2), ('Reference', 'Candidate'),
                                                   polar_results, polar_figures):
             column.subheader(label)
@@ -493,8 +545,10 @@ with t1:
         comparison_plane = st.selectbox('Section for comparison beam diagrams', [0, 90],
                                         format_func=lambda plane: f'C{plane}–C{plane + 180}',
                                         key='comparison_beam_plane')
-        comparison_rows = [distance_rows(result, np.linspace(comparison_distance / 5,
-                            comparison_distance, 5)) for result in polar_results]
+        comparison_rows = _session_cached(
+            '_comparison_distance_cache', (*comparison_signature, float(comparison_distance)),
+            lambda: [distance_rows(result, np.linspace(comparison_distance / 5,
+                            comparison_distance, 5)) for result in polar_results], maxsize=12)
         beam_label = f'C{comparison_plane}-C{comparison_plane + 180}'
         transverse_limit = max((abs(row[key]) for rows in comparison_rows for row in rows
                                 for key in (f'{beam_label} left [m]', f'{beam_label} right [m]')
@@ -502,8 +556,13 @@ with t1:
         for column, label, rows, item in zip(st.columns(2), ('Reference', 'Candidate'),
                                              comparison_rows, (ref, cand)):
             column.subheader(label)
-            column.plotly_chart(beam_cone_figure(rows, comparison_plane,
-                               item.symmetry == 'radial', transverse_limit),
+            beam_figure = _session_cached(
+                '_comparison_beam_cache',
+                (*comparison_signature, float(comparison_distance), comparison_plane,
+                 label, item.symmetry == 'radial', transverse_limit),
+                lambda rows=rows, item=item: beam_cone_figure(
+                    rows, comparison_plane, item.symmetry == 'radial', transverse_limit), maxsize=24)
+            column.plotly_chart(beam_figure,
                                width='stretch', theme=None,
                                key=f'comparison_beam_{label.lower()}')
         st.caption('Both diagrams use the same distance and transverse scale. Widths project the '
@@ -511,38 +570,55 @@ with t1:
                    'and appear only for radial symmetry. On-axis lux uses a far-field point-source '
                    'estimate (I at γ=0 divided by distance squared), not average illuminance. '
                    'Unavailable values are not estimated from missing data.')
-        ref_a = shape_matrix(ref)
+        ref_a = _session_cached('_shape_matrix_cache', comparison_signature[0],
+                                lambda: shape_matrix(ref), maxsize=8)
         from photolab.comparison_ui import (section_comparison, difference_map,
                                             angular_error_profile, zonal_flux_comparison)
-        st.plotly_chart(section_comparison(ref, cand, score.rotation_deg), width='stretch')
+        section_figure = _session_cached(
+            '_section_comparison_cache', (*comparison_signature, score.rotation_deg),
+            lambda: section_comparison(ref, cand, score.rotation_deg), maxsize=12)
+        st.plotly_chart(section_figure, width='stretch')
         st.caption('Reference (blue) and candidate (orange) after C rotation alignment. Negative γ denotes '
                    'the opposite C direction. Diamonds mark section maxima; crosses mark half-maximum '
                    'boundaries where a single FWHM exists. Each file is independently normalized to its '
                    'maximum on the interpolated comparison grid (C every 10°, γ = 0–90° every 5°). '
                    'FWHM here is computed on that grid, so it may differ from native-grid diagnostics.')
-        h = go.Figure(data=go.Heatmap(x=GAMMA_GRID, y=C_GRID, z=ref_a,
-                                      colorbar=dict(title="I / Imax"), colorscale="Viridis"))
-        h.update_layout(title=f"Distribution map · {ref.filename}", height=360,
-                        xaxis_title="γ [°]", yaxis_title="C [°]", margin=dict(l=20,r=20,t=50,b=20))
+        def make_reference_map():
+            figure = go.Figure(data=go.Heatmap(x=GAMMA_GRID, y=C_GRID, z=ref_a,
+                                               colorbar=dict(title="I / Imax"), colorscale="Viridis"))
+            figure.update_layout(title=f"Distribution map · {ref.filename}", height=360,
+                                 xaxis_title="γ [°]", yaxis_title="C [°]",
+                                 margin=dict(l=20, r=20, t=50, b=20))
+            return figure
+        h = _session_cached('_reference_map_cache', comparison_signature[0],
+                            make_reference_map, maxsize=8)
         st.plotly_chart(h, width='stretch')
         difference_modes = ['Normalized shape']
         if ref.to_cd is not None and cand.to_cd is not None:
             difference_modes.append('Absolute intensity [cd]')
         difference_mode = st.selectbox('Difference map scale', difference_modes,
                                        key='difference_map_scale')
-        st.plotly_chart(difference_map(ref, cand, score.rotation_deg,
-                                      absolute=difference_mode == 'Absolute intensity [cd]'),
-                        width='stretch')
+        absolute_difference = difference_mode == 'Absolute intensity [cd]'
+        diff_figure = _session_cached(
+            '_difference_map_cache', (*comparison_signature, score.rotation_deg, absolute_difference),
+            lambda: difference_map(ref, cand, score.rotation_deg, absolute=absolute_difference),
+            maxsize=16)
+        st.plotly_chart(diff_figure, width='stretch')
         st.caption('Candidate minus reference after C rotation alignment. Red means higher candidate intensity; '
                    'blue means higher reference intensity. Both maps use the interpolated C/γ comparison grid '
                    '(C every 10°, γ = 0–90° every 5°). Normalized shape scales each luminaire independently '
                    'to its maximum; absolute intensity is available only when both files support cd conversion.')
-        st.plotly_chart(angular_error_profile(ref, cand, score.rotation_deg), width='stretch')
+        error_figure = _session_cached(
+            '_angular_error_cache', (*comparison_signature, score.rotation_deg),
+            lambda: angular_error_profile(ref, cand, score.rotation_deg), maxsize=12)
+        st.plotly_chart(error_figure, width='stretch')
         st.caption('At each γ angle, RMS summarizes the normalized intensity differences across all 36 C planes '
                    'after rotation alignment. This profile uses equal C-plane weights and does not apply the '
                    'sin(γ) weighting used by the overall ranking RMSE. The angular grid is interpolated.')
         if ref.to_cd is not None and cand.to_cd is not None:
-            st.plotly_chart(zonal_flux_comparison(ref, cand), width='stretch')
+            flux_figure = _session_cached('_zonal_flux_cache', comparison_signature,
+                                          lambda: zonal_flux_comparison(ref, cand), maxsize=8)
+            st.plotly_chart(flux_figure, width='stretch')
             st.caption('Estimated flux in 30° gamma zones, integrated from intensity in cd over the full C circle. '
                        'Upper-hemisphere zones appear only when both files cover γ = 0–180°. Values are numerical '
                        'estimates from interpolated photometry, not manufacturer-declared luminaire flux. '
@@ -683,11 +759,33 @@ with t3:
     st.caption('ML results are separate from the data quality report. Statistical unusualness does not mean a photometric error.')
     if not eligible:
         st.info('Add at least one valid luminaire or file to view its cluster and unusualness score.')
+    elif not st.checkbox('Load ML predictions and representatives', value=False,
+                         key='load_ml_exploration'):
+        st.caption('ML inference and representative verification run when this option is selected.')
     else:
         model_root = Path(os.environ.get('PHOTOLAB_ML_MODEL_DIR', str(DEFAULT_BUNDLE)))
         try:
+            bundle_state = bundle_artifact_state_signature(model_root)
+            state_is_stable = not (bundle_state and bundle_state[0] in ('unreadable', 'unstable'))
+            previous_bundle_state = session_state.get('_model_bundle_state')
+            if not state_is_stable or previous_bundle_state != (str(model_root.resolve()), bundle_state):
+                clear_bundle_cache = getattr(load_bundle_cached, 'cache_clear', None)
+                if clear_bundle_cache is not None:
+                    clear_bundle_cache()
+            if state_is_stable:
+                session_state['_model_bundle_state'] = (str(model_root.resolve()), bundle_state)
+            else:
+                session_state.pop('_model_bundle_state', None)
             deployment_bundle = load_bundle_cached(str(model_root.resolve()))
-            ml_predictions = predict_items(eligible, deployment_bundle)
+            ml_input_signature = tuple(
+                (item.filename, _photometry_signature(item, reference_hashes.get(item.filename)))
+                for item in eligible
+            )
+            ml_predictions = _session_cached(
+                '_ml_prediction_cache',
+                (deployment_bundle['bundle_pair_sha256'], ml_input_signature),
+                lambda: predict_items(eligible, deployment_bundle), maxsize=4,
+            )
             cluster_xy = ml_predictions['cluster_embedding']
             anomaly_values = ml_predictions['anomaly_scores']
             quality_by_name = {report.filename: report.status for report in quality_reports}
@@ -698,11 +796,16 @@ with t3:
                 'Unusualness score': anomaly_values,
                 'Data quality': [quality_by_name.get(item.filename, 'no report') for item in eligible],
             })
-            figure = px.scatter(ml_data, x='PC1', y='PC2', color='Cluster',
-                                hover_name='File', hover_data=['Unusualness score','Data quality'],
-                                title='MiniBatchKMeans · Fourier-PCA-32')
-            figure.update_traces(marker=dict(size=12))
-            figure.update_layout(height=440)
+            ml_figure_key = (deployment_bundle['bundle_pair_sha256'], ml_input_signature,
+                             tuple(ml_data['Data quality']))
+            def make_ml_figure():
+                result = px.scatter(ml_data, x='PC1', y='PC2', color='Cluster',
+                                    hover_name='File', hover_data=['Unusualness score','Data quality'],
+                                    title='MiniBatchKMeans · Fourier-PCA-32')
+                result.update_traces(marker=dict(size=12))
+                result.update_layout(height=440)
+                return result
+            figure = _session_cached('_ml_figure_cache', ml_figure_key, make_ml_figure, maxsize=4)
             st.plotly_chart(figure, width='stretch')
             st.dataframe(ml_data, width='stretch', hide_index=True)
             st.download_button('Download ML results CSV', ml_data.to_csv(index=False, sep=';').encode('utf-8-sig'),
@@ -714,40 +817,62 @@ with t3:
             st.subheader('Measured cluster representatives')
             scoring_root = Path(os.environ.get('PHOTOLAB_ML_RESULTS_DIR', 'benchmark/ml-scoring-final2-20261212'))
             representative_path = scoring_root / 'representatives.json'
-            representative_ids = []
-            representative_error = None
+            report_path = scoring_root / 'report.json'
             try:
-                representative_record = json.loads(representative_path.read_text(encoding='utf-8'))
-                if representative_record.get('models_sha256') != deployment_bundle['bundle_pair_sha256']:
-                    raise ValueError('Representatives were produced by a different model version.')
-                scoring_report = json.loads((scoring_root / 'report.json').read_text(encoding='utf-8'))
-                if (scoring_report.get('model_manifests_sha256') != deployment_bundle['bundle_pair_sha256'] or
-                        representative_record.get('source_manifest_sha256') != scoring_report.get('source_manifest_sha256')):
-                    raise ValueError('Scoring report and representative file do not match.')
-                representative_records = sorted(representative_record['representatives'], key=lambda row: int(row['cluster']))
-                representative_ids = [int(row['file_id']) for row in representative_records]
-            except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
-                representative_error = str(error)
-            if representative_ids:
+                scoring_signature = tuple(
+                    hashlib.sha256(path.read_bytes()).hexdigest() for path in (representative_path, report_path)
+                )
+            except OSError:
+                scoring_signature = None
+
+            def load_and_verify_representatives():
+                records = []
+                representatives = {}
+                error_message = None
                 try:
-                    representatives = load_stored_photometries(database_url(), representative_ids)
-                except DatabaseError as error:
+                    representative_record = json.loads(representative_path.read_text(encoding='utf-8'))
+                    if representative_record.get('models_sha256') != deployment_bundle['bundle_pair_sha256']:
+                        raise ValueError('Representatives were produced by a different model version.')
+                    scoring_report = json.loads(report_path.read_text(encoding='utf-8'))
+                    if (scoring_report.get('model_manifests_sha256') != deployment_bundle['bundle_pair_sha256'] or
+                            representative_record.get('source_manifest_sha256') != scoring_report.get('source_manifest_sha256')):
+                        raise ValueError('Scoring report and representative file do not match.')
+                    records = sorted(representative_record['representatives'], key=lambda row: int(row['cluster']))
+                    ids = [int(row['file_id']) for row in records]
+                    if ids:
+                        current_url = database_url()
+                        representatives = load_stored_photometries(current_url, ids)
+                        verify_representative_records(records, representatives, deployment_bundle)
+                except (DatabaseError, ModelBundleError, OSError, ValueError, KeyError, json.JSONDecodeError) as error:
                     representatives = {}
-                    representative_error = str(error)
-                if representatives:
-                    try:
-                        verify_representative_records(representative_records, representatives, deployment_bundle)
-                    except ModelBundleError as error:
-                        representatives = {}
-                        representative_error = str(error)
-                if representatives:
-                    for record in representative_records:
-                        cluster_id = int(record['cluster'])
-                        file_id = int(record['file_id'])
-                        item = representatives.get(file_id)
-                        if item is None:
-                            continue
-                        st.write(f"**Cluster {cluster_id}: {product_label(item)}**")
+                    error_message = str(error)
+                return records, representatives, error_message
+
+            representative_revision = None
+            if scoring_signature is not None:
+                try:
+                    representative_revision = catalogue_data_revision(database_url())
+                except DatabaseError:
+                    pass
+            representative_cache_key = (deployment_bundle['bundle_pair_sha256'], scoring_signature,
+                                         representative_revision)
+            if scoring_signature is None or representative_revision is None:
+                representative_records, representatives, representative_error = load_and_verify_representatives()
+            else:
+                representative_records, representatives, representative_error = _session_cached(
+                    '_representative_cache', representative_cache_key,
+                    load_and_verify_representatives, maxsize=2,
+                )
+            if representative_records and representatives:
+                for record in representative_records:
+                    cluster_id = int(record['cluster'])
+                    file_id = int(record['file_id'])
+                    item = representatives.get(file_id)
+                    if item is None:
+                        continue
+                    st.write(f"**Cluster {cluster_id}: {product_label(item)}**")
+                    representative_signature = _photometry_signature(item)
+                    def make_representative_polar(item=item):
                         polar = go.Figure()
                         curves = []
                         for target_c in (0, 90, 180, 270):
@@ -761,11 +886,13 @@ with t3:
                                                                 mode='lines', name=f'C {item.c_angles[row]:g}°'))
                         polar.update_layout(height=300, title='Native distribution · shared normalization across C planes',
                                             polar=dict(radialaxis=dict(title='I / shared Imax')))
-                        st.plotly_chart(polar, width='stretch', key=f'ml_cluster_rep_{cluster_id}')
-                else:
-                    st.info(f'Could not load representative photometry. Predictions remain available. {representative_error or ""}')
+                        return polar
+                    polar = _session_cached('_representative_figure_cache',
+                                            (deployment_bundle['bundle_pair_sha256'], representative_signature),
+                                            make_representative_polar, maxsize=16)
+                    st.plotly_chart(polar, width='stretch', key=f'ml_cluster_rep_{cluster_id}')
             else:
-                st.info('No verified cluster representatives are available. Run full-export scoring as described in the deployment guide. '
+                st.info('Could not load verified representative photometry. Predictions remain available. '
                         f'{representative_error or ""}')
         except (ModelBundleError, OSError, ValueError, DatabaseError) as error:
             st.warning(f'Saved ML models are unavailable or incompatible: {error}. '

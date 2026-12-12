@@ -9,6 +9,7 @@ import os
 import json
 from pathlib import Path
 import sqlite3
+from time import time_ns
 
 import numpy as np
 import psycopg
@@ -28,7 +29,7 @@ from .storage import photometry_from_data
 _METADATA_BATCH_SIZE = 5_000
 
 
-def _file_change_time(path: Path, fallback: int) -> int:
+def _file_change_time(path: Path, fallback: int | None = None) -> int | None:
     """Use Windows ChangeTime (not creation time) when available."""
     if os.name != 'nt':
         return fallback
@@ -50,12 +51,12 @@ def _file_change_time(path: Path, fallback: int) -> int:
     kernel32.CloseHandle.restype = wintypes.BOOL
     handle = kernel32.CreateFileW(str(path), 0x80, 0x1 | 0x2 | 0x4, None, 3, 0x80, None)
     if handle == wintypes.HANDLE(-1).value:
-        return fallback
+        return None
     try:
         info = FileBasicInfo()
         if kernel32.GetFileInformationByHandleEx(handle, 0, ctypes.byref(info), ctypes.sizeof(info)):
             return info.ChangeTime
-        return fallback
+        return None
     finally:
         kernel32.CloseHandle(handle)
 
@@ -68,10 +69,48 @@ def _digest_for_file_state(path: str, size: int, modified_ns: int, changed_ns: i
 
 def _verified_digest(path: Path) -> str:
     resolved = path.resolve(strict=True)
-    stat = resolved.stat()
-    changed = _file_change_time(resolved, getattr(stat, 'st_ctime_ns', 0))
-    return _digest_for_file_state(str(resolved), stat.st_size, stat.st_mtime_ns,
-                                  changed, getattr(stat, 'st_ino', 0))
+    for _ in range(2):
+        before = resolved.stat()
+        change_time = _file_change_time(resolved, getattr(before, 'st_ctime_ns', 0))
+        state = (before.st_size, before.st_mtime_ns, change_time,
+                 getattr(before, 'st_ino', 0))
+        if change_time is None:
+            digest = _digest(resolved)
+            if digest != _digest(resolved):
+                continue
+        else:
+            digest = _digest_for_file_state(str(resolved), *state)
+        after = resolved.stat()
+        after_state = (after.st_size, after.st_mtime_ns,
+                       _file_change_time(resolved, getattr(after, 'st_ctime_ns', 0)),
+                       getattr(after, 'st_ino', 0))
+        if state == after_state:
+            return digest
+    raise OSError(f'Artifact changed while its digest was being verified: {resolved}')
+
+
+def path_state_signature(paths):
+    """Return stable file-state keys; hash content whenever ChangeTime is unavailable."""
+    signatures = []
+    for path in paths:
+        resolved = Path(path).resolve(strict=True)
+        before = resolved.stat()
+        changed = _file_change_time(resolved, getattr(before, 'st_ctime_ns', 0))
+        state = (before.st_size, before.st_mtime_ns, changed,
+                 getattr(before, 'st_ino', 0))
+        digest = None
+        if changed is None:
+            digest = _digest(resolved)
+            if digest != _digest(resolved):
+                return ('unstable', time_ns())
+        after = resolved.stat()
+        after_state = (after.st_size, after.st_mtime_ns,
+                       _file_change_time(resolved, getattr(after, 'st_ctime_ns', 0)),
+                       getattr(after, 'st_ino', 0))
+        if state != after_state:
+            return ('unstable', time_ns())
+        signatures.append((str(resolved), *state, digest))
+    return tuple(signatures)
 
 
 def artifact_state_signature(index_dir, fourier_dir):
@@ -80,7 +119,8 @@ def artifact_state_signature(index_dir, fourier_dir):
     manifest_path = index_dir / 'manifest.json'
     paths = [manifest_path, fourier_dir / 'pca-32.npz', index_dir / 'catalogue.sqlite3']
     try:
-        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+        manifest_bytes = manifest_path.read_bytes()
+        manifest = json.loads(manifest_bytes.decode('utf-8'))
         for number, chunk in enumerate(manifest.get('chunks', [])):
             for field, fallback in (("embedding_file", f"embedding-{number:06d}.npy"),
                                     ("ids_file", f"ids-{number:06d}.npy")):
@@ -90,18 +130,19 @@ def artifact_state_signature(index_dir, fourier_dir):
                 else:
                     paths.append(index_dir / fallback)
     except (OSError, TypeError, ValueError):
-        pass
-    signatures = []
-    for path in dict.fromkeys(paths):
-        try:
-            resolved = path.resolve(strict=True)
-            stat = resolved.stat()
-            signatures.append((str(resolved), stat.st_size, stat.st_mtime_ns,
-                               _file_change_time(resolved, getattr(stat, 'st_ctime_ns', 0)),
-                               getattr(stat, 'st_ino', 0)))
-        except OSError:
-            signatures.append((str(path.resolve()), None))
-    return tuple(signatures)
+        return ('unreadable', time_ns())
+    try:
+        directories_before = tuple((str(path.resolve()), path.stat().st_mtime_ns)
+                                   for path in (index_dir, fourier_dir))
+        signatures = path_state_signature(dict.fromkeys(paths))
+        manifest_after = manifest_path.read_bytes()
+        directories_after = tuple((str(path.resolve()), path.stat().st_mtime_ns)
+                                  for path in (index_dir, fourier_dir))
+    except OSError:
+        return ('unreadable', time_ns())
+    if (signatures and signatures[0] == 'unstable') or manifest_bytes != manifest_after or directories_before != directories_after:
+        return ('unstable', time_ns())
+    return (hashlib.sha256(manifest_bytes).hexdigest(), *signatures)
 
 
 def _same_product(manufacturer, catalogue_number, reference_product) -> bool:

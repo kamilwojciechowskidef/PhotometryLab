@@ -21,6 +21,46 @@ def test_verified_digest_cache_is_invalidated_by_file_changes(tmp_path):
     assert second != first
 
 
+def test_digest_rehashes_when_change_time_cannot_be_read(tmp_path, monkeypatch):
+    import photolab.ml_catalogue_search as search
+
+    artifact = tmp_path / 'no-change-time.bin'
+    artifact.write_bytes(b'verified')
+    original_digest = search._digest
+    reads = []
+    monkeypatch.setattr(search, '_file_change_time', lambda _path, fallback=None: None)
+    monkeypatch.setattr(search, '_digest', lambda path: reads.append(True) or original_digest(path))
+
+    assert _verified_digest(artifact) == sha256(b'verified').hexdigest()
+    assert _verified_digest(artifact) == sha256(b'verified').hexdigest()
+    assert len(reads) == 4
+
+
+def test_digest_retries_if_artifact_changes_while_hashing(tmp_path, monkeypatch):
+    import photolab.ml_catalogue_search as search
+
+    artifact = tmp_path / 'during-read.bin'
+    artifact.write_bytes(b'old-data')
+    original_stat = artifact.stat()
+    generation = [1]
+    changed = [False]
+    original_digest = search._digest
+
+    def digest(path):
+        value = original_digest(path)
+        if not changed[0]:
+            changed[0] = True
+            artifact.write_bytes(b'new-data')
+            os.utime(artifact, ns=(original_stat.st_atime_ns, original_stat.st_mtime_ns))
+            generation[0] += 1
+        return value
+
+    monkeypatch.setattr(search, '_file_change_time', lambda _path, fallback=None: generation[0])
+    monkeypatch.setattr(search, '_digest', digest)
+
+    assert _verified_digest(artifact) == sha256(b'new-data').hexdigest()
+
+
 def test_product_filter_matches_normalization_and_keeps_unknown_metadata():
     reference = ('acme lighting', 'x-42')
     assert _same_product(' Acme Lighting ', 'X-42', reference)
@@ -70,3 +110,52 @@ def test_artifact_signature_invalidates_results_after_chunk_change(tmp_path):
     chunk.write_bytes(b'corrupt!')
     os.utime(chunk, ns=(before.st_atime_ns, before.st_mtime_ns))
     assert artifact_state_signature(index, model) != first
+
+
+def test_model_bundle_signature_detects_same_size_replacement_with_old_mtime(tmp_path):
+    import json
+    from photolab.ml_deployment import bundle_artifact_state_signature
+
+    root = tmp_path / 'bundle'
+    root.mkdir()
+    (root / 'model.joblib').write_bytes(b'old-model')
+    for name in ('clustering.json', 'anomaly.json'):
+        (root / name).write_text(json.dumps({'artifacts': {'model': {'file': 'model.joblib'}}}),
+                                 encoding='utf-8')
+    before = bundle_artifact_state_signature(root)
+    stat = (root / 'model.joblib').stat()
+    (root / 'model.joblib').write_bytes(b'new-model')
+    os.utime(root / 'model.joblib', ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    after = bundle_artifact_state_signature(root)
+    assert before != after
+
+
+def test_artifact_signature_does_not_cache_when_manifest_changes_during_scan(tmp_path, monkeypatch):
+    import json
+    import photolab.ml_catalogue_search as search
+
+    index = tmp_path / 'race-index'
+    model = tmp_path / 'race-model'
+    index.mkdir(); model.mkdir()
+    for name in ('embedding-000000.npy', 'ids-000000.npy', 'catalogue.sqlite3'):
+        (index / name).write_bytes(name.encode())
+    (model / 'pca-32.npz').write_bytes(b'model')
+    manifest_path = index / 'manifest.json'
+    original = json.dumps({'chunks': [{'embedding_file': 'embedding-000000.npy',
+                                       'ids_file': 'ids-000000.npy'}]}).encode()
+    manifest_path.write_bytes(original)
+    original_signature = search.path_state_signature
+    calls = []
+
+    def mutate_after_scan(paths):
+        result = original_signature(paths)
+        if not calls:
+            calls.append(True)
+            manifest_path.write_text(json.dumps({'chunks': []}), encoding='utf-8')
+        return result
+
+    monkeypatch.setattr(search, 'path_state_signature', mutate_after_scan)
+    unstable = artifact_state_signature(index, model)
+    assert unstable[0] == 'unstable'
+    stable = artifact_state_signature(index, model)
+    assert stable[0] != 'unstable'
