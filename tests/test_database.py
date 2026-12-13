@@ -12,6 +12,7 @@ from photolab.storage import photometry_to_data
 from photolab.artifacts import read_source
 from photolab.database import (list_catalogue, count_catalogue, list_catalogue_manufacturers,
                                list_catalogue_manufacturer_search_index, normalize_manufacturer_search)
+import photolab.database as database_module
 
 
 class FakeCursor:
@@ -123,14 +124,52 @@ def test_manufacturer_search_normalization_uses_postgres_and_parameter(monkeypat
 
 
 def test_manufacturers_search_is_parameterized_and_bounded(monkeypatch):
-    cursor = FakeCursor([('BEGA',), ('Example',)])
+    cursor = FakeCursor([('photolab.manufacturer_search_values',), ('BEGA',), ('Example',)])
     monkeypatch.setattr('photolab.database.psycopg.connect', lambda *a, **k: FakeConnection(cursor))
     assert list_catalogue_manufacturers('unused', search="O'Reilly", limit=2) == ['BEGA', 'Example']
-    sql, params = cursor.calls[0]
+    assert cursor.calls[0][0] == "SELECT to_regclass('photolab.manufacturer_search_values')"
+    sql, params = cursor.calls[1]
     assert "O'Reilly" not in sql
     assert params == ("O'Reilly", 2)
+    assert 'FROM photolab.manufacturer_search_values' in sql
+    assert 'strpos(search_value, lower(%s)) > 0' in sql
+    assert 'ORDER BY brand LIMIT %s' in sql
     with pytest.raises(ValueError):
         list_catalogue_manufacturers('unused', limit=501)
+
+
+def test_manufacturers_search_falls_back_to_photometries_before_migration(monkeypatch):
+    cursor = FakeCursor([(None,), ('BEGA',), ('Example',)])
+    monkeypatch.setattr('photolab.database.psycopg.connect', lambda *a, **k: FakeConnection(cursor))
+    assert list_catalogue_manufacturers('unused', search='Ac', limit=2) == ['BEGA', 'Example']
+    sql, params = cursor.calls[1]
+    assert 'FROM photolab.photometries' in sql
+    assert params == ('Ac', 2)
+
+
+def test_standard_migration_cli_skips_008_without_explicit_consent(monkeypatch, capsys):
+    calls = []
+    migration = Path('008_manufacturer_search_values.sql')
+    monkeypatch.setattr(database_module, 'database_url', lambda path: 'isolated-url')
+    monkeypatch.setattr(database_module, 'migration_files', lambda path: [migration])
+    monkeypatch.setattr(database_module, 'apply_migrations',
+                        lambda url, files, **kwargs: calls.append(kwargs) or [])
+    assert database_module.main([]) == 0
+    assert calls == [{'allow_manufacturer_search_backfill': False}]
+    assert 'opt-in migration 008' in capsys.readouterr().out
+
+
+def test_migration_cli_requires_explicit_backfill_flag(monkeypatch):
+    calls = []
+    monkeypatch.setattr(database_module, 'database_url', lambda path: 'isolated-url')
+    monkeypatch.setattr(database_module, 'migration_files',
+                        lambda path: [Path('008_manufacturer_search_values.sql')])
+    monkeypatch.setattr(database_module, 'manufacturer_search_migration_preflight',
+                        lambda url: {'database': 'test', 'estimated_source_rows': 10})
+    monkeypatch.setattr(database_module, 'apply_migrations',
+                        lambda url, files, **kwargs: calls.append(kwargs) or ['008'])
+    assert database_module.main(['--allow-manufacturer-search-backfill']) == 0
+    assert calls == [{'allow_manufacturer_search_backfill': True}]
 
 
 class FakeConnection:

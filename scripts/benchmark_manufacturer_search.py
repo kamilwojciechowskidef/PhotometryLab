@@ -28,6 +28,19 @@ def _percentile(samples, q=.95):
     return ordered[max(0, int((len(ordered) * q + .999999999)) - 1)]
 
 
+def _plan_nodes(plan):
+    """Return every EXPLAIN node in stable pre-order, including nested scans."""
+    nodes = []
+    pending = [plan]
+    while pending:
+        node = pending.pop()
+        nodes.append({'node_type': node.get('Node Type'),
+                      'index_name': node.get('Index Name'),
+                      'relation_name': node.get('Relation Name')})
+        pending.extend(reversed(node.get('Plans', [])))
+    return nodes
+
+
 def _legacy_metadata_search(cursor, search):
     cursor.execute('''SELECT DISTINCT display_name AS brand FROM legacy_baseline
         WHERE strpos(search_value, lower(%s)) > 0 ORDER BY brand LIMIT 500''', (search.strip(),))
@@ -250,6 +263,7 @@ def main():
                                                'WHERE strpos(search_value, lower(%s))>0 ORDER BY display_name LIMIT 500'
                                                ).format(sql.Identifier(table)), ('Ac',))
                     plan = cursor.fetchone()[0][0]['Plan']
+                    plan_nodes = _plan_nodes(plan)
                     metadata_metrics[table] = {
                         'build_seconds': variant_build[table],
                         'first_after_build_seconds': cold,
@@ -257,8 +271,9 @@ def main():
                         'warm_p95_seconds': _percentile(warm),
                         'relation_bytes': relation_bytes,
                         'total_bytes_with_indexes': total_bytes,
-                        'plan_node': plan['Node Type'],
-                        'index_name': plan.get('Index Name'),
+                        'plan_nodes': plan_nodes,
+                        'index_names': [node['index_name'] for node in plan_nodes
+                                        if node['index_name'] is not None],
                     }
 
                 # Check trigger accounting for an update, same-value reprocess,
