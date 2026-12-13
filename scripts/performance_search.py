@@ -6,6 +6,8 @@ import json
 import math
 import sqlite3
 import statistics
+import subprocess
+import platform
 import sys
 from pathlib import Path
 from time import perf_counter
@@ -41,19 +43,42 @@ def _nearest_rank(values, percentile):
     return sorted(values)[max(0, math.ceil(percentile * len(values)) - 1)]
 
 
+def _checkout_sha(checkout, supplied):
+    if supplied:
+        return supplied
+    if not (checkout / '.git').exists():
+        raise ValueError('Checkout has no .git metadata; pass --checkout-sha for this archived revision.')
+    try:
+        return subprocess.check_output(
+            ['git', '-C', str(checkout), 'rev-parse', 'HEAD'], text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        raise ValueError('Checkout is not a Git worktree; pass --checkout-sha for an archived revision.')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--checkout', type=Path, required=True, help='Code checkout to benchmark.')
+    parser.add_argument('--checkout-sha', help='Required for archived checkouts without .git.')
     parser.add_argument('--env-file', type=Path, required=True, help='Local .env path; never copied to the checkout.')
     parser.add_argument('--query-ids', type=Path, required=True, help='JSON array of stable photometry file IDs.')
     parser.add_argument('--mode', choices=('lsh', 'fourier'), required=True)
     parser.add_argument('--index', type=Path, help='Frozen Fourier index directory.')
     parser.add_argument('--fourier', type=Path, help='Fourier model directory with pca-32.npz.')
+    parser.add_argument('--metadata-batch-size', type=int,
+                        help='Fourier SQLite metadata batch size for controlled A/B tests.')
     parser.add_argument('--max-candidates', type=int, default=10_000)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
 
     checkout = args.checkout.resolve()
+    checkout_sha = _checkout_sha(checkout, args.checkout_sha)
+    checkout_dirty = None
+    if (checkout / '.git').exists():
+        checkout_dirty = bool(subprocess.check_output(
+            ['git', '-C', str(checkout), 'status', '--porcelain'], text=True
+        ).strip())
     sys.path.insert(0, str(checkout))
     import psycopg
 
@@ -95,7 +120,14 @@ def main():
         def cursor(self, *values, **kwargs):
             return CursorProxy(self._connection.cursor(*values, **kwargs))
 
-    psycopg.connect = lambda *values, **kwargs: ConnectionProxy(postgres_connect(*values, **kwargs))
+    def connect_read_only(*values, **kwargs):
+        kwargs = dict(kwargs)
+        options = kwargs.get('options', '')
+        if 'default_transaction_read_only=on' not in options:
+            kwargs['options'] = (options + ' -c default_transaction_read_only=on').strip()
+        return ConnectionProxy(postgres_connect(*values, **kwargs))
+
+    psycopg.connect = connect_read_only
 
     sqlite_connect = sqlite3.connect
 
@@ -130,11 +162,29 @@ def main():
     from photolab.database import database_url, load_stored_photometry
 
     url = database_url(args.env_file)
+    import numpy as np
+    import psycopg as psycopg_module
+    with postgres_connect(url, connect_timeout=5,
+                          options='-c default_transaction_read_only=on') as connection:
+        with connection.cursor() as cursor:
+            cursor.execute('SHOW transaction_read_only')
+            read_only = cursor.fetchone()[0]
+            cursor.execute('SHOW server_version')
+            postgres_version = cursor.fetchone()[0]
+    if read_only != 'on':
+        raise RuntimeError('Benchmark PostgreSQL connection is not read-only.')
     query_ids = json.loads(args.query_ids.read_text(encoding='utf-8-sig'))
     if args.mode == 'fourier':
         if args.index is None or args.fourier is None:
             parser.error('--index and --fourier are required in fourier mode.')
         import photolab.ml_catalogue_search as search_module
+        if args.metadata_batch_size is not None:
+            if not 1 <= args.metadata_batch_size <= 30_000:
+                parser.error('--metadata-batch-size must be between 1 and 30000.')
+            if not hasattr(search_module, '_METADATA_BATCH_SIZE'):
+                parser.error('This checkout has no configurable metadata batching.')
+            search_module._METADATA_BATCH_SIZE = args.metadata_batch_size
+        active_metadata_batch_size = getattr(search_module, '_METADATA_BATCH_SIZE', None)
 
         original_select = search_module.select_candidates
         def capture_select(*values, **kwargs):
@@ -156,6 +206,7 @@ def main():
 
     query_rows = []
     query_selects = []
+    artifact_info = None
     for file_id in query_ids:
         captured = {}
         before_counts = counts.copy()
@@ -171,6 +222,14 @@ def main():
             result, manifest = search_module.search(url, reference, args.index, args.fourier,
                                                     result_limit=50)
             index_shapes = int(manifest['shapes'])
+            if artifact_info is None:
+                artifact_info = {
+                    'manifest_sha256': __import__('hashlib').sha256(
+                        (args.index / 'manifest.json').read_bytes()).hexdigest(),
+                    'catalogue_sqlite_sha256': manifest.get('catalogue_sqlite_sha256'),
+                    'fourier_model_sha256': manifest.get('model_sha256'),
+                    'shape_count': index_shapes,
+                }
         else:
             result = indexing_module.rank_catalogue(url, reference,
                                                     max_candidates=args.max_candidates,
@@ -199,12 +258,26 @@ def main():
               f"search_s={seconds:.4f} db={statements} sqlite={sqlite_statements}", flush=True)
 
     report = {
-        'mode': args.mode, 'checkout': str(checkout), 'query_ids': [int(value) for value in query_ids],
+        'mode': args.mode, 'checkout': str(checkout), 'checkout_sha': checkout_sha,
+        'checkout_dirty': checkout_dirty,
+        'environment': {'python': platform.python_version(), 'platform': platform.platform(),
+                        'numpy': np.__version__, 'sqlite': sqlite3.sqlite_version,
+                        'psycopg': psycopg_module.__version__, 'postgresql': postgres_version,
+                        'postgres_read_only': read_only},
+        'query_ids': [int(value) for value in query_ids],
         'query_count': len(query_rows), 'candidate_limit': 2_000 if args.mode == 'fourier' else args.max_candidates,
+        'metadata_batch_size': active_metadata_batch_size if args.mode == 'fourier' else None,
+        'index_artifacts': artifact_info,
+        'configuration': {'allow_rotation': True,
+                          'result_limit': 50,
+                          'fourier_pool': 2_000 if args.mode == 'fourier' else None},
         'median_seconds': statistics.median(query_selects),
         'p95_seconds': _nearest_rank(query_selects, .95),
+        'max_seconds': max(query_selects),
         'first_seconds': query_selects[0],
         'warm_median_seconds': statistics.median(query_selects[1:]) if len(query_selects) > 1 else None,
+        'warm_p95_seconds': _nearest_rank(query_selects[1:], .95) if len(query_selects) > 1 else None,
+        'warm_max_seconds': max(query_selects[1:]) if len(query_selects) > 1 else None,
         'peak_working_set_bytes': _peak_working_set_bytes(), 'queries': query_rows,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)

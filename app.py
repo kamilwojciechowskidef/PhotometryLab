@@ -18,8 +18,10 @@ from photolab.database import list_sources
 from photolab.analysis import (C_GRID, GAMMA_GRID,
                                estimated_downward_lumens, find_similar,
                                shape_matrix)
-from photolab.database import (DatabaseError, catalogue_data_revision, database_url,
-                               register_file_import)
+from photolab.database import DatabaseError, database_url, register_file_import
+from photolab.cache_control import (cached_catalogue_read, catalogue_revision_or_none,
+                                    read_with_catalogue_revision)
+from photolab.cache_control import REVISION_UNSET
 from photolab.database import list_catalogue, load_stored_photometries
 from photolab.indexing import rank_catalogue
 from photolab.ml_pipeline import HybridIndex, load_index
@@ -64,8 +66,22 @@ def _session_cached(namespace, key, build, maxsize=16):
         cache.popitem(last=False)
     return value
 
+
+def _catalogue_session_read(namespace, url, key_parts, reader, maxsize=8):
+    """Use a session value only across a stable, known catalogue revision."""
+    cache = session_state.setdefault(namespace, OrderedDict())
+    revision_override = _catalogue_revision_for_render.get(url, REVISION_UNSET)
+    value, revision = cached_catalogue_read(
+        cache, url, key_parts, reader,
+        invalidation=catalogue_cache_revision(), maxsize=maxsize,
+        revision_override=revision_override,
+    )
+    _catalogue_revision_for_render[url] = revision
+    return value, revision
+
 st.set_page_config(page_title="PhotometryLab | Photometric Analysis", page_icon="💡", layout="wide")
 session_state = getattr(st, 'session_state', {})
+_catalogue_revision_for_render = {}
 
 st.title("💡 PhotometryLab")
 st.caption("Research version 0.1 · IES and LDT comparison · All calculations run locally")
@@ -192,24 +208,14 @@ if selected_catalogue:
     try:
         catalogue_url = database_url()
         selected_ids = tuple(selected_catalogue)
-        try:
-            saved_revision = catalogue_data_revision(catalogue_url)
-        except DatabaseError:
-            saved_revision = None
-
         def load_selected_items():
             loaded = load_stored_photometries(catalogue_url, list(selected_ids))
             reports = {file_id: assess_quality(item) for file_id, item in loaded.items()}
             return loaded, reports
-
-        if saved_revision is None:
-            saved_items, saved_reports = load_selected_items()
-        else:
-            saved_items, saved_reports = _session_cached(
-                '_saved_photometry_cache',
-                (hashlib.sha256(catalogue_url.encode('utf-8')).hexdigest(), selected_ids, saved_revision),
-                load_selected_items, maxsize=4,
-            )
+        saved_items, saved_reports = _catalogue_session_read(
+            '_saved_photometry_cache', catalogue_url,
+            (selected_ids,), load_selected_items, maxsize=4,
+        )[0]
         loaded_hashes = {identify_file(content).sha256 for content in payload.values()}
         used_names = set(payload)
         for file_id, record in selected_catalogue.items():
@@ -413,10 +419,11 @@ with t1:
         cached_search = session_state.get('indexed_catalogue_search')
         cache_key = None
         search_url = None
+        data_revision = None
         if cached_search is not None or search_requested:
             try:
                 search_url = database_url()
-                data_revision = catalogue_data_revision(search_url)
+                data_revision = catalogue_revision_or_none(search_url)
                 index_signature = None
                 if catalogue_method != 'LSH':
                     from photolab.ml_catalogue_search import artifact_state_signature
@@ -424,44 +431,59 @@ with t1:
                         Path(fourier_index_path) if fourier_index_path.strip() else Path('.missing-index'),
                         Path(fourier_model_path) if fourier_model_path.strip() else Path('.missing-model'),
                     )
-                cache_key = (
+                cache_key_base = (
                     catalogue_method,
                     _photometry_signature(ref, reference_hashes.get(ref.filename)),
                     allow_rotation,
                     hashlib.sha256(search_url.encode('utf-8')).hexdigest(),
-                    data_revision,
                     catalogue_cache_revision(),
                     fourier_index_path if catalogue_method != 'LSH' else None,
                     fourier_model_path if catalogue_method != 'LSH' else None,
                     index_signature,
                 )
+                if data_revision is not None:
+                    cache_key = (*cache_key_base, data_revision)
             except (DatabaseError, OSError, ValueError) as error:
                 st.error(str(error))
                 session_state.pop('indexed_catalogue_search', None)
-        if cached_search is not None and cache_key != cached_search['key']:
+        if cached_search is not None and (cache_key is None or cache_key != cached_search['key']):
             session_state.pop('indexed_catalogue_search', None)
             cached_search = None
-        if search_requested and cache_key is not None:
+        if search_requested and search_url is not None:
             try:
-                if catalogue_method == 'LSH':
-                    catalogue_search = rank_catalogue(search_url, ref, allow_rotation=allow_rotation,
-                                                      reference_sha256=reference_hashes.get(ref.filename))
-                    index_manifest = None
-                else:
-                    from pathlib import Path
+                def run_indexed_search():
+                    if catalogue_method == 'LSH':
+                        return (rank_catalogue(search_url, ref, allow_rotation=allow_rotation,
+                                               reference_sha256=reference_hashes.get(ref.filename)), None)
                     from photolab.ml_catalogue_search import search as search_fourier_catalogue
                     if not fourier_index_path.strip() or not fourier_model_path.strip():
                         raise ValueError('Provide the Fourier index and model directories.')
-                    catalogue_search, index_manifest = search_fourier_catalogue(
+                    return search_fourier_catalogue(
                         search_url, ref, Path(fourier_index_path), Path(fourier_model_path),
                         reference_sha256=reference_hashes.get(ref.filename))
-                cached_search = {'key': cache_key, 'result': catalogue_search, 'manifest': index_manifest}
-                session_state['indexed_catalogue_search'] = cached_search
+
+                (catalogue_search, index_manifest), stable_revision = read_with_catalogue_revision(
+                    search_url, run_indexed_search)
+                stable_artifacts = index_signature is None
+                if index_signature is not None:
+                    from photolab.ml_catalogue_search import artifact_state_signature
+                    stable_artifacts = artifact_state_signature(
+                        Path(fourier_index_path), Path(fourier_model_path)) == index_signature
+                if stable_revision is not None and stable_artifacts:
+                    cache_key = (*cache_key_base, stable_revision)
+                    cached_search = {'key': cache_key, 'result': catalogue_search,
+                                     'manifest': index_manifest, 'fresh': True}
+                    session_state['indexed_catalogue_search'] = cached_search
+                else:
+                    cached_search = {'key': None, 'result': catalogue_search,
+                                     'manifest': index_manifest, 'fresh': True}
+                    session_state.pop('indexed_catalogue_search', None)
             except (DatabaseError, OSError, ValueError) as error:
                 session_state.pop('indexed_catalogue_search', None)
                 st.error(str(error))
                 cached_search = None
-        if cached_search is not None and cache_key == cached_search['key']:
+        if (cached_search is not None and
+                (cache_key == cached_search['key'] or cached_search.get('fresh'))):
             catalogue_search = cached_search['result']
             index_manifest = cached_search['manifest']
             if index_manifest is not None:
@@ -826,43 +848,43 @@ with t3:
                 scoring_signature = None
 
             def load_and_verify_representatives():
-                records = []
-                representatives = {}
-                error_message = None
-                try:
-                    representative_record = json.loads(representative_path.read_text(encoding='utf-8'))
-                    if representative_record.get('models_sha256') != deployment_bundle['bundle_pair_sha256']:
-                        raise ValueError('Representatives were produced by a different model version.')
-                    scoring_report = json.loads(report_path.read_text(encoding='utf-8'))
-                    if (scoring_report.get('model_manifests_sha256') != deployment_bundle['bundle_pair_sha256'] or
-                            representative_record.get('source_manifest_sha256') != scoring_report.get('source_manifest_sha256')):
-                        raise ValueError('Scoring report and representative file do not match.')
-                    records = sorted(representative_record['representatives'], key=lambda row: int(row['cluster']))
-                    ids = [int(row['file_id']) for row in records]
-                    if ids:
-                        current_url = database_url()
-                        representatives = load_stored_photometries(current_url, ids)
-                        verify_representative_records(records, representatives, deployment_bundle)
-                except (DatabaseError, ModelBundleError, OSError, ValueError, KeyError, json.JSONDecodeError) as error:
-                    representatives = {}
-                    error_message = str(error)
-                return records, representatives, error_message
+                representative_record = json.loads(representative_path.read_text(encoding='utf-8'))
+                if representative_record.get('models_sha256') != deployment_bundle['bundle_pair_sha256']:
+                    raise ValueError('Representatives were produced by a different model version.')
+                scoring_report = json.loads(report_path.read_text(encoding='utf-8'))
+                if (scoring_report.get('model_manifests_sha256') != deployment_bundle['bundle_pair_sha256'] or
+                        representative_record.get('source_manifest_sha256') != scoring_report.get('source_manifest_sha256')):
+                    raise ValueError('Scoring report and representative file do not match.')
+                records = sorted(representative_record['representatives'], key=lambda row: int(row['cluster']))
+                ids = [int(row['file_id']) for row in records]
+                current_url = database_url()
 
-            representative_revision = None
-            if scoring_signature is not None:
-                try:
-                    representative_revision = catalogue_data_revision(database_url())
-                except DatabaseError:
-                    pass
-            representative_cache_key = (deployment_bundle['bundle_pair_sha256'], scoring_signature,
-                                         representative_revision)
-            if scoring_signature is None or representative_revision is None:
-                representative_records, representatives, representative_error = load_and_verify_representatives()
-            else:
-                representative_records, representatives, representative_error = _session_cached(
-                    '_representative_cache', representative_cache_key,
-                    load_and_verify_representatives, maxsize=2,
+                def load_and_validate():
+                    representatives = load_stored_photometries(current_url, ids) if ids else {}
+                    if ids:
+                        verify_representative_records(records, representatives, deployment_bundle)
+                    return records, representatives
+
+                return _catalogue_session_read(
+                    '_representative_cache', current_url,
+                    (deployment_bundle['bundle_pair_sha256'], scoring_signature),
+                    load_and_validate, maxsize=2,
+                )[0]
+
+            try:
+                representative_records, representatives = load_and_verify_representatives()
+                current_scoring_signature = tuple(
+                    hashlib.sha256(path.read_bytes()).hexdigest()
+                    for path in (representative_path, report_path)
                 )
+                if current_scoring_signature != scoring_signature:
+                    session_state.pop('_representative_cache', None)
+            except (DatabaseError, ModelBundleError, OSError, ValueError, KeyError,
+                    json.JSONDecodeError) as error:
+                representative_records, representatives = [], {}
+                representative_error = str(error)
+            else:
+                representative_error = None
             if representative_records and representatives:
                 for record in representative_records:
                     cluster_id = int(record['cluster'])

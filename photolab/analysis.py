@@ -100,7 +100,7 @@ def compare(reference: Photometry, candidate: Photometry, allow_rotation: bool =
     for shift in (range(len(C_GRID)) if allow_rotation else [0]):
         z = np.roll(y, shift, axis=0)
         nz = np.sqrt(np.sum(w * z*z))
-        cos = float(np.clip(np.sum(w * x * z) / (nx * nz), -1.0, 1.0))
+        cos = _clip_cosine(float(np.sum(w * x * z) / (nx * nz)))
         rms = float(np.sqrt(np.sum(w * (x-z)**2)))
         # Choose minimum error, then cosine; stable 0 degree on exact ties.
         result = Similarity(candidate.filename, cos, rms, int(C_GRID[shift]),
@@ -111,6 +111,15 @@ def compare(reference: Photometry, candidate: Photometry, allow_rotation: bool =
             best = result
     assert best is not None
     return best
+
+
+def _clip_cosine(value: float) -> float:
+    """Scalar equivalent of np.clip(value, -1, 1), without array dispatch."""
+    if value < -1.0:
+        return -1.0
+    if value > 1.0:
+        return 1.0
+    return value
 
 
 def compare_many(reference: Photometry, candidates: Sequence[Photometry],
@@ -151,7 +160,7 @@ def compare_many(reference: Photometry, candidates: Sequence[Photometry],
             candidate_norm = np.sqrt(np.sum(weights * shape * shape))
             cosine_value = float(np.sum(weighted_reference * shape) /
                                  (reference_norm * candidate_norm))
-            cosine = float(np.clip(cosine_value, -1.0, 1.0))
+            cosine = _clip_cosine(cosine_value)
             rmse = float(np.sqrt(np.sum(weights * (reference_shape - shape) ** 2)))
             if best_rmse is None or rmse < best_rmse - 1e-12 or (
                 abs(rmse - best_rmse) <= 1e-12 and cosine > best_cosine + 1e-12

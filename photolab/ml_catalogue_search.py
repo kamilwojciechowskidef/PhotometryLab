@@ -26,7 +26,7 @@ from .ml_split import _digest
 from .parsers import load_photometry
 from .storage import photometry_from_data
 
-_METADATA_BATCH_SIZE = 5_000
+_METADATA_BATCH_SIZE = 10_000
 
 
 def _file_change_time(path: Path, fallback: int | None = None) -> int | None:
@@ -171,6 +171,38 @@ def select_candidates(index_dir, fourier_dir, feature, *, reference_sha256=None,
     best_distances = np.empty(0, dtype=np.float64)
     seen_count = 0
     with sqlite3.connect(db_path.resolve().as_uri() + '?mode=ro', uri=True) as db:
+        pending_ids = []
+        pending_embeddings = []
+        pending_rows = 0
+
+        def process_metadata_batch():
+            nonlocal best_ids, best_distances, seen_count, pending_ids, pending_embeddings, pending_rows
+            if not pending_rows:
+                return
+            subset = np.concatenate(pending_ids)
+            values = np.concatenate(pending_embeddings, axis=0)
+            records = db.execute(
+                'SELECT file_id,digest,sha256,manufacturer,catalogue_number FROM records WHERE file_id IN (' +
+                ','.join('?' for _ in subset) + ')', [int(x) for x in subset]
+            ).fetchall()
+            metadata = {row[0]: row for row in records}
+            if len(metadata) != len(subset):
+                raise ValueError('Index IDs missing or duplicated')
+            eligible = []
+            for pos, file_id in enumerate(subset):
+                _, digest, file_sha, manufacturer, catalogue = metadata[int(file_id)]
+                if (digest != feature.digest and file_sha != reference_sha256 and
+                        not _same_product(manufacturer, catalogue, reference_product)):
+                    eligible.append(pos)
+            chosen = np.asarray(eligible, dtype=int)
+            distances = np.linalg.norm(values[chosen] - query, axis=1)
+            all_ids = np.concatenate((best_ids, subset[chosen]))
+            all_distances = np.concatenate((best_distances, distances))
+            order = np.lexsort((all_ids, all_distances))[:2000]
+            best_ids, best_distances = all_ids[order], all_distances[order]
+            seen_count += len(subset)
+            pending_ids, pending_embeddings, pending_rows = [], [], 0
+
         for n, chunk in enumerate(manifest['chunks']):
             ename, iname = f'embedding-{n:06d}.npy', f'ids-{n:06d}.npy'
             if chunk.get('embedding_file') != ename or chunk.get('ids_file') != iname:
@@ -183,29 +215,15 @@ def select_candidates(index_dir, fourier_dir, feature, *, reference_sha256=None,
                 raise ValueError('Index chunk shape mismatch')
             for offset in range(0, len(ids), _METADATA_BATCH_SIZE):
                 subset = ids[offset:offset + _METADATA_BATCH_SIZE]
-                values = np.asarray(emb[offset:offset + _METADATA_BATCH_SIZE])
+                values = np.array(emb[offset:offset + _METADATA_BATCH_SIZE], copy=True)
                 if not np.isfinite(values).all():
                     raise ValueError('Non-finite index embedding')
-                records = db.execute(
-                    'SELECT file_id,digest,sha256,manufacturer,catalogue_number FROM records WHERE file_id IN (' +
-                    ','.join('?' for _ in subset) + ')', [int(x) for x in subset]
-                ).fetchall()
-                metadata = {row[0]: row for row in records}
-                if len(metadata) != len(subset):
-                    raise ValueError('Index IDs missing or duplicated')
-                eligible = []
-                for pos, file_id in enumerate(subset):
-                    _, digest, file_sha, manufacturer, catalogue = metadata[int(file_id)]
-                    if (digest != feature.digest and file_sha != reference_sha256 and
-                            not _same_product(manufacturer, catalogue, reference_product)):
-                        eligible.append(pos)
-                chosen = np.asarray(eligible, dtype=int)
-                distances = np.linalg.norm(values[chosen] - query, axis=1)
-                all_ids = np.concatenate((best_ids, subset[chosen]))
-                all_distances = np.concatenate((best_distances, distances))
-                order = np.lexsort((all_ids, all_distances))[:2000]
-                best_ids, best_distances = all_ids[order], all_distances[order]
-                seen_count += len(subset)
+                pending_ids.append(np.array(subset, copy=True))
+                pending_embeddings.append(values)
+                pending_rows += len(subset)
+                if pending_rows >= _METADATA_BATCH_SIZE:
+                    process_metadata_batch()
+        process_metadata_batch()
         if seen_count != manifest.get('shapes') or db.execute('SELECT count(*) FROM records').fetchone()[0] != seen_count:
             raise ValueError('Index record count mismatch')
         expected = {}
