@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from contextlib import nullcontext
+import argparse
 import os
 from pathlib import Path
 from typing import Iterable, Mapping
@@ -126,12 +127,62 @@ def migration_files(directory: Path | str) -> list[Path]:
     return files
 
 
-def apply_migrations(url: str, migrations: Iterable[Path]) -> list[str]:
+def manufacturer_search_migration_preflight(url: str) -> dict[str, object]:
+    """Read cheap deployment facts without scanning photometries."""
+    try:
+        with psycopg.connect(url, connect_timeout=5,
+                             options='-c default_transaction_read_only=on') as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT current_database(), current_user")
+                database, user = cursor.fetchone()
+                cursor.execute("""SELECT c.reltuples::bigint, pg_total_relation_size(c.oid)
+                    FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                    WHERE n.nspname='photolab' AND c.relname='photometries'
+                      AND c.relkind='r'""")
+                source = cursor.fetchone()
+                if source is None:
+                    raise DatabaseError('Preflight failed: photolab.photometries is missing.')
+                cursor.execute("SELECT to_regclass('photolab.manufacturer_search_values')")
+                metadata_exists = cursor.fetchone()[0] is not None
+                cursor.execute("SELECT to_regclass('photolab.schema_migrations')")
+                migrations_table_exists = cursor.fetchone()[0] is not None
+                migration_applied = False
+                if migrations_table_exists:
+                    cursor.execute("SELECT EXISTS (SELECT 1 FROM photolab.schema_migrations WHERE version='008')")
+                    migration_applied = bool(cursor.fetchone()[0])
+                cursor.execute("""SELECT count(*) FROM pg_locks l
+                    JOIN pg_class c ON c.oid=l.relation
+                    JOIN pg_namespace n ON n.oid=c.relnamespace
+                    WHERE n.nspname='photolab' AND c.relname='photometries'
+                      AND l.granted AND l.pid <> pg_backend_pid()
+                      AND l.mode IN ('RowExclusiveLock','ShareUpdateExclusiveLock',
+                                     'ShareLock','ShareRowExclusiveLock',
+                                     'ExclusiveLock','AccessExclusiveLock')""")
+                conflicting_locks = int(cursor.fetchone()[0])
+    except psycopg.Error as error:
+        raise DatabaseError('Manufacturer metadata migration preflight failed.') from error
+    if metadata_exists != migration_applied:
+        raise DatabaseError('Preflight failed: migration 008 marker and metadata table disagree.')
+    return {'database': database, 'user': user, 'estimated_source_rows': int(source[0]),
+            'source_relation_bytes': int(source[1]), 'metadata_table_exists': metadata_exists,
+            'migration_008_applied': migration_applied,
+            'conflicting_relation_locks': conflicting_locks}
+
+
+def apply_migrations(url: str, migrations: Iterable[Path], *,
+                     allow_manufacturer_search_backfill: bool = False) -> list[str]:
     """Apply each trusted local migration once and return applied versions.
 
-    Migration files are repository-controlled SQL, never user-uploaded content.
+    Migration 008 is intentionally opt-in because it locks and scans the full
+    photometry table. The consent flag must be passed explicitly by the operator.
     """
     applied: list[str] = []
+    migrations = list(migrations)
+    if allow_manufacturer_search_backfill and any(
+            path.name.startswith('008_') for path in migrations):
+        preflight = manufacturer_search_migration_preflight(url)
+        if preflight['migration_008_applied'] or preflight['metadata_table_exists']:
+            raise DatabaseError('Preflight failed: migration 008 is already present.')
     try:
         with psycopg.connect(url) as connection:
             with connection.cursor() as cursor:
@@ -151,6 +202,8 @@ def apply_migrations(url: str, migrations: Iterable[Path]) -> list[str]:
                         (version,),
                     )
                     if cursor.fetchone() is not None:
+                        continue
+                    if version == '008' and not allow_manufacturer_search_backfill:
                         continue
                     cursor.execute(migration.read_text(encoding="utf-8"))
                     cursor.execute(
@@ -365,11 +418,18 @@ def list_catalogue_manufacturers(url: str, *, search: str = '', limit: int = 500
     try:
         with psycopg.connect(url, connect_timeout=5) as connection:
             with connection.cursor() as cursor:
-                cursor.execute('''SELECT DISTINCT trim(data->>'manufacturer') AS brand
-                    FROM photolab.photometries
-                    WHERE trim(coalesce(data->>'manufacturer', '')) <> ''
-                      AND strpos(lower(data->>'manufacturer'), lower(%s)) > 0
-                    ORDER BY brand LIMIT %s''', (search.strip(), limit))
+                cursor.execute("SELECT to_regclass('photolab.manufacturer_search_values')")
+                if cursor.fetchone()[0] is not None:
+                    cursor.execute('''SELECT DISTINCT display_name AS brand
+                        FROM photolab.manufacturer_search_values
+                        WHERE strpos(search_value, lower(%s)) > 0
+                        ORDER BY brand LIMIT %s''', (search.strip(), limit))
+                else:
+                    cursor.execute('''SELECT DISTINCT trim(data->>'manufacturer') AS brand
+                        FROM photolab.photometries
+                        WHERE trim(coalesce(data->>'manufacturer', '')) <> ''
+                          AND strpos(lower(data->>'manufacturer'), lower(%s)) > 0
+                        ORDER BY brand LIMIT %s''', (search.strip(), limit))
                 return [row[0] for row in cursor.fetchall()]
     except psycopg.Error:
         raise DatabaseError('Cannot read catalogue manufacturers.') from None
@@ -489,10 +549,34 @@ def load_stored_photometries(url: str, file_ids: list[int]) -> dict[int, Photome
     return loaded
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None) -> int:
     root = Path(__file__).resolve().parents[1]
+    parser = argparse.ArgumentParser(description='Apply PhotometryLab database migrations.')
+    parser.add_argument('--allow-manufacturer-search-backfill', action='store_true',
+                        help='Explicitly authorize migration 008 and its table lock/full scan.')
+    parser.add_argument('--preflight-manufacturer-search', action='store_true',
+                        help='Print read-only migration 008 preflight and exit.')
+    args = parser.parse_args(argv)
+    url = database_url(root / '.env')
+    migrations = migration_files(root / 'database' / 'migrations')
+    pending_008 = any(path.name.startswith('008_') for path in migrations)
+    if args.preflight_manufacturer_search:
+        print(manufacturer_search_migration_preflight(url))
+        return 0
+    if args.allow_manufacturer_search_backfill:
+        print('Manufacturer migration 008 preflight:',
+              manufacturer_search_migration_preflight(url))
     applied_versions = apply_migrations(
-        database_url(root / ".env"),
-        migration_files(root / "database" / "migrations"),
+        url, migrations,
+        allow_manufacturer_search_backfill=args.allow_manufacturer_search_backfill,
     )
     print("Applied migrations: " + (", ".join(applied_versions) or "none"))
+    if pending_008 and not args.allow_manufacturer_search_backfill:
+        print('No action requested for opt-in migration 008 (it remains unchanged if already applied). '
+              'Review docs/MANUFACTURER_SEARCH_MIGRATION.md and pass '
+              '--allow-manufacturer-search-backfill only in an approved maintenance window.')
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -28,7 +28,7 @@
    katalog modelu Fourier na kopii roboczej. Lokalny plik `.env` musi zawierać
    `DATABASE_URL` do demonstracyjnej bazy; nie pokazuj go na ekranie i nie dodawaj
    do Git. Nie przenoś artefaktów do repozytorium.
-4. Katalog producentow na bazie bez tabeli `manufacturer_search_values` wykonuje kosztowny pelny skan; zmierzony odczyt trwal okolo 17 s. Otworz te sekcje wczesniej, jesli jest potrzebna. Tabela przyspieszajaca zostala zmierzona na izolowanej bazie, ale nie jest wdrozona na bazie demonstracyjnej. Nie uruchamiaj migracji podczas przygotowania ani obrony; wymaga osobnej zgody i okna serwisowego.
+4. Katalog producentów na bazie bez tabeli `manufacturer_search_values` wykonuje kosztowny pełny skan; zmierzony odczyt trwał około 17 s. Otwórz tę sekcję wcześniej, jeśli jest potrzebna. Tabela przyspieszająca została zmierzona na izolowanej bazie, ale nie jest wdrożona na bazie demonstracyjnej. Nie uruchamiaj migracji podczas przygotowania ani obrony; wymaga osobnej zgody i okna serwisowego.
 5. Przetestuj połączenie z lokalnym PostgreSQL i odczyt wymaganych rekordów
    reprezentantów w trybie read-only. Nie uruchamiaj migracji ani importów na
    czas demonstracji. Bez bazy działają analiza wgranych plików, diagnostyka,

@@ -120,4 +120,10 @@ Dla porównania etapów 1–3 użyj zamrożonych checkoutów `8a9c3bb`, `d1790b8
 
 ## Testy i ograniczenia
 
-Etap 2: 384 testy. Etap 3: 391 testow. Etap 4: **394 testy zaliczone** (`pytest -q`, 37,68 s). AppTest raportuje sie oddzielnie od pomiaru przegladarki. Nie dodano indeksow badawczych, nie zmieniono danych ani zamrozonych artefaktow. Migracji producentow nie wdrozono.
+Etap 2: 384 testy. Etap 3: 391 testów. Etap 4: **394 testy zaliczone** (`pytest -q`, 37,68 s). Końcowy etap odbioru: **398 testów zaliczonych, 8 pominiętych** (`pytest -q`, 35,01 s); wszystkie 8 opt-in testów integracyjnych PostgreSQL zaliczono osobno. AppTest raportuje się oddzielnie od pomiaru przeglądarki. Nie dodano indeksów badawczych ani nie zmieniono danych lub artefaktów. Migracji producentów nie wdrożono.
+
+## Końcowy odbiór etapu 008
+
+Pomiar izolowanej tabeli wykazał, że najlepsza jest tabela distinct z kluczem podstawowym `(display_name, search_value)`, bez B-tree i bez GIN. Poprzednia rekomendacja tabeli z GIN w sekcji powyżej została zastąpiona wynikiem pomiaru z etapu 4: indeksy dodatkowe nie były używane przez planner ani nie przyspieszyły odczytu. Tabela miała 168 KiB łącznie, a ciepły odczyt medianowo 0,647 ms. Grupowanie około 1,49 mln rekordów źródłowych trwało 57,470 s.
+
+Migracja 008 blokuje `TRUNCATE`, szereguje blokady par producentów w stałej kolejności i blokuje wiersz licznika przez `FOR UPDATE`. Zwykłe `python -m photolab.database` pomija tę kosztowną migrację; jawna zgoda wymaga flagi `--allow-manufacturer-search-backfill`. Preflight, kontrola liczników, wdrożenie i rollback opisano w [instrukcji migracji](MANUFACTURER_SEARCH_MIGRATION.md). Wyniki integracji PostgreSQL i warunki wydania są w [raporcie odbioru](OPTIMIZATION_ACCEPTANCE.md).

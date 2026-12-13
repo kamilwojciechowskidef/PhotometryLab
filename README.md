@@ -281,6 +281,9 @@ Przeglądanie wymaga migracji do `003`; nie ma nowej migracji dla przeglądarki.
 
 Trwała fotometria: migracja `003` dodaje tabelę `photolab.photometries`.
 Uruchom `python -m photolab.database` przed zapisem z interfejsu.
+Zwykłe uruchomienie pomija kosztowną migrację producentów `008`; jej wdrożenie
+wymaga osobnej zgody i jawnej flagi. Preflight, kontrolę spójności i rollback
+opisuje [instrukcja migracji producentów](docs/MANUFACTURER_SEARCH_MIGRATION.md).
 Przycisk zapisu zachowuje teraz również natywne kąty, macierz, jednostki
 i metadane oprawy. API `load_stored_photometry(url, file_id)` odtwarza model.
 Starsze rekordy wymagają ponownego wgrania i zapisania pliku, aby uzupełnić
