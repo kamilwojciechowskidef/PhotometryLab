@@ -385,11 +385,17 @@ def list_catalogue_manufacturer_search_index(url: str) -> list[tuple[str, str]]:
     try:
         with psycopg.connect(url, connect_timeout=5) as connection:
             with connection.cursor() as cursor:
-                cursor.execute('''SELECT DISTINCT trim(data->>'manufacturer') AS brand,
-                                         lower(data->>'manufacturer') AS search_value
-                    FROM photolab.photometries
-                    WHERE trim(coalesce(data->>'manufacturer', '')) <> ''
-                    ORDER BY brand, search_value''')
+                cursor.execute("SELECT to_regclass('photolab.manufacturer_search_values')")
+                if cursor.fetchone()[0] is not None:
+                    cursor.execute('''SELECT display_name AS brand, search_value
+                        FROM photolab.manufacturer_search_values
+                        ORDER BY brand, search_value''')
+                else:
+                    cursor.execute('''SELECT DISTINCT trim(data->>'manufacturer') AS brand,
+                                             lower(data->>'manufacturer') AS search_value
+                        FROM photolab.photometries
+                        WHERE trim(coalesce(data->>'manufacturer', '')) <> ''
+                        ORDER BY brand, search_value''')
                 return [(brand, search_value) for brand, search_value in cursor.fetchall()]
     except psycopg.Error:
         raise DatabaseError('Cannot read catalogue manufacturers.') from None

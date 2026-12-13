@@ -94,10 +94,21 @@ def test_catalogue_revision_uses_read_only_wal_position_not_transaction_snapshot
 
 
 def test_manufacturer_search_index_preserves_postgres_normalized_source_values(monkeypatch):
-    cursor = FakeCursor([('ACME', ' acme '), ('Acme', 'acme')])
+    cursor = FakeCursor([('photolab.manufacturer_search_values',), ('ACME', ' acme '), ('Acme', 'acme')])
     monkeypatch.setattr('photolab.database.psycopg.connect', lambda *a, **k: FakeConnection(cursor))
     assert list_catalogue_manufacturer_search_index('unused') == [('ACME', ' acme '), ('Acme', 'acme')]
-    sql, params = cursor.calls[0]
+    assert cursor.calls[0] == ("SELECT to_regclass('photolab.manufacturer_search_values')", None)
+    sql, params = cursor.calls[1]
+    assert 'FROM photolab.manufacturer_search_values' in sql
+    assert 'ORDER BY brand, search_value' in sql
+    assert params is None
+
+
+def test_manufacturer_search_index_falls_back_before_migration(monkeypatch):
+    cursor = FakeCursor([(None,), ('ACME', ' acme '), ('Acme', 'acme')])
+    monkeypatch.setattr('photolab.database.psycopg.connect', lambda *a, **k: FakeConnection(cursor))
+    assert list_catalogue_manufacturer_search_index('unused') == [('ACME', ' acme '), ('Acme', 'acme')]
+    sql, params = cursor.calls[1]
     assert "trim(data->>'manufacturer')" in sql
     assert "lower(data->>'manufacturer')" in sql
     assert 'ORDER BY brand, search_value' in sql

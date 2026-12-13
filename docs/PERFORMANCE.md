@@ -50,56 +50,51 @@ Brak lub błąd tokenu WAL nie blokuje świeżego odczytu ani wyszukiwania; wył
 
 Testy regresji obejmują brak tokenu i świeży odczyt, zmianę tokenu w trakcie pracy, tożsamość bazy, ręczną invalidację, błędy odczytu, podmianę artefaktu ze starym mtime, błąd ChangeTime, zmianę pliku podczas hashowania i równoczesną modyfikację katalogu.
 
-## Producenci: rekomendacja dla PostgreSQL
+## Producenci: pomiary i rekomendacja PostgreSQL
 
-Zimny odczyt skanuje wszystkie wartości producenta i wykonuje distinct/sortowanie. Najlepszą opcją do oceny na kopii jest **tabela małych metadanych z unikalną parą nazwy wyświetlanej i wyszukiwanej oraz indeksem GIN trigram**. Zawiera jedną pozycję na distinct parę źródłową, więc kolejne zapytania czytają małą strukturę. Import powinien zmieniać licznik referencji tej pary w tej samej transakcji co import fotometrii; zmiana/usunięcie rekordu zmniejsza licznik i usuwa parę przy zerze. Backfill wykonuje jednorazowy skan. To utrzymuje odczyt spójny i tani, za cenę rozszerzenia wszystkich ścieżek importu.
+Nie wdrozono zmian na glownej bazie. Stary SQL zmierzyl sie na 1 491 513 rekordach fotometrii: zimny pusty odczyt 17,646 s, cieply 16,613 s, wyszukiwanie `Ac` 12,400 s. Grupowanie do 745 par nazw (1 490 347 rekordow zrodlowych) zajelo 57,470 s. Tymczasowa tabela w tej samej migawce zwrocila dokladnie te same wyniki dla pustego hasla i `Ac` (licznosc i SHA-256); nie zmienila danych zrodlowych.
 
-| Wariant | Odczyt i koszt | Aktualizacja, ryzyko i rollback |
-|---|---|---|
-| Funkcyjny B-tree po `trim(...)` | Niewielki indeks i narzut zapisu; może pomóc pełnej liście i sortowaniu. Nie przyspiesza ogólnego wyszukiwania podciągu. | Aktualny query może dalej skanować wiele rekordów. `DROP INDEX CONCURRENTLY`. |
-| GIN trigram po JSONB | Obsługuje podciąg `LIKE '%tekst%'`, ale wymaga zmiany zapytania z `strpos` i escapingiem `%`, `_`, `\\`. Zwiększa storage, WAL, koszt importu i vacuum; krótkie zapytania mogą skanować. | Indeks musi śledzić każde źródło; `DROP INDEX CONCURRENTLY`. |
-| Tabela metadanych + GIN trigram (rekomendowana) | Mały zbiór distinct par; pojedynczy indeks GIN, nadal kosztowny względem B-tree, lecz znacznie mniejszy niż na całej tabeli. | Transakcyjne zwiększanie/zmniejszanie `source_count`, inicjalny backfill. Błąd w jednej ścieżce importu grozi nieaktualną nazwą. `DROP TABLE`. |
-| Materialized view + GIN trigram | Podobny koszt odczytu do tabeli; prostszy backfill, ale odświeżenie przelicza cały widok. | `REFRESH MATERIALIZED VIEW CONCURRENTLY` wymaga unikalnego indeksu i pełnego przeliczenia; ryzyko nieświeżych nazw między odświeżeniami. `DROP MATERIALIZED VIEW`. |
+| Wariant izolowanej tabeli | Budowa | Pierwszy odczyt | Ciepla med. / p95 | Rozmiar z indeksami | Uzyty indeks |
+|---|---:|---:|---:|---:|---|
+| Distinct metadata + wymagany PK | 0,068 s | 0,853 ms | 0,647 / 0,873 ms | 64 KiB heap; 168 KiB lacznie | brak |
+| + B-tree po `search_value` | 0,077 s | 0,865 ms | 0,622 / 1,046 ms | 216 KiB lacznie | brak |
+| + GIN trigram | 0,072 s | 0,819 ms | 0,647 / 0,957 ms | 312 KiB lacznie | brak |
 
-Przykładowe SQL dla kopii testowej (nie uruchamiać na istniejącej bazie):
+Rekomendacja: kompaktowa tabela `manufacturer_search_values` z kluczem glownym `(display_name, search_value)` i bez indeksu dodatkowego. Na zbiorze 745 par B-tree i GIN nie zostaly uzyte przez planner ani nie poprawily pomiaru. Czasy odczytu po backfillu pochodza z malej tabeli w izolowanej bazie; nie sa pomiarem produkcyjnego cache ani zimnego urzadzenia.
 
-```sql
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
+Migracja `database/migrations/008_manufacturer_search_values.sql` blokuje zapisy do `photometries` na czas spojnego backfillu przez blokade `SHARE ROW EXCLUSIVE`. Pomiar grupowania na aktualnej bazie wyniosl 57,470 s, wiec wymaga okna serwisowego i monitorowania. Trigger dziala w tej samej transakcji co `INSERT`, `UPDATE` i `DELETE`; zmiana nazwy przenosi licznik, bez zmian nazwy nie wykonuje pracy, a usuniecie ostatniego zrodla usuwa pare zamiast naruszyc `CHECK (source_count > 0)`. Obsluguje ponowny import (w tym `ON CONFLICT DO NOTHING`) i reprocessing. Izolowane testy przeszly INSERT, UPDATE, DELETE do zera, duplikat importu, niezmienny reprocessing, puste/brakujace pola, kontrole spojnosci (0 rozbieznosci) i rollback. Backfill testowy z 9 wierszy trwal 0,057 s; nie jest reprezentatywny dla pelnej bazy.
 
-CREATE TABLE photolab.manufacturer_search_values (
-    display_name text NOT NULL,
-    search_value text NOT NULL,
-    source_count bigint NOT NULL CHECK (source_count > 0),
-    PRIMARY KEY (display_name, search_value)
-);
-CREATE INDEX manufacturer_search_values_trgm_idx
-ON photolab.manufacturer_search_values USING gin (search_value gin_trgm_ops);
+| Operacja na 1 000 wierszy | Z triggerem | Bez triggera | Roznica |
+|---|---:|---:|---:|
+| INSERT | 0,033 s | 0,006 s | +0,027 s |
+| UPDATE nazwy | 0,073 s | 0,007 s | +0,066 s |
+| Reprocessing bez zmiany nazwy | 0,011 s | 0,007 s | +0,004 s |
+| DELETE | 0,040 s | 0,001 s | +0,038 s |
 
--- Jednorazowy backfill na kopii.
-INSERT INTO photolab.manufacturer_search_values (display_name, search_value, source_count)
-SELECT trim(data->>'manufacturer'), lower(data->>'manufacturer'), count(*)
-FROM photolab.photometries
-WHERE trim(coalesce(data->>'manufacturer', '')) <> ''
-GROUP BY trim(data->>'manufacturer'), lower(data->>'manufacturer');
+Rollback `database/rollback/008_manufacturer_search_values.sql` usuwa trigger, funkcje, tabele i znacznik migracji. Nalezy go uruchomic po skierowaniu aplikacji z powrotem na odczyt zrodlowy. Migracja i rollback sa przygotowane; na bazie produkcyjnej ani demonstracyjnej ich nie uruchamiano. Wdrozenie wymaga osobnego zatwierdzenia, kopii zapasowej oraz uzgodnionego okna serwisowego.
 
--- Przy przyroście jednej fotometrii, w jej transakcji importu:
-INSERT INTO photolab.manufacturer_search_values
-    (display_name, search_value, source_count)
-VALUES (trim(%s), lower(%s), 1)
-ON CONFLICT (display_name, search_value)
-DO UPDATE SET source_count = photolab.manufacturer_search_values.source_count + 1;
+Zapytanie aplikacji zachowuje semantyke `trim` nazwy wyswietlanej, `lower` wartosci zrodlowej, `strpos` dla literalnego podciagu, sortowania po nazwie i limitu 500. Nie uzyto `LIKE`, wiec `%`, `_` i backslash nie zmieniaja znaczenia. Test syntetyczny porownal puste/brakujace wartosci, wielkosc liter, znaki specjalne, wyszukiwanie ze spacjami, brak trafien i sortowanie. Przed migracja aplikacja uzywa starego zapytania jako fallback.
 
--- Filtr: escape_like(lower(search)) zastępuje `\` przez `\\`, `%` przez `\%` i `_` przez `\_`.
-SELECT DISTINCT display_name
-FROM photolab.manufacturer_search_values
-WHERE search_value LIKE ('%' || escape_like(lower(%s)) || '%') ESCAPE E'\\'
-ORDER BY display_name
-LIMIT 500;
-```
+## Pelny czas Fourier i LSH
 
-`escape_like` w przykładzie jest parametrem przygotowanym po stronie aplikacji, nie istniejącą funkcją bazy. Dla usunięcia/zmiany trzeba atomowo zmniejszyć poprzednią parę i wykonać `DELETE ... WHERE source_count = 0`. Query musi zachować obecne `lower`, `trim`, podciąg, kolejność i limit; trzeba przetestować puste/krótkie zapytania i literalne `%`, `_`, `\\`.
+Pelny czas operacji obejmuje odczyt fotometrii wzorcowej z PostgreSQL i czas funkcji wyszukiwania. Czas wyszukiwania obejmuje walidacje artefaktow/cech oraz ranking; AppTest i przegladarka to osobne warstwy. Surowe czasy odczytu wzorcow dodano do czasu silnika. Czasy checkoutow pochodza z tych samych identyfikatorow i raportow read-only; implementacja wyszukiwania jest identyczna z etapem 3. Zaktualizowany runner odrzuca SHA niezgodne z HEAD.
 
-Nie zmierzono rozmiaru ani czasu budowy tych struktur, bo etap zabrania modyfikacji istniejącej bazy. GIN może wymagać od setek MiB do wielu GiB zależnie od treści; dokładny koszt trzeba zmierzyć na kopii przez `pg_relation_size`, `EXPLAIN (ANALYZE, BUFFERS)`, czas backfillu i próbny import. Zmierz również WAL, vacuum, wzrost tabeli i opóźnienie importu. Potrzebna jest odtworzona kopia testowa. Jeśli jej nie ma, konkretną propozycją jest osobna kopia ze schematem zbliżonym do `photolab.photometries`; nie jest potrzebna zgoda na zmianę produkcyjnej bazy, bo migracja pozostaje poza zakresem. Rozszerzenie `pg_trgm` usuwa się wyłącznie po sprawdzeniu zależności.
+| Metoda / wersja | Silnik med. / p95 / max | Pelna operacja med. / p95 / max | Odczyty PG / SQLite na zapytanie | Peak working set |
+|---|---:|---:|---:|---:|
+| Fourier baseline | 14,010 / 15,662 / 19,209 s | 14,092 / 15,748 / 19,294 s | 4 / 1 060 | 559,6 MiB |
+| Fourier etap 1 | 8,610 / 10,365 / 11,274 s | 8,702 / 10,450 / 11,365 s | 2 / 290 | 609,4 MiB |
+| Fourier etap 2 | 8,826 / 10,288 / 10,682 s | 8,911 / 10,491 / 10,769 s | 2 / 290 | 608,9 MiB |
+| Fourier etap 3 / checkout `a0460a6` | 9,584 / 10,566 / 12,193 s | 9,710 / 10,699 / 12,291 s | 2 / 44 | 610,5 MiB |
+| LSH baseline | 11,441 / 22,594 / 22,594 s | 11,534 / 22,676 / 22,676 s | 3 / 0 | 861,4 MiB |
+| LSH etap 1 | 7,740 / 15,885 / 15,885 s | 7,825 / 15,969 / 15,969 s | 3 / 0 | 861,8 MiB |
+| LSH etap 2 | 8,612 / 16,867 / 16,867 s | 8,798 / 16,957 / 16,957 s | 3 / 0 | 861,7 MiB |
+| LSH etap 3 / checkout `a0460a6` | 7,758 / 16,228 / 16,228 s | 7,839 / 16,320 / 16,320 s | 3 / 0 | 861,3 MiB |
+
+Fourier ma 20 probek, LSH piec, wiec p95 LSH rowna sie maksimum. Odczyty PG w tabeli obejmuja pobranie wzorca; Fourier wykonuje ponadto 44 odczyty SQLite na zapytanie w etapie 3. Nie czyszczono cache systemu, wiec pierwszy pomiar procesu nie oznacza kontrolowanego cold-startu dysku. Fourier i LSH nadal przekraczaja cele p95 <3 s i <5 s. Zmian algorytmu rankingu nie wprowadzono.
+
+Kontrolny pelny przebieg na checkout `a0460a649b387b403cd27754a454bb4c883c3763` wykonano ponownie po aktualizacji runnera. SHA zgadzal sie z rzeczywistym HEAD, polaczenie PostgreSQL bylo `transaction_read_only=on`, 20 zapytan Fourier oraz 5 LSH uzyly tych samych identyfikatorow i ustawien. Dla tej sesji: Fourier silnik 7,982 / 9,416 / 9,903 s med./p95/max, pelna operacja 8,069 / 9,545 / 9,991 s, 44 SQLite + 2 PostgreSQL na zapytanie, peak 609,3 MiB; LSH silnik 7,835 / 14,280 / 14,280 s, pelna operacja 7,931 / 14,381 / 14,381 s, 2 PostgreSQL, peak 861,5 MiB. Rozrzut miedzy sesjami jest znaczny; cele Fourier i LSH nadal nie sa spelnione.
+
+Pelne pule kandydatow, ich SHA, digest cech i wszystkie pola top-50 byly identyczne bitowo z zapisanymi wynikami etapu 3 dla wszystkich 25 zapytan (20 Fourier + 5 LSH). Zachowane predykcje osmiu reprezentantow pozostaja zgodne ze scoringiem etapu 3; modele nie byly zmieniane ani trenowane. Raport szczegolowy z czasem kazdej operacji to ignorowane pliki `benchmark/perf-stage4-20261213/fourier-full-flow.json` i `lsh-full-flow.json`.
 
 ## Odtwarzanie benchmarków
 
@@ -125,4 +120,4 @@ Dla porównania etapów 1–3 użyj zamrożonych checkoutów `8a9c3bb`, `d1790b8
 
 ## Testy i ograniczenia
 
-Etap 2: 384 testy zaliczone. Etap 3: **391 testów zaliczonych** (`pytest -q`, 40,67 s). AppTest raportuj oddzielnie od pomiaru przeglądarki. Nie dodano ani nie zbudowano indeksów PostgreSQL, nie zmieniono danych ani zamrożonych artefaktów badawczych.
+Etap 2: 384 testy. Etap 3: 391 testow. Etap 4: **394 testy zaliczone** (`pytest -q`, 37,68 s). AppTest raportuje sie oddzielnie od pomiaru przegladarki. Nie dodano indeksow badawczych, nie zmieniono danych ani zamrozonych artefaktow. Migracji producentow nie wdrozono.
