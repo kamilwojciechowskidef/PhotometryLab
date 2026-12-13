@@ -12,19 +12,19 @@ Czasy są sekundami. „Pierwszy” oznacza pierwsze zapytanie nowego procesu, a
 
 | Pomiar | Baseline `5773ae4` | Etap 1 `8a9c3bb` | Etap 2 `d1790b8` | Etap 3 |
 |---|---:|---:|---:|---:|
-| Fourier 20: med. / p95 / max | 14,010 / 15,662 / 19,209 | 8,610 / 10,365 / 11,274 | 8,826 / 10,288 / 10,682 | 7,926 / 9,248 / 9,997 |
-| Fourier: pierwszy / ciepła med. | 14,948 / 13,996 | 10,365 / 8,574 | 10,288 / 8,751 | 9,248 / 7,896 |
-| Fourier peak working set | 559,6 MiB | 609,4 MiB | 608,9 MiB | 610,3 MiB |
-| LSH 5: med. / p95 / max | 11,441 / 22,594 / 22,594 | 7,740 / 15,885 / 15,885 | 8,612 / 16,867 / 16,867 | 7,487 / 15,322 / 15,322 |
-| LSH: pierwszy / ciepła med. | 17,522 / 10,874 | 11,651 / 7,252 | 12,757 / 8,074 | 11,029 / 7,130 |
-| LSH peak working set | 861,4 MiB | 861,8 MiB | 861,7 MiB | 861,8 MiB |
+| Fourier 20: med. / p95 / max | 14,010 / 15,662 / 19,209 | 8,610 / 10,365 / 11,274 | 8,826 / 10,288 / 10,682 | 9,584 / 10,566 / 12,193 |
+| Fourier: pierwszy / ciepła med. | 14,948 / 13,996 | 10,365 / 8,574 | 10,288 / 8,751 | 12,193 / 9,359 |
+| Fourier peak working set | 559,6 MiB | 609,4 MiB | 608,9 MiB | 610,5 MiB |
+| LSH 5: med. / p95 / max | 11,441 / 22,594 / 22,594 | 7,740 / 15,885 / 15,885 | 8,612 / 16,867 / 16,867 | 7,758 / 16,228 / 16,228 |
+| LSH: pierwszy / ciepła med. | 17,522 / 10,874 | 11,651 / 7,252 | 12,757 / 8,074 | 14,242 / 7,563 |
+| LSH peak working set | 861,4 MiB | 861,8 MiB | 861,7 MiB | 861,3 MiB |
 | Producenci, zimny / ciepły | — | — | 15,108 s / 0,029–0,059 s | 19,798 s / 0,078–0,170 s |
 | UI AppTest: zimny / ML włączone / ciepła med. / p95 | — | — | 1,712 / 0,329 / 0,145 / 0,215 | 4,690 / 0,982 / 0,315 / 0,329 |
 | UI AppTest peak working set | — | — | 249,5 MiB | 253,0 MiB |
 
 Etap 3 osiąga cel ciepłej interakcji UI (<0,5 s) medianą 0,315 s i p95 0,329 s. Fourier p95 (cel <3 s), LSH p95 (cel <5 s) i zimny odczyt producentów (cel <2 s) nadal celu nie osiągają. Pomiary tej sesji były wolniejsze od historycznych wyników etapów 1–2; powyższa tabela używa wspólnego read-only runnera dla wszystkich czterech wersji. AppTest to wykonanie skryptu Streamlit, nie czas przeglądarki ani przesyłania odpowiedzi. Nie znaleziono Playwright, Selenium ani dostępnej przeglądarki.
 
-Fourier używa 20 ID z `benchmark/perf-baseline/fourier-query-ids.json`, puli 2 000 i `allow_rotation=True`. LSH używa ID na pozycjach 0, 4, 8, 12 i 16 z tej samej próby oraz limitu 10 000. AppTest mierzył dwie zapisane fotometrie z lokalnej bazy i lokalny, zapisany bundle modeli; predykcje włączono osobną interakcją. Warm AppTest wykonał jeden odczyt tokenu WAL na uruchomienie skryptu i nie powtarzał odczytu fotometrii.
+Fourier używa 20 ID z `benchmark/perf-baseline/fourier-query-ids.json`, puli 2 000 i `allow_rotation=True`. LSH używa ID na pozycjach 0, 4, 8, 12 i 16 z tej samej próby oraz limitu 10 000. Etap 3 powtórzono na czystym commitcie `aef1f55` po próbie mieszanej kolejności; wahania p95 pokazują szum obciążenia, nie zmianę wejść. Runner zapisał batch size 10 000 oraz SHA manifestu, SQLite i modelu; ich integralność jest zachowana. AppTest mierzył dwie zapisane fotometrie z lokalnej bazy i lokalny, zapisany bundle modeli; predykcje włączono osobną interakcją. Warm AppTest wykonał jeden odczyt tokenu WAL na uruchomienie skryptu i nie powtarzał odczytu fotometrii.
 
 ### Odczyty i pamięć
 
