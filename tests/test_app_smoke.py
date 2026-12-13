@@ -439,6 +439,41 @@ def test_missing_fourier_index_is_reported_without_crashing_interface(monkeypatc
     assert any('index manifest missing' in message.value for message in app.error)
 
 
+def test_indexed_search_runs_fresh_when_wal_revision_is_unavailable(monkeypatch):
+    from pathlib import Path
+    from types import SimpleNamespace
+    from streamlit.testing.v1 import AppTest
+    from photolab.analysis import Similarity
+    from photolab.database import DatabaseError
+    from photolab.demo import make_ies
+    from photolab.parsers import load_photometry
+    import photolab.database as database
+    import photolab.indexing as indexing
+
+    monkeypatch.setattr(database, 'database_url', lambda: 'unavailable-token-test')
+    monkeypatch.setattr(database, 'list_catalogue', lambda *a, **kw: [
+        dict(file_id=12, filename='12.ies', manufacturer='Example', model='Lamp',
+             catalogue_number='CAT-12', format='IES', sha256='c' * 64)])
+    monkeypatch.setattr(database, 'load_stored_photometries', lambda url, ids: {
+        12: load_photometry('12.ies', make_ies('CAT-12', 'narrow'))})
+    monkeypatch.setattr(database, 'catalogue_data_revision',
+                        lambda _url: (_ for _ in ()).throw(DatabaseError('token unavailable')))
+    calls = []
+    monkeypatch.setattr(indexing, 'rank_catalogue', lambda *a, **kw: calls.append(True) or
+                        SimpleNamespace(candidates_examined=1, results=[
+                            (99, Similarity('candidate.ies', .9, .1, 0, 'Example', 'C-99'))]))
+
+    app = AppTest.from_file(Path(__file__).resolve().parents[1] / 'app.py').run(timeout=30)
+    open_main_catalogue(app)
+    app.button(key='main_add_displayed').click().run(timeout=30)
+    app.button(key='search_indexed_catalogue').click().run(timeout=30)
+
+    assert not app.exception
+    assert len(calls) == 1
+    assert any('Catalogue ID' in frame.value.columns and
+               frame.value['Catalogue ID'].tolist() == [99] for frame in app.dataframe)
+
+
 def test_main_catalogue_adds_across_pages_and_removes_individual_file(monkeypatch):
     from pathlib import Path
     from streamlit.testing.v1 import AppTest
