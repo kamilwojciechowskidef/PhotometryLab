@@ -44,17 +44,22 @@ def _nearest_rank(values, percentile):
 
 
 def _checkout_sha(checkout, supplied):
+    actual = None
+    if (checkout / '.git').exists():
+        try:
+            actual = subprocess.check_output(
+                ['git', '-C', str(checkout), 'rev-parse', 'HEAD'], text=True,
+                stderr=subprocess.DEVNULL,
+            ).strip()
+        except (OSError, subprocess.CalledProcessError):
+            raise ValueError('Cannot read the checkout HEAD SHA.')
     if supplied:
+        if actual is not None and supplied.lower() != actual.lower():
+            raise ValueError(f'--checkout-sha {supplied} does not match actual HEAD {actual}.')
         return supplied
-    if not (checkout / '.git').exists():
+    if actual is None:
         raise ValueError('Checkout has no .git metadata; pass --checkout-sha for this archived revision.')
-    try:
-        return subprocess.check_output(
-            ['git', '-C', str(checkout), 'rev-parse', 'HEAD'], text=True,
-            stderr=subprocess.DEVNULL,
-        ).strip()
-    except (OSError, subprocess.CalledProcessError):
-        raise ValueError('Checkout is not a Git worktree; pass --checkout-sha for an archived revision.')
+    return actual
 
 
 def main():
@@ -206,6 +211,7 @@ def main():
 
     query_rows = []
     query_selects = []
+    full_operation_times = []
     artifact_info = None
     for file_id in query_ids:
         captured = {}
@@ -236,11 +242,14 @@ def main():
                                                     result_limit=50, allow_rotation=True)
             index_shapes = None
         seconds = perf_counter() - started
+        full_operation_seconds = reference_seconds + seconds
         statements = counts['postgres_statements'] - rank_counts['postgres_statements']
         sqlite_statements = counts['sqlite_statements'] - rank_counts['sqlite_statements']
         query_selects.append(seconds)
+        full_operation_times.append(full_operation_seconds)
         query_rows.append({
             'file_id': int(file_id), 'reference_read_seconds': reference_seconds,
+            'full_operation_seconds': full_operation_seconds,
             'reference_postgres_statements': reference_statements,
             'search_seconds': seconds, 'postgres_statements': statements,
             'sqlite_statements': sqlite_statements,
@@ -268,6 +277,9 @@ def main():
         'query_count': len(query_rows), 'candidate_limit': 2_000 if args.mode == 'fourier' else args.max_candidates,
         'metadata_batch_size': active_metadata_batch_size if args.mode == 'fourier' else None,
         'index_artifacts': artifact_info,
+        'checkout_sha_verified_against_head': (checkout_sha == subprocess.check_output(
+            ['git', '-C', str(checkout), 'rev-parse', 'HEAD'], text=True,
+            stderr=subprocess.DEVNULL).strip()) if (checkout / '.git').exists() else None,
         'configuration': {'allow_rotation': True,
                           'result_limit': 50,
                           'fourier_pool': 2_000 if args.mode == 'fourier' else None},
@@ -278,6 +290,16 @@ def main():
         'warm_median_seconds': statistics.median(query_selects[1:]) if len(query_selects) > 1 else None,
         'warm_p95_seconds': _nearest_rank(query_selects[1:], .95) if len(query_selects) > 1 else None,
         'warm_max_seconds': max(query_selects[1:]) if len(query_selects) > 1 else None,
+        'full_operation_median_seconds': statistics.median(full_operation_times),
+        'full_operation_p95_seconds': _nearest_rank(full_operation_times, .95),
+        'full_operation_max_seconds': max(full_operation_times),
+        'full_operation_first_seconds': full_operation_times[0],
+        'full_operation_warm_median_seconds': (statistics.median(full_operation_times[1:])
+                                                if len(full_operation_times) > 1 else None),
+        'full_operation_warm_p95_seconds': (_nearest_rank(full_operation_times[1:], .95)
+                                            if len(full_operation_times) > 1 else None),
+        'full_operation_warm_max_seconds': max(full_operation_times[1:])
+                                           if len(full_operation_times) > 1 else None,
         'peak_working_set_bytes': _peak_working_set_bytes(), 'queries': query_rows,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)

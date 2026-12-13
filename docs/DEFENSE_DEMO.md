@@ -28,7 +28,8 @@
    katalog modelu Fourier na kopii roboczej. Lokalny plik `.env` musi zawierać
    `DATABASE_URL` do demonstracyjnej bazy; nie pokazuj go na ekranie i nie dodawaj
    do Git. Nie przenoś artefaktów do repozytorium.
-4. Przetestuj połączenie z lokalnym PostgreSQL i odczyt wymaganych rekordów
+4. Katalog producentow na bazie bez tabeli `manufacturer_search_values` wykonuje kosztowny pelny skan; zmierzony odczyt trwal okolo 17 s. Otworz te sekcje wczesniej, jesli jest potrzebna. Tabela przyspieszajaca zostala zmierzona na izolowanej bazie, ale nie jest wdrozona na bazie demonstracyjnej. Nie uruchamiaj migracji podczas przygotowania ani obrony; wymaga osobnej zgody i okna serwisowego.
+5. Przetestuj połączenie z lokalnym PostgreSQL i odczyt wymaganych rekordów
    reprezentantów w trybie read-only. Nie uruchamiaj migracji ani importów na
    czas demonstracji. Bez bazy działają analiza wgranych plików, diagnostyka,
    porównanie lokalnych plików i zapisane modele; wyszukiwanie katalogowe i
@@ -36,7 +37,7 @@
    zgodnego modelu. Pierwsze zapytania pełnego katalogu (producentów i
    liczebności) mogą potrwać kilkanaście sekund; otwórz aplikację przed obroną,
    sprawdź potrzebne sekcje i zostaw ją uruchomioną.
-5. Uruchom aplikację z katalogu projektu:
+6. Uruchom aplikację z katalogu projektu:
 
    ```powershell
    $env:PHOTOLAB_ML_MODEL_DIR = 'benchmark/ml-model-bundle-final-20261212'
