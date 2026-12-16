@@ -6,6 +6,8 @@ A prototype application developed for a master's thesis: **“Comparative analys
 
 **Zmiany wyszukiwania przygotowane 16.12.2026.** Ranking LSH zgłasza błąd, gdy nie można odczytać całej wybranej puli; Fourier sprawdza identyfikatory pomiędzy partiami indeksu. Niezależne benchmarki syntetyczne i pełny pomiar całego wyszukiwania pozostają do wykonania. Szczegóły statusu w [dokumentacji wydajności](docs/PERFORMANCE.md#audyt-wyszukiwania-16122026).
 
+Runner `scripts/performance_search.py` ma opcjonalne `--profile-stages` i `--profile-summary`; szczegóły etapów i ograniczenia interpretacji są w [audycie wyszukiwania](docs/SEARCH_PERFORMANCE_AUDIT.md). Profiluj dopiero po uzgodnieniu read-only pomiaru.
+
 **Status badań:** Fourier-PCA-32 z dokładnym rankingiem jest zamrożonym kandydatem wyszukiwania dla lokalnej aplikacji badawczej; nie potwierdza zamienności produktów i nie jest certyfikowanym doborem opraw. Przykłady z `pca32-v5` opisują historyczny eksperyment z ryzykiem przecieku podobnych kształtów po obrocie; są dostępne wyłącznie w archiwum.
 
 Indeks źródłowy PCA-16 użyty przez badany Fourier-PCA-32 może być ładowany w obecnym kodzie tylko na podstawie ściśle ograniczonego, sprawdzonego dopuszczenia wersji. Jego identyfikator, sumy i ograniczenia opisuje [audyt techniczny](docs/ML_TECHNICAL_AUDIT_20261209.md).

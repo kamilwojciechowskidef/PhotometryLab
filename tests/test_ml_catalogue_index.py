@@ -13,6 +13,7 @@ from photolab.ml_catalogue_audit import audit
 from photolab.demo import make_ies
 from photolab.features import build_feature
 from photolab.parsers import load_photometry
+from scripts.performance_search import StageProfiler
 
 
 def fixture_export(tmp_path, monkeypatch):
@@ -239,3 +240,23 @@ def test_sqlite_read_error_has_actionable_message(monkeypatch, tmp_path):
     reference = load_photometry('q.ies', make_ies('Query', 'narrow'))
     with pytest.raises(ValueError, match='SQLite catalogue'):
         search('unused', reference, tmp_path, tmp_path)
+
+
+def test_candidate_selection_results_match_with_stage_profile(tmp_path, monkeypatch):
+    catalogue, fourier, vectors, model, _, _ = fixture_export(tmp_path, monkeypatch)
+    model_path = fourier / 'pca-32.npz'
+    np.savez(model_path, **model)
+    model_sha = _digest(model_path)
+    monkeypatch.setattr('photolab.ml_catalogue_index.FROZEN_MODEL_SHA256', model_sha)
+    monkeypatch.setattr('photolab.ml_catalogue_search.FROZEN_MODEL_SHA256', model_sha)
+    out = tmp_path / 'index'
+    build(tmp_path, tmp_path, tmp_path, fourier, catalogue, out, batch_size=2)
+    feature = SimpleNamespace(vector=vectors[0], digest='query')
+
+    plain = select_candidates(out, fourier, feature)
+    profile = StageProfiler()
+    measured = select_candidates(out, fourier, feature, profile=profile)
+
+    assert measured == plain
+    assert profile.stages['fourier.vector_distance']['calls'] == 1
+    assert profile.stages['sqlite.catalogue_id_scan']['calls'] == 1

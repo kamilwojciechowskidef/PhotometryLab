@@ -2,6 +2,8 @@
 
 ## Zakres i środowisko
 
+Nowsze problemy komunikacji z bazą oraz plan profilowania opisuje [audyt ścieżek Fourier i LSH](SEARCH_PERFORMANCE_AUDIT.md). Podane dalej pomiary są historyczne i dotyczą środowiska wskazanego przy każdej tabeli.
+
 Porównano zamrożony `main` (`5773ae4`), etap 1 (`8a9c3bb`), etap 2 (`d1790b8`, tree `b5c52e5`) i etap 3. Wszystkie bieżące porównania wyszukiwania wykonano read-only na tej samej lokalnej bazie, tym samym zamrożonym indeksie Fourier-PCA-32 i tych samych identyfikatorach. Kolejność wersji była zmienna: Fourier etap 2, 3, 1, baseline; LSH etap 3, 1, 2, baseline. Baza pomiarowa miała 1 551 720 plików, 1 491 513 rekordów fotometrii i 1 486 853 aktualne cechy; eksport Fourier ma 441 413 kształtów.
 
 Runner zapisał SHA checkoutu, stan worktree, wersje Python/NumPy/SQLite/psycopg/PostgreSQL, konfigurację, czasy każdego zapytania, peak working set oraz odczyty. Każde połączenie testu wymuszało `default_transaction_read_only=on`, sprawdzone przez `SHOW transaction_read_only`. Wersje: Python 3.12.16, NumPy 2.5.5, SQLite 3.54.1, psycopg 3.3.9, PostgreSQL 19.0, Windows 11.
