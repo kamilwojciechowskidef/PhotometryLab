@@ -37,13 +37,13 @@ class _LegacyCursorProxy:
 
 
 class _LegacyConnectionProxy:
-    def __init__(self, connection, profiler):
-        self._connection = connection
-        self._profiler = profiler
+    def __init__(self, connection, counts, profiler):
+        self._connection, self._counts, self._profiler = connection, counts, profiler
 
     def execute(self, *args, **kwargs):
         with self._profiler.measure('sqlite.execute_combined'):
             cursor = self._connection.execute(*args, **kwargs)
+        self._counts['sqlite_statements'] += 1
         return _LegacyCursorProxy(cursor, self._profiler)
 
 
@@ -61,15 +61,21 @@ def _lower_priority():
         return False
 
 
-def _scan(connection, count, profiler=None, legacy=False):
-    if profiler is None and not legacy:
+def _scan(connection, count, variant):
+    profiler = None
+    counts = {'sqlite_statements': 0}
+    if variant == 'sqlite_direct':
         active_connection = connection
-    elif legacy:
-        active_connection = _LegacyConnectionProxy(connection, profiler)
-    elif profiler is not None:
-        active_connection = SQLiteConnectionProxy(connection, {'sqlite_statements': 0}, profiler)
+    elif variant == 'proxy_unprofiled':
+        active_connection = SQLiteConnectionProxy(connection, counts)
+    elif variant == 'proxy_profiled_before':
+        profiler = StageProfiler()
+        active_connection = _LegacyConnectionProxy(connection, counts, profiler)
+    elif variant == 'proxy_profiled_after':
+        profiler = StageProfiler()
+        active_connection = SQLiteConnectionProxy(connection, counts, profiler)
     else:
-        active_connection = SQLiteConnectionProxy(connection, {'sqlite_statements': 0})
+        raise ValueError(f'Unknown benchmark variant: {variant}')
 
     started = perf_counter_ns()
     if profiler is None:
@@ -80,8 +86,16 @@ def _scan(connection, count, profiler=None, legacy=False):
             ids = np.fromiter((row[0] for row in active_connection.execute(
                 'SELECT file_id FROM records ORDER BY file_id')), dtype=np.int64, count=count)
     elapsed_ns = perf_counter_ns() - started
+    if variant != 'sqlite_direct' and counts['sqlite_statements'] != 1:
+        raise RuntimeError(f'{variant} must execute one statement through the proxy.')
+    if profiler is not None and profiler.counters.get('sqlite_rows_fetched') != count:
+        raise RuntimeError(f'{variant} recorded an incorrect row count.')
     digest = hashlib.sha256(ids.tobytes()).hexdigest()
     return elapsed_ns, digest, len(ids)
+
+
+def _scan_variant(connection, count, name):
+    return _scan(connection, count, name)
 
 
 def _setup_connection(count):
@@ -124,10 +138,7 @@ def main(argv=None):
         orders = []
 
         def run(name):
-            profile = StageProfiler() if name in ('proxy_profiled_before', 'proxy_profiled_after') else None
-            elapsed_ns, digest, returned = _scan(
-                connection, count, profile,
-                legacy=(name == 'proxy_profiled_before'))
+            elapsed_ns, digest, returned = _scan_variant(connection, count, name)
             if returned != count:
                 raise RuntimeError(f'{name} returned {returned} rows; expected {count}.')
             hashes[name].add(digest)
