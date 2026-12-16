@@ -281,3 +281,31 @@ def test_rejected_file_report_classifies_parser_errors(message, expected_status)
     assert report.status == expected_status
     assert not report.comparison_ready
     assert report.issues == (message,)
+
+
+@pytest.mark.parametrize('rotate', [True, False])
+def test_precomputed_comparisons_keep_scalar_order_and_ties(rotate):
+    rng = np.random.default_rng(42)
+    values = rng.random((len(C_GRID), len(GAMMA_GRID)))
+
+    def item(name, data):
+        return Photometry(name, 'test', 'Maker', name, C_GRID, GAMMA_GRID,
+                          data, 'none', 'cd', 1).validate()
+
+    ref = item('ref', values)
+    candidates = [item(str(i), np.roll(values, i, axis=0)) for i in range(len(C_GRID))]
+    candidates += [item('radial', np.ones_like(values)),
+                   item('near-tie', 1 + 1e-14 * values),
+                   item('periodic', np.tile(values[:6], (6, 1)))]
+    shapes = [np.asfortranarray(shape_matrix(c)) for c in candidates]
+    results = compare_many(ref, candidates, rotate, candidate_shapes=shapes)
+    assert results == [compare(ref, c, rotate) for c in candidates]
+    assert results[-2].rotation_deg == 0
+
+
+def test_compare_many_rejects_precomputed_shape_with_zero_weighted_norm():
+    ref = read_ies()
+    shape = np.zeros((len(C_GRID), len(GAMMA_GRID)))
+    shape[:, 0] = 1.0
+    with pytest.raises(ValueError, match='weighted norm'):
+        compare_many(ref, [ref], candidate_shapes=[shape])

@@ -177,3 +177,65 @@ def test_index_audit_detects_changed_database_digest(tmp_path, monkeypatch):
     assert report['counts']['checked'] == 4
     assert report['counts']['digest_mismatch'] == 1
     assert report['counts']['product_mismatch'] == 0
+
+
+def test_search_checks_ids_across_batches_even_if_filtered(tmp_path, monkeypatch):
+    catalogue, fourier, vectors, model, _, _ = fixture_export(tmp_path, monkeypatch)
+    np.savez(fourier / 'pca-32.npz', **model)
+    sha = _digest(fourier / 'pca-32.npz')
+    monkeypatch.setattr('photolab.ml_catalogue_index.FROZEN_MODEL_SHA256', sha)
+    monkeypatch.setattr('photolab.ml_catalogue_search.FROZEN_MODEL_SHA256', sha)
+    monkeypatch.setattr('photolab.ml_catalogue_search._METADATA_BATCH_SIZE', 2)
+    out = tmp_path / 'index'
+    manifest = build(tmp_path, tmp_path, tmp_path, fourier, catalogue, out)
+    query = SimpleNamespace(vector=vectors[0], digest='0')
+    ids_path = out / 'ids-000000.npy'
+    # ID 1 is excluded by the query digest and replaces ID 4 in another batch.
+    np.save(ids_path, np.array([1, 2, 3, 1], dtype=np.int64))
+    manifest['chunks'][0]['ids_sha256'] = _digest(ids_path)
+    (out / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+    with pytest.raises(ValueError, match='Index IDs'):
+        select_candidates(out, fourier, query)
+
+
+def test_pool_cutoff_keeps_smaller_ids_on_ties_and_filters_late_candidates(tmp_path, monkeypatch):
+    catalogue, fourier, _, model, _, manifest = fixture_export(tmp_path, monkeypatch)
+    np.savez(fourier / 'pca-32.npz', **model)
+    sha = _digest(fourier / 'pca-32.npz')
+    monkeypatch.setattr('photolab.ml_catalogue_index.FROZEN_MODEL_SHA256', sha)
+    monkeypatch.setattr('photolab.ml_catalogue_search.FROZEN_MODEL_SHA256', sha)
+    monkeypatch.setattr('photolab.ml_catalogue_search._METADATA_BATCH_SIZE', 2000)
+    # First batch fills the pool. The next one has five smaller IDs and
+    # a larger one at the same distance. Only two smaller IDs are eligible.
+    order = [*range(6, 2006), 5, 4, 3, 2, 1, 2006]
+    rows = [dict(file_id=i, feature_digest=f'd{i}', sha256=f's{i}',
+                 manufacturer=' Maker ', catalogue_number=' A ' if i == 3 else None)
+            for i in order]
+    metadata = catalogue / 'metadata.jsonl'
+    metadata.write_text(''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8')
+    chunks = []
+    for n, size in enumerate([1500, 506]):
+        path = catalogue / f'vectors-{n:06d}.npy'
+        np.save(path, np.zeros((size, 684), dtype=np.float32))
+        chunks.append(dict(file=path.name, rows=size, sha256=_digest(path)))
+    manifest.update(exported_shapes=len(order), metadata_sha256=_digest(metadata), chunks=chunks)
+    (catalogue / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+    out = tmp_path / 'index'
+    build(tmp_path, tmp_path, tmp_path, fourier, catalogue, out)
+    query = SimpleNamespace(vector=np.zeros(684, dtype=np.float32), digest='d1')
+    ids, expected, _ = select_candidates(out, fourier, query, reference_sha256='s2',
+                                         reference_product=('maker', 'a'))
+    assert ids == list(range(4, 2004))
+    assert set(expected) == set(ids)
+
+
+def test_sqlite_read_error_has_actionable_message(monkeypatch, tmp_path):
+    import sqlite3
+
+    def broken_index(*args, **kwargs):
+        raise sqlite3.DatabaseError('invalid database')
+
+    monkeypatch.setattr('photolab.ml_catalogue_search.select_candidates', broken_index)
+    reference = load_photometry('q.ies', make_ies('Query', 'narrow'))
+    with pytest.raises(ValueError, match='SQLite catalogue'):
+        search('unused', reference, tmp_path, tmp_path)

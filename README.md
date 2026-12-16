@@ -4,6 +4,8 @@ A prototype application developed for a master's thesis: **“Comparative analys
 
 **Zamrożona wersja PhotometryLab (12.12.2026):** odbiór techniczny i użytkowy zakończony; wersja `v1.0.0-thesis` na gałęzi integracyjnej. Zapisane grupowanie MiniBatchKMeans/Fourier-PCA-32 i eksploracyjna punktacja Isolation Forest są w aplikacji. Klastery mają wspólne ID 0–7 w UI i CLI, a status jakości danych jest niezależny od nietypowości statystycznej. Raport wyników: [docs/ML_FINAL_RESULTS.md](docs/ML_FINAL_RESULTS.md). Instrukcja modeli i CLI: [docs/ML_DEPLOYMENT.md](docs/ML_DEPLOYMENT.md). Procedura demonstracji i ochrona ocen: [docs/DEFENSE_DEMO.md](docs/DEFENSE_DEMO.md). Opis zamrożenia: [docs/APP_FREEZE_CANDIDATE.md](docs/APP_FREEZE_CANDIDATE.md).
 
+**Zmiany wyszukiwania przygotowane 16.12.2026.** Ranking LSH zgłasza błąd, gdy nie można odczytać całej wybranej puli; Fourier sprawdza identyfikatory pomiędzy partiami indeksu. Niezależne benchmarki syntetyczne i pełny pomiar całego wyszukiwania pozostają do wykonania. Szczegóły statusu w [dokumentacji wydajności](docs/PERFORMANCE.md#audyt-wyszukiwania-16122026).
+
 **Status badań:** Fourier-PCA-32 z dokładnym rankingiem jest zamrożonym kandydatem wyszukiwania dla lokalnej aplikacji badawczej; nie potwierdza zamienności produktów i nie jest certyfikowanym doborem opraw. Przykłady z `pca32-v5` opisują historyczny eksperyment z ryzykiem przecieku podobnych kształtów po obrocie; są dostępne wyłącznie w archiwum.
 
 Indeks źródłowy PCA-16 użyty przez badany Fourier-PCA-32 może być ładowany w obecnym kodzie tylko na podstawie ściśle ograniczonego, sprawdzonego dopuszczenia wersji. Jego identyfikator, sumy i ograniczenia opisuje [audyt techniczny](docs/ML_TECHNICAL_AUDIT_20261209.md).

@@ -166,6 +166,9 @@ def rank_catalogue(
     _, candidate_ids = candidate_file_ids(url, reference, max_candidates=max_candidates,
                                           unique_shapes=True, reference_sha256=reference_sha256)
     candidates = load_stored_photometries(url, candidate_ids)
+    if candidates.keys() != set(candidate_ids):
+        raise DatabaseError("LSH candidate data are incomplete or unreadable. "
+                            "Retry the search and check the catalogue if the problem persists.")
     file_ids = list(candidates)
     scores = compare_many(reference, [candidates[file_id] for file_id in file_ids], allow_rotation)
     ranked = list(zip(file_ids, scores))

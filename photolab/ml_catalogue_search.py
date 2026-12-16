@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import closing
 import ctypes
 from functools import lru_cache
 import hashlib
@@ -152,6 +153,20 @@ def _same_product(manufacturer, catalogue_number, reference_product) -> bool:
             str(catalogue_number).strip().casefold() == reference_product[1])
 
 
+def _metadata(db, ids):
+    """Fetch only potential winners, even on SQLite builds limited to 999 parameters."""
+    result = {}
+    for start in range(0, len(ids), 500):
+        batch = ids[start:start + 500].tolist()
+        rows = db.execute(
+            'SELECT file_id,digest,sha256,manufacturer,catalogue_number FROM records WHERE file_id IN ('
+            + ','.join('?' for _ in batch) + ')', batch)
+        result.update((row[0], row[1:]) for row in rows)
+    if len(result) != len(ids):
+        raise ValueError('Index IDs missing or duplicated')
+    return result
+
+
 def select_candidates(index_dir, fourier_dir, feature, *, reference_sha256=None, reference_product=None):
     """Verify files, filter before the fixed pool limit and scan in bounded chunks."""
     manifest = json.loads((index_dir / 'manifest.json').read_text(encoding='utf-8'))
@@ -170,7 +185,16 @@ def select_candidates(index_dir, fourier_dir, feature, *, reference_sha256=None,
     best_ids = np.empty(0, dtype=np.int64)
     best_distances = np.empty(0, dtype=np.float64)
     seen_count = 0
-    with sqlite3.connect(db_path.resolve().as_uri() + '?mode=ro', uri=True) as db:
+    with closing(sqlite3.connect(db_path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+        db.execute('BEGIN')
+        count = db.execute('SELECT count(*) FROM records').fetchone()[0]
+        if count != manifest.get('shapes'):
+            raise ValueError('Index record count mismatch')
+        # One int64 and one boolean per record. Check even the IDs which
+        # cannot enter the pool, including duplicates across chunk boundaries.
+        rows = db.execute('SELECT file_id FROM records ORDER BY file_id')
+        catalogue_ids = np.fromiter((row[0] for row in rows), dtype=np.int64, count=count)
+        seen = np.zeros(count, dtype=bool)
         pending_ids = []
         pending_embeddings = []
         pending_rows = 0
@@ -181,27 +205,34 @@ def select_candidates(index_dir, fourier_dir, feature, *, reference_sha256=None,
                 return
             subset = np.concatenate(pending_ids)
             values = np.concatenate(pending_embeddings, axis=0)
-            records = db.execute(
-                'SELECT file_id,digest,sha256,manufacturer,catalogue_number FROM records WHERE file_id IN (' +
-                ','.join('?' for _ in subset) + ')', [int(x) for x in subset]
-            ).fetchall()
-            metadata = {row[0]: row for row in records}
-            if len(metadata) != len(subset):
+            positions = np.searchsorted(catalogue_ids, subset)
+            if (np.any(positions == count) or not np.array_equal(catalogue_ids[positions], subset)
+                    or seen[positions].any() or len(np.unique(positions)) != len(positions)):
                 raise ValueError('Index IDs missing or duplicated')
+            seen[positions] = True
+            seen_count += len(subset)
+            pending_ids, pending_embeddings, pending_rows = [], [], 0
+
+            distances = np.linalg.norm(values - query, axis=1)
+            if len(best_ids) == 2000:
+                # The cutoff is an already eligible candidate. It can only
+                # improve, so worse (distance, ID) pairs need no text metadata.
+                competitive = ((distances < best_distances[-1]) |
+                               ((distances == best_distances[-1]) & (subset < best_ids[-1])))
+                subset, distances = subset[competitive], distances[competitive]
+            metadata = _metadata(db, subset)
             eligible = []
             for pos, file_id in enumerate(subset):
-                _, digest, file_sha, manufacturer, catalogue = metadata[int(file_id)]
+                digest, file_sha, manufacturer, catalogue = metadata[int(file_id)]
                 if (digest != feature.digest and file_sha != reference_sha256 and
                         not _same_product(manufacturer, catalogue, reference_product)):
                     eligible.append(pos)
-            chosen = np.asarray(eligible, dtype=int)
-            distances = np.linalg.norm(values[chosen] - query, axis=1)
-            all_ids = np.concatenate((best_ids, subset[chosen]))
-            all_distances = np.concatenate((best_distances, distances))
+            if not eligible:
+                return
+            all_ids = np.concatenate((best_ids, subset[eligible]))
+            all_distances = np.concatenate((best_distances, distances[eligible]))
             order = np.lexsort((all_ids, all_distances))[:2000]
             best_ids, best_distances = all_ids[order], all_distances[order]
-            seen_count += len(subset)
-            pending_ids, pending_embeddings, pending_rows = [], [], 0
 
         for n, chunk in enumerate(manifest['chunks']):
             ename, iname = f'embedding-{n:06d}.npy', f'ids-{n:06d}.npy'
@@ -213,24 +244,23 @@ def select_candidates(index_dir, fourier_dir, feature, *, reference_sha256=None,
             emb, ids = np.load(ep, mmap_mode='r', allow_pickle=False), np.load(ip, mmap_mode='r', allow_pickle=False)
             if emb.shape != (chunk['rows'], 32) or ids.shape != (chunk['rows'],) or emb.dtype != np.float32 or ids.dtype != np.int64:
                 raise ValueError('Index chunk shape mismatch')
-            for offset in range(0, len(ids), _METADATA_BATCH_SIZE):
-                subset = ids[offset:offset + _METADATA_BATCH_SIZE]
-                values = np.array(emb[offset:offset + _METADATA_BATCH_SIZE], copy=True)
+            offset = 0
+            while offset < len(ids):
+                end = min(len(ids), offset + _METADATA_BATCH_SIZE - pending_rows)
+                subset = ids[offset:end]
+                values = np.array(emb[offset:end], copy=True)
+                offset = end
                 if not np.isfinite(values).all():
                     raise ValueError('Non-finite index embedding')
                 pending_ids.append(np.array(subset, copy=True))
                 pending_embeddings.append(values)
                 pending_rows += len(subset)
-                if pending_rows >= _METADATA_BATCH_SIZE:
+                if pending_rows == _METADATA_BATCH_SIZE:
                     process_metadata_batch()
         process_metadata_batch()
-        if seen_count != manifest.get('shapes') or db.execute('SELECT count(*) FROM records').fetchone()[0] != seen_count:
+        if seen_count != count:
             raise ValueError('Index record count mismatch')
-        expected = {}
-        for start in range(0, len(best_ids), 500):
-            subset = [int(x) for x in best_ids[start:start+500]]
-            rows = db.execute('SELECT file_id,digest,sha256,manufacturer,catalogue_number FROM records WHERE file_id IN (' + ','.join('?' for _ in subset) + ')', subset).fetchall()
-            expected.update({int(row[0]): row[1:] for row in rows})
+        expected = _metadata(db, best_ids)
     return list(map(int, best_ids)), expected, manifest
 
 
@@ -239,7 +269,11 @@ def search(url, reference, index_dir, fourier_dir, *, reference_sha256=None, res
         raise ValueError('Result limit must be between 1 and 500')
     feature = build_feature(reference)
     query_key = product_key({'manufacturer': reference.manufacturer, 'catalogue_number': reference.catalogue_number})
-    ids, expected, manifest = select_candidates(index_dir, fourier_dir, feature, reference_sha256=reference_sha256, reference_product=query_key)
+    try:
+        ids, expected, manifest = select_candidates(
+            index_dir, fourier_dir, feature, reference_sha256=reference_sha256, reference_product=query_key)
+    except sqlite3.Error:
+        raise ValueError('Cannot read Fourier index metadata. Check the SQLite catalogue.') from None
     if not ids:
         return CatalogueSearch(0, []), manifest
     try:
