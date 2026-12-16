@@ -362,8 +362,7 @@ def _rank_database(url, reference, ids, expected, *, profile=None):
             digest = expected[file_id][0]
             if current is None:
                 raise ValueError('Database record differs from index; rebuild or audit the index')
-            data = current[3]
-            vector = current[6]
+            _sha, _quality, _schema, data, _digest_value, vector, _manufacturer, _catalogue = current
             if profile is None:
                 metadata_matches = _index_metadata_matches(current, expected[file_id])
             else:

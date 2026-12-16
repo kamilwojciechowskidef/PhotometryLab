@@ -8,15 +8,33 @@ Proxy SQLite i PostgreSQL liczą wiersze podczas iteracji bez osobnego pomiaru c
 
 W `search_seconds` pozostają wykonanie aplikacji, kontrole integralności aplikacji, ranking oraz aktywna instrumentacja/proxy. Poza tym zegarem są czynności wyłącznie raportowe: odczyt i SHA-256 manifestu, konwersja/hashowanie list kandydatów i wyników, serializacja raportu oraz zapis JSON. Kontrola stabilności rozmiaru i czasu modyfikacji manifestu wykrywa zmianę podczas operacji; nie zastępuje walidacji integralności aplikacji.
 
-Mikrobenchmark `scripts/performance_sqlite_proxy.py` porównuje skan SQLite bez proxy, proxy bez profilera, dawny wariant z pomiarem każdego wiersza i aktualny wariant. Dane są syntetyczne i in-memory; wszystkie warianty zwróciły identyczne ID. Pięć powtórzeń po jednej rozgrzewce, kolejność losowana, Windows 11 / Python 3.12.16; proces miał obniżony priorytet, a w tle działały procesy odtwarzania.
+### Korekta regresji Fourier i benchmarku SQLite
 
-| Rekordy | SQLite bez proxy med./max ms | Proxy bez prof. med./max ms (narzut) | Profiler przed med./max ms (narzut) | Profiler po med./max ms (narzut) |
+Dostarczony patch potwierdza dwie regresje. W `00fcae7` `_rank_database` pobierał wektor cech z pozycji 6 krotki rekordu, gdzie znajduje się producent; wektor zwrócony przez SQL jest na pozycji 5. Rozpakowanie rekordu do nazwanych pól jednoznacznie mapuje te wartości. Testy syntetyczne z symulowanym kursorem porównują wyniki profilu aktywnego i wyłączonego, sprawdzają akceptację zgodnego wektora oraz odrzucenie zmienionego wektora przy obecnych i pustych danych producenta. Test nie łączy się z PostgreSQL.
+
+W `00fcae7` wariant `proxy_unprofiled` skanował natywny kursor bez proxy. Wcześniejszy wynik Windows dla tej kolumny oraz wniosek o narzucie proxy zostały wycofane. Poprawiony benchmark ma cztery jawne ścieżki, sprawdza wykonanie zapytania przez proxy w obu wariantach proxy i kontroluje licznik wierszy przy aktywnym profilerze.
+
+#### Wyniki Linux zgłoszone w dostarczonym patchu
+
+Poniższe wartości pochodzą z dołączonego patcha Etapu 2B.1, a nie z lokalnego powtórzenia. Środowisko: Linux x86_64, Python 3.12.16, SQLite 3.55.0, NumPy 2.3.5; jedna rozgrzewka, 11 powtórzeń, kolejność losowana (seed 42). Podano mediany i narzut względem skanu bezpośredniego.
+
+| Rekordy | SQLite bez proxy ms | Proxy bez profilera ms | Dawny profiler ms | Aktualny profiler ms |
 |---:|---:|---:|---:|---:|
-| 1 000 | 0,839 / 0,842 | 0,831 / 0,831 (-1,0%) | 4,635 / 4,949 (+452,2%) | 1,096 / 1,104 (+30,6%) |
-| 10 000 | 8,363 / 8,426 | 8,275 / 8,480 (-1,1%) | 47,524 / 47,715 (+468,2%) | 10,841 / 12,069 (+29,6%) |
-| 50 000 | 42,471 / 50,976 | 42,106 / 43,771 (-0,9%) | 234,773 / 242,445 (+452,8%) | 55,132 / 58,952 (+29,8%) |
+| 1 000 | 0,251 | 0,244 (−2,5%) | 2,699 (+976,9%) | 0,402 (+60,6%) |
+| 10 000 | 2,446 | 2,474 (+1,1%) | 26,413 (+979,7%) | 4,243 (+73,5%) |
+| 50 000 | 12,044 | 11,956 (−0,7%) | 130,137 (+980,5%) | 21,192 (+76,0%) |
 
-Cel dla 50 000 ID został spełniony bez profilera (<10%); aktywny profiler pozostaje nieco powyżej roboczego celu 25%. Wynik to syntetyczny pomiar kosztu narzędzi, nie indeksu produkcyjnego; obciążenie hosta może zmieniać czasy bezwzględne. Pełna lokalna regresja i benchmarki wydajności aplikacji nadal oczekują.
+#### Lokalny pomiar Windows
+
+Powtórzenie wykonano lokalnie w Windows 11 (build 26300), Python 3.12.16, SQLite 3.54.1, NumPy 2.5.5. Limity wątków BLAS/OpenMP ustawiono na 1, proces miał obniżony priorytet, warianty uruchomiono sekwencyjnie w losowej kolejności (seed 42), po jednej rozgrzewce i 11 powtórzeniach. Wszystkie warianty zwróciły identyczne skróty ID.
+
+| Rekordy | SQLite bez proxy med./max ms | Proxy bez profilera med./max ms (narzut) | Dawny profiler med./max ms (narzut) | Aktualny profiler med./max ms (narzut) |
+|---:|---:|---:|---:|---:|
+| 1 000 | 0,818 / 0,922 | 0,819 / 0,838 (+0,2%) | 4,661 / 4,863 (+469,9%) | 1,123 / 1,158 (+37,3%) |
+| 10 000 | 8,181 / 8,611 | 8,148 / 8,392 (−0,4%) | 47,180 / 48,242 (+476,7%) | 11,066 / 11,934 (+35,3%) |
+| 50 000 | 41,655 / 42,162 | 41,527 / 41,890 (−0,3%) | 237,238 / 240,491 (+469,5%) | 55,945 / 57,213 (+34,3%) |
+
+Na tym hoście narzut proxy dla 50 000 ID bez profilera mieści się w celu <10%; aktywny profiler nadal przekracza roboczy cel <25%. Niewielkie wartości ujemne wynikają ze zmienności pomiaru, nie oznaczają ujemnego kosztu. Wyniki Linux i Windows dotyczą oddzielnych środowisk; ich czasów bezwzględnych nie należy porównywać bezpośrednio. Mikrobenchmark mierzy narzut instrumentacji na syntetycznej tabeli in-memory, nie wydajność indeksu ani aplikacji. Pełna regresja i benchmarki wydajności aplikacji pozostają oczekujące.
 
 ## Zakres i status dowodów
 

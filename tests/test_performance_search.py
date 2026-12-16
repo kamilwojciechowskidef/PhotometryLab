@@ -125,6 +125,27 @@ def test_sqlite_iteration_propagates_midstream_exception_without_counting_missin
     assert profiler.counters['sqlite_rows_fetched'] == 1
 
 
+def test_sqlite_benchmark_unprofiled_variant_uses_proxy(monkeypatch):
+    import scripts.performance_sqlite_proxy as benchmark
+
+    raw_proxy = benchmark.SQLiteConnectionProxy
+    calls = []
+
+    def proxy_spy(*args, **kwargs):
+        calls.append(True)
+        return raw_proxy(*args, **kwargs)
+
+    monkeypatch.setattr(benchmark, 'SQLiteConnectionProxy', proxy_spy)
+    connection = benchmark._setup_connection(8)
+    try:
+        _elapsed, digest, count = benchmark._scan_variant(connection, 8, 'proxy_unprofiled')
+        assert count == 8
+        assert digest
+        assert calls == [True]
+    finally:
+        connection.close()
+
+
 def test_sqlite_context_manager_rolls_back_and_propagates_exception():
     connection = SQLiteConnectionProxy(sqlite3.connect(':memory:'), {'sqlite_statements': 0})
     with closing(connection) as db:
