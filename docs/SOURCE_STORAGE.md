@@ -35,3 +35,34 @@ oraz całego katalogu źródeł. Odtwarzaj obie części, ustaw lokalizację mag
 i sprawdź pobieranie kilku plików. Sama kopia bazy nie zawiera oryginałów.
 Brakujący lub uszkodzony plik przywróć z zaufanej kopii; aplikacja zweryfikuje hash.
 Nie zapisuj źródeł producentów w publicznym repozytorium.
+
+## Odtwarzanie istniejącego magazynu
+
+Odtwarzanie wykonuje się z oryginalnych archiwów do nowego, prywatnego katalogu;
+nie jest to ponowny import i nie wymaga zapisu do PostgreSQL. Najpierw połącz
+się z odtworzoną lub zatwierdzoną bazą w trybie read-only i pobierz oczekiwane
+`sha256`, rozmiary oraz ścieżki z `photometry_files` i `zip_bundle_assets`.
+Ścieżka każdego rekordu musi być równa `<pierwsze 2 znaki SHA-256>/<SHA-256>`.
+Sprawdź konflikty rozmiarów dla tego samego hashu, deduplikuj po SHA-256
+i oszacuj sumę rozmiarów unikalnych treści. Do oszacowania dodaj alokację
+systemu plików, MFT, katalogów oraz zapas wolnego miejsca.
+
+Ustal plik członkowski archiwum z proweniencji partii i `original_filename`.
+Jeśli opis źródła nie wskazuje bezpośrednio archiwum, wyszukaj oczekiwany hash
+wśród kandydatów i zaakceptuj go dopiero po zgodności hashu i rozmiaru. Nie
+rozpakowuj ścieżek ZIP bezpośrednio na dysk; odczytuj pojedynczy wpis i
+przekazuj jego oryginalne bajty do `save_source`. Funkcja zapisuje atomowo,
+nie nadpisuje istniejącego obiektu i weryfikuje zapis przez `read_source`.
+
+Zapisuj prywatny checkpoint po całej partii archiwum, dopiero gdy wszystkie
+oczekiwane wpisy zostały dopasowane i zweryfikowane. Po wznowieniu zaufaj
+ukończonej partii dopiero po sprawdzeniu jej hashy w magazynie; nieukończoną
+partię odczytaj ponownie. Dla duplikatu SHA-256 przechowuj jeden plik, ale
+sprawdź każde powiązanie w bazie względem jego rozmiaru i ścieżki.
+
+Przed użyciem ustaw `PHOTOLAB_ARTIFACT_DIR` na nowy katalog tylko dla bieżącego
+procesu aplikacji. Końcowa kontrola musi potwierdzić brak brakujących hashy,
+rozmiarów i ścieżek dla obu tabel. Wykonaj read-only smoke test: pobierz
+zapisany rekord fotometrii i jego oryginalne bajty, odczytaj metadane sidecara
+JSON oraz utwórz bezpieczny podgląd JPEG/PNG przez `preview_image`. Nie
+uruchamiaj migracji ani importera w ramach odtwarzania.
