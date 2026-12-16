@@ -35,6 +35,22 @@ def _profile_stage(profile, name):
     return profile.measure(name) if profile is not None else _NO_PROFILE_STAGE
 
 
+def _index_metadata_matches(current, expected):
+    current_sha, quality, schema, _data, current_digest, _vector, current_manufacturer, current_catalogue = current
+    digest, file_sha, manufacturer, catalogue = expected
+    return (current_sha.strip() == file_sha and current_digest is not None and
+            current_digest.strip() == digest and quality in ('valid', 'valid with limitations') and
+            schema == 1 and
+            product_key({'manufacturer': current_manufacturer, 'catalogue_number': current_catalogue}) ==
+            product_key({'manufacturer': manufacturer, 'catalogue_number': catalogue}))
+
+
+def _indexed_feature_matches(item, sampled, digest, vector):
+    actual = build_feature(item, sampled_shape=sampled)
+    return (actual.digest == digest and vector is not None and
+            np.array_equal(actual.vector, np.asarray(vector, dtype=np.float32)))
+
+
 def _file_change_time(path: Path, fallback: int | None = None) -> int | None:
     """Use Windows ChangeTime (not creation time) when available."""
     if os.name != 'nt':
@@ -343,40 +359,25 @@ def _rank_database(url, reference, ids, expected, *, profile=None):
         ranked = []
         for file_id in ids:
             current = records.get(file_id)
-            digest, file_sha, manufacturer, catalogue = expected[file_id]
+            digest = expected[file_id][0]
             if current is None:
                 raise ValueError('Database record differs from index; rebuild or audit the index')
-            current_sha, quality, schema, data, current_digest, vector, current_manufacturer, current_catalogue = current
+            data = current[3]
+            vector = current[6]
             if profile is None:
-                metadata_matches = (current_sha.strip() == file_sha and current_digest is not None and
-                                    current_digest.strip() == digest and
-                                    quality in ('valid', 'valid with limitations') and schema == 1 and
-                                    product_key({'manufacturer': current_manufacturer,
-                                                 'catalogue_number': current_catalogue}) ==
-                                    product_key({'manufacturer': manufacturer,
-                                                 'catalogue_number': catalogue}))
+                metadata_matches = _index_metadata_matches(current, expected[file_id])
             else:
                 with profile.measure('fourier.index_metadata_validation'):
-                    metadata_matches = (current_sha.strip() == file_sha and current_digest is not None and
-                                        current_digest.strip() == digest and
-                                        quality in ('valid', 'valid with limitations') and schema == 1 and
-                                        product_key({'manufacturer': current_manufacturer,
-                                                     'catalogue_number': current_catalogue}) ==
-                                        product_key({'manufacturer': manufacturer,
-                                                     'catalogue_number': catalogue}))
+                    metadata_matches = _index_metadata_matches(current, expected[file_id])
             if not metadata_matches:
                 raise ValueError('Database record differs from index; rebuild or audit the index')
             item = photometry_from_data(data)
             sampled = shape_matrix(item)
             if profile is None:
-                actual = build_feature(item, sampled_shape=sampled)
-                feature_matches = (actual.digest == digest and vector is not None and
-                                   np.array_equal(actual.vector, np.asarray(vector, dtype=np.float32)))
+                feature_matches = _indexed_feature_matches(item, sampled, digest, vector)
             else:
                 with profile.measure('candidate.feature_validate'):
-                    actual = build_feature(item, sampled_shape=sampled)
-                    feature_matches = (actual.digest == digest and vector is not None and
-                                       np.array_equal(actual.vector, np.asarray(vector, dtype=np.float32)))
+                    feature_matches = _indexed_feature_matches(item, sampled, digest, vector)
             if not feature_matches:
                 raise ValueError('Current photometry differs from indexed features; rebuild or audit the index')
             ranked.append((file_id, item, sampled))

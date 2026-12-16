@@ -1,5 +1,23 @@
 # Audyt ścieżek wyszukiwania Fourier i LSH
 
+## Etap 2B — profilowanie i zakres dowodów
+
+Profil szczegółowy jest diagnostyczny i sam dodaje narzut. Ocena wydajności aplikacji powinna opierać się na przebiegu bez `--profile-stages`; profil służy do lokalizacji kosztów. Czasy `self` nie zawierają zagnieżdżonych etapów, a `inclusive` je obejmują, więc nie należy sumować czasów inclusive. `operation.total` jest wartością referencyjną poza agregacją etapów. Raport ujawnia różnicę między `operation.total` a mierzonym czasem operacji bez normalizowania jej.
+
+Proxy SQLite i PostgreSQL liczą wiersze podczas iteracji bez osobnego pomiaru czasu dla każdego `next()`. Przy wyłączonym profilerze iteracja przekazywana jest natywnemu kursorowi. Pomiar etapu skanu obejmuje koszt proxy i liczenia wierszy, gdy profiler jest aktywny. Pobrania `fetchone`, `fetchmany` i `fetchall` są mierzone jako pojedyncze operacje. Liczniki iteracji oznaczają wiersze faktycznie zwrócone, także przy przerwaniu iteracji.
+
+W `search_seconds` pozostają wykonanie aplikacji, kontrole integralności aplikacji, ranking oraz aktywna instrumentacja/proxy. Poza tym zegarem są czynności wyłącznie raportowe: odczyt i SHA-256 manifestu, konwersja/hashowanie list kandydatów i wyników, serializacja raportu oraz zapis JSON. Kontrola stabilności rozmiaru i czasu modyfikacji manifestu wykrywa zmianę podczas operacji; nie zastępuje walidacji integralności aplikacji.
+
+Mikrobenchmark `scripts/performance_sqlite_proxy.py` porównuje skan SQLite bez proxy, proxy bez profilera, dawny wariant z pomiarem każdego wiersza i aktualny wariant. Dane są syntetyczne i in-memory; wszystkie warianty zwróciły identyczne ID. Pięć powtórzeń po jednej rozgrzewce, kolejność losowana, Windows 11 / Python 3.12.16; proces miał obniżony priorytet, a w tle działały procesy odtwarzania.
+
+| Rekordy | SQLite bez proxy med./max ms | Proxy bez prof. med./max ms (narzut) | Profiler przed med./max ms (narzut) | Profiler po med./max ms (narzut) |
+|---:|---:|---:|---:|---:|
+| 1 000 | 0,839 / 0,842 | 0,831 / 0,831 (-1,0%) | 4,635 / 4,949 (+452,2%) | 1,096 / 1,104 (+30,6%) |
+| 10 000 | 8,363 / 8,426 | 8,275 / 8,480 (-1,1%) | 47,524 / 47,715 (+468,2%) | 10,841 / 12,069 (+29,6%) |
+| 50 000 | 42,471 / 50,976 | 42,106 / 43,771 (-0,9%) | 234,773 / 242,445 (+452,8%) | 55,132 / 58,952 (+29,8%) |
+
+Cel dla 50 000 ID został spełniony bez profilera (<10%); aktywny profiler pozostaje nieco powyżej roboczego celu 25%. Wynik to syntetyczny pomiar kosztu narzędzi, nie indeksu produkcyjnego; obciążenie hosta może zmieniać czasy bezwzględne. Pełna lokalna regresja i benchmarki wydajności aplikacji nadal oczekują.
+
 ## Zakres i status dowodów
 
 Dokument opisuje przepływ kodu na bazie `39cbc70` i zmiany diagnostyczne tego etapu. Nie wykonywano zapytań do PostgreSQL, migracji, pełnych benchmarków ani pełnej regresji. Profilowanie online wymaga późniejszego, uzgodnionego uruchomienia read-only z istniejącymi lokalnymi artefaktami.
