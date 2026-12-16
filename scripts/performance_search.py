@@ -158,15 +158,14 @@ class SQLiteCursorProxy:
         return self._record_rows(rows)
 
     def __iter__(self):
-        return self
+        # With no profiler, iterate the native cursor directly. This avoids a
+        # Python proxy call per row when only SQL statement counts are needed.
+        return iter(self._cursor) if self._profiler is None else self
 
     def __next__(self):
-        if self._profiler is None:
-            row = next(self._cursor)
-        else:
-            with self._profiler.measure('sqlite.fetch_buffered'):
-                row = next(self._cursor)
-        self._record_rows([row])
+        row = next(self._cursor)
+        if self._profiler is not None:
+            self._profiler.count('sqlite_rows_fetched')
         return row
 
 
@@ -274,15 +273,12 @@ class PostgresCursorProxy:
         return self._record_rows(rows)
 
     def __iter__(self):
-        return self
+        return iter(self._cursor) if self._profiler is None else self
 
     def __next__(self):
-        if self._profiler is None:
-            row = next(self._cursor)
-        else:
-            with self._profiler.measure('postgres.fetch_buffered'):
-                row = next(self._cursor)
-        self._record_rows([row])
+        row = next(self._cursor)
+        if self._profiler is not None:
+            self._profiler.count('postgres_rows_fetched')
         return row
 
 
@@ -363,7 +359,6 @@ def _instrument_common(profiler, mode, search_module, indexing_module, database_
         _time_function(search_module, 'build_feature', 'feature.build', profiler)
         _time_function(search_module, 'shape_matrix', 'photometry.interpolate_normalize', profiler)
         _time_function(search_module, 'photometry_from_data', 'photometry.deserialize', profiler)
-        _time_function(search_module, '_verified_digest', 'artifact.integrity_digest', profiler)
         _time_function(search_module, 'select_candidates', 'fourier.select_candidates_total', profiler)
         _time_function(search_module, '_rank_database', 'fourier.fetch_validate_rank_total', profiler)
         _time_function(search_module, 'search', 'engine.search_total', profiler)
@@ -517,7 +512,7 @@ def main():
         original_select = search_module.select_candidates
         def capture_select(*values, **kwargs):
             outcome = original_select(*values, **kwargs)
-            captured['candidate_ids'] = list(outcome[0])
+            captured['candidate_ids'] = outcome[0]
             captured['feature_digest'] = values[2].digest
             return outcome
         search_module.select_candidates = capture_select
@@ -530,12 +525,17 @@ def main():
         original_candidates = indexing_module.candidate_file_ids
         def capture_candidates(*values, **kwargs):
             outcome = original_candidates(*values, **kwargs)
-            captured['candidate_ids'] = list(outcome[1])
+            captured['candidate_ids'] = outcome[1]
             captured['feature_digest'] = outcome[0].digest
             return outcome
         indexing_module.candidate_file_ids = capture_candidates
 
     load_stored_photometry = database_module.load_stored_photometry
+    profile_search_supported = (profiler is not None and args.mode == 'fourier' and
+                                 _supports_keyword(search_module.search, 'profile'))
+    profile_rank_supported = (profiler is not None and args.mode == 'lsh' and
+                              _supports_keyword(indexing_module.rank_catalogue, 'profile'))
+    report_manifest_path = args.index / 'manifest.json' if args.mode == 'fourier' else None
 
     query_rows = []
     query_selects = []
@@ -547,42 +547,56 @@ def main():
         captured = {}
         before_counts = counts.copy()
         operation_started_ns = perf_counter_ns()
-        reference_started = perf_counter()
+        reference_started_ns = perf_counter_ns()
         reference = load_stored_photometry(url, int(file_id))
-        reference_seconds = perf_counter() - reference_started
+        reference_elapsed_ns = perf_counter_ns() - reference_started_ns
+        reference_seconds = reference_elapsed_ns / 1_000_000_000
         reference_statements = counts['postgres_statements'] - before_counts['postgres_statements']
         if reference is None:
             raise ValueError(f'No photometry for query file_id={file_id}.')
         rank_counts = counts.copy()
-        started = perf_counter()
         if args.mode == 'fourier':
             search_kwargs = {'result_limit': 50}
-            if profiler is not None and _supports_keyword(search_module.search, 'profile'):
+            if profile_search_supported:
                 search_kwargs['profile'] = profiler
+        else:
+            search_kwargs = {'max_candidates': args.max_candidates,
+                             'result_limit': 50, 'allow_rotation': True}
+            if profile_rank_supported:
+                search_kwargs['profile'] = profiler
+        manifest_state_before = None
+        if report_manifest_path is not None:
+            stat = report_manifest_path.stat()
+            manifest_state_before = (stat.st_size, stat.st_mtime_ns)
+        search_started_ns = perf_counter_ns()
+        if args.mode == 'fourier':
             result, manifest = search_module.search(url, reference, args.index, args.fourier,
                                                     **search_kwargs)
-            index_shapes = int(manifest['shapes'])
+        else:
+            result = indexing_module.rank_catalogue(url, reference,
+                                                    **search_kwargs)
+        search_elapsed_ns = perf_counter_ns() - search_started_ns
+        operation_elapsed_ns = perf_counter_ns() - operation_started_ns
+        seconds = search_elapsed_ns / 1_000_000_000
+        full_operation_ns = operation_elapsed_ns
+        full_operation_seconds = full_operation_ns / 1_000_000_000
+        component_sum_seconds = reference_seconds + seconds
+        component_delta_seconds = full_operation_seconds - component_sum_seconds
+        index_shapes = int(manifest['shapes']) if args.mode == 'fourier' else None
+        if report_manifest_path is not None:
+            manifest_bytes = report_manifest_path.read_bytes()
+            stat_after = report_manifest_path.stat()
+            if manifest_state_before != (stat_after.st_size, stat_after.st_mtime_ns):
+                raise RuntimeError('Fourier manifest changed during the measured operation.')
             if artifact_info is None:
                 artifact_info = {
-                    'manifest_sha256': __import__('hashlib').sha256(
-                        (args.index / 'manifest.json').read_bytes()).hexdigest(),
+                    'manifest_sha256': __import__('hashlib').sha256(manifest_bytes).hexdigest(),
                     'catalogue_sqlite_sha256': manifest.get('catalogue_sqlite_sha256'),
                     'fourier_model_sha256': manifest.get('model_sha256'),
                     'shape_count': index_shapes,
                 }
-        else:
-            search_kwargs = {'max_candidates': args.max_candidates,
-                             'result_limit': 50, 'allow_rotation': True}
-            if profiler is not None and _supports_keyword(indexing_module.rank_catalogue, 'profile'):
-                search_kwargs['profile'] = profiler
-            result = indexing_module.rank_catalogue(url, reference,
-                                                    **search_kwargs)
-            index_shapes = None
-        seconds = perf_counter() - started
-        full_operation_seconds = reference_seconds + seconds
-        full_operation_ns = int(full_operation_seconds * 1_000_000_000)
         if profiler is not None:
-            profiler.record('operation.total', perf_counter_ns() - operation_started_ns)
+            profiler.record('operation.total', operation_elapsed_ns)
         statements = counts['postgres_statements'] - rank_counts['postgres_statements']
         sqlite_statements = counts['sqlite_statements'] - rank_counts['sqlite_statements']
         query_selects.append(seconds)
@@ -590,6 +604,8 @@ def main():
         query_row = {
             'file_id': int(file_id), 'reference_read_seconds': reference_seconds,
             'full_operation_seconds': full_operation_seconds,
+            'full_operation_component_sum_seconds': component_sum_seconds,
+            'full_operation_component_delta_seconds': component_delta_seconds,
             'reference_postgres_statements': reference_statements,
             'search_seconds': seconds, 'postgres_statements': statements,
             'sqlite_statements': sqlite_statements,
@@ -605,6 +621,10 @@ def main():
         }
         if profiler is not None:
             query_row['profile'] = profiler.report(full_operation_ns)
+            operation_profile_ns = query_row['profile']['stages'].get(
+                'operation.total', {}).get('inclusive_ns')
+            query_row['profile']['operation_total_delta_ns'] = (
+                operation_profile_ns - full_operation_ns if operation_profile_ns is not None else None)
             query_row['profile']['counters'].update({
                 'postgres_connects': counts.get('postgres_connects', 0) - before_counts.get('postgres_connects', 0),
                 'postgres_statements': counts['postgres_statements'] - before_counts['postgres_statements'],

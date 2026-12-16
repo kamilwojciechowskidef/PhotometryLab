@@ -1,5 +1,13 @@
 # Optymalizacja wydajności PhotometryLab
 
+## Etap 2B: narzut profilowania (status)
+
+Profil szczegółowy ma własny narzut. Do oceny wydajności aplikacji używaj przebiegu bez `--profile-stages`; profil służy diagnozowaniu przyczyn kosztów. Iteracyjne liczenie wierszy nie tworzy już osobnego kontekstu pomiarowego na każdy rekord. Koszt proxy i liczników pozostaje częścią przebiegu z profilerem. Przy wyłączonym profilerze iteracja korzysta bezpośrednio z natywnego kursora.
+
+Skrypt `scripts/performance_sqlite_proxy.py` jest powtarzalnym mikrobenchmarkiem syntetycznym dla 1 000, 10 000 i 50 000 rekordów. Zawiera rozgrzewkę, pięć powtórzeń, losowaną kolejność wariantów i kontrolę zgodności identyfikatorów. Na tej maszynie 50 000 ID zajęło medianowo 42,471 ms bez proxy, 42,106 ms z proxy bez profilera (-0,9%), 234,773 ms z poprzednim pomiarem per-row (+452,8%) oraz 55,132 ms z aktualnym profilerem (+29,8%). Aktywny profiler przekracza roboczy cel 25%; nie korygowano metodologii, by osiągnąć cel. Szczegóły i mniejsze próby są w `SEARCH_PERFORMANCE_AUDIT.md`. Czasy z testu nie opisują indeksu produkcyjnego.
+
+Wyniki historycznych benchmarków aplikacji opisane niżej pochodzą z wcześniejszych sesji i nie są wynikiem lokalnej weryfikacji Etapu 2B. Lokalna weryfikacja obejmuje ukierunkowane testy jednostkowe/proxy oraz powyższy mikrobenchmark syntetyczny. Pełna regresja i benchmarki wydajności aplikacji pozostają oczekujące.
+
 ## Zakres i środowisko
 
 Nowsze problemy komunikacji z bazą oraz plan profilowania opisuje [audyt ścieżek Fourier i LSH](SEARCH_PERFORMANCE_AUDIT.md). Podane dalej pomiary są historyczne i dotyczą środowiska wskazanego przy każdej tabeli.

@@ -10,6 +10,7 @@ import pytest
 from scripts.performance_search import (
     PostgresConnectionProxy,
     SQLiteConnectionProxy,
+    SQLiteCursorProxy,
     StageProfiler,
     _stage_summary,
     _supports_keyword,
@@ -49,6 +50,79 @@ def test_sqlite_proxy_closes_after_exception():
             raise RuntimeError('injected')
     with pytest.raises(sqlite3.ProgrammingError, match='closed'):
         connection.execute('SELECT 1')
+
+
+def test_sqlite_iteration_counts_only_rows_yielded_and_mixes_fetchmany():
+    profiler = StageProfiler()
+    connection = SQLiteConnectionProxy(sqlite3.connect(':memory:'), {'sqlite_statements': 0}, profiler)
+    with closing(connection) as db:
+        db.execute('CREATE TABLE values_table (value INTEGER)')
+        db.executemany('INSERT INTO values_table VALUES (?)', [(i,) for i in range(6)])
+        cursor = db.execute('SELECT value FROM values_table ORDER BY value')
+        assert next(cursor) == (0,)
+        assert cursor.fetchmany(2) == [(1,), (2,)]
+        assert list(cursor) == [(3,), (4,), (5,)]
+        empty = db.execute('SELECT value FROM values_table WHERE value < 0')
+        assert list(empty) == []
+    assert profiler.counters['sqlite_rows_fetched'] == 6
+
+
+def test_sqlite_profiled_iteration_has_no_per_row_timer():
+    profiler = StageProfiler()
+    calls = []
+    original_measure = profiler.measure
+
+    def measure(name):
+        calls.append(name)
+        return original_measure(name)
+
+    profiler.measure = measure
+    connection = SQLiteConnectionProxy(sqlite3.connect(':memory:'), {'sqlite_statements': 0}, profiler)
+    with closing(connection) as db:
+        db.execute('CREATE TABLE values_table (value INTEGER)')
+        db.executemany('INSERT INTO values_table VALUES (?)', [(i,) for i in range(20)])
+        cursor = db.execute('SELECT value FROM values_table ORDER BY value')
+        with profiler.measure('sqlite.catalogue_id_scan'):
+            assert len(list(cursor)) == 20
+    assert calls.count('sqlite.catalogue_id_scan') == 1
+    assert 'sqlite.fetch_buffered' not in calls
+
+
+def test_sqlite_profiled_iteration_counts_partial_read_and_exception():
+    profiler = StageProfiler()
+    connection = SQLiteConnectionProxy(sqlite3.connect(':memory:'), {'sqlite_statements': 0}, profiler)
+    with closing(connection) as db:
+        db.execute('CREATE TABLE values_table (value INTEGER)')
+        db.executemany('INSERT INTO values_table VALUES (?)', [(i,) for i in range(5)])
+        cursor = db.execute('SELECT value FROM values_table ORDER BY value')
+        assert next(cursor) == (0,)
+        assert next(cursor) == (1,)
+        cursor.close()
+        with pytest.raises(sqlite3.OperationalError):
+            db.execute('SELECT missing FROM values_table')
+    assert profiler.counters['sqlite_rows_fetched'] == 2
+
+
+def test_sqlite_iteration_propagates_midstream_exception_without_counting_missing_rows():
+    class FailingCursor:
+        def __init__(self):
+            self.rows = iter([(1,), RuntimeError('iteration failed')])
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            row = next(self.rows)
+            if isinstance(row, Exception):
+                raise row
+            return row
+
+    profiler = StageProfiler()
+    cursor = SQLiteCursorProxy(FailingCursor(), {}, profiler)
+    assert next(cursor) == (1,)
+    with pytest.raises(RuntimeError, match='iteration failed'):
+        next(cursor)
+    assert profiler.counters['sqlite_rows_fetched'] == 1
 
 
 def test_sqlite_context_manager_rolls_back_and_propagates_exception():
