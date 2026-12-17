@@ -66,3 +66,19 @@ rozmiarów i ścieżek dla obu tabel. Wykonaj read-only smoke test: pobierz
 zapisany rekord fotometrii i jego oryginalne bajty, odczytaj metadane sidecara
 JSON oraz utwórz bezpieczny podgląd JPEG/PNG przez `preview_image`. Nie
 uruchamiaj migracji ani importera w ramach odtwarzania.
+
+### Kontrola końcowa
+
+Przed odbiorem porównaj unią hashy z checkpointów liczbę i sumę rozmiarów
+kanonicznych plików. Sprawdź każdy rekord `photometry_files` i
+`zip_bundle_assets` względem hashu, rozmiaru oraz ścieżki `<hash[:2]>/<hash>`.
+Weryfikuj, że magazyn nie zawiera dodatkowych plików tymczasowych. Odtwarzanie
+powinno raportować osobno liczbę rekordów źródłowych i liczbę unikalnych blobów;
+te wartości różnią się przez deduplikację.
+
+Smoke test wykonuj z `PHOTOLAB_ARTIFACT_DIR` wskazującym odtworzony katalog i
+`DATABASE_URL` wskazującym odtworzoną bazę z wymuszonym trybem read-only.
+Załaduj fotometrię przez `load_stored_photometry`, jej oryginał przez
+`read_source`, sidecar przez `load_bundle`/`read_source` i obraz przez
+`preview_image`. Nie uruchamiaj testu przeciw bazie produkcyjnej ani
+demonstracyjnej.

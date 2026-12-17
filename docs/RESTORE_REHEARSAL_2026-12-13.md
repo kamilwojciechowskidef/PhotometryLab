@@ -1,38 +1,39 @@
 # Próba odtworzenia PhotometryLab
 
-## Wyniki
+## Wynik
 
-Logiczna kopia PostgreSQL została poprawnie odtworzona do odizolowanej bazy
+Logiczna kopia PostgreSQL została wcześniej odtworzona do odizolowanej bazy
 testowej z `pg_restore --exit-on-error`. Kontrole schematu, liczności głównych
 tabel, statusów jakości, digestu cech i deterministycznej próbki fotometrii
-zgodziły się ze źródłem. Read-only smoke test katalogu aplikacji przeszedł.
-Nie uruchamiano migracji 008.
+zgodziły się ze źródłem. Końcowa próba magazynu plików zakończyła się powodzeniem.
 
-Lokalną kolekcję oryginalnych ZIP-ów sprawdzono bez rozpakowywania ich na dysk
-i bez ponownego importu. Hash każdego pliku fotometrycznego w bazie ma
-odpowiadającą zawartość w czytelnych archiwach źródłowych. Szczegółowy
-inwentarz, ścieżki, sumy kontrolne i wyniki plikowe pozostają w prywatnym,
-lokalnym manifeście zabezpieczenia danych.
+Oryginalne archiwa ZIP pozostały nietknięte. Z checkpointów odtworzono wszystkie
+unikalne zasoby wymagane przez rekordy fotometrii i zasoby towarzyszące. Każdy
+zapis był weryfikowany przez `save_source`/`read_source`; wszystkie cztery
+procesy wznowienia zakończyły się bez błędów. Końcowa inwentaryzacja potwierdziła
+zgodną liczbę plików, sumę rozmiarów i kanoniczny układ ścieżek SHA-256. Dwa
+osierocone pliki tymczasowe miały zweryfikowane kopie kanoniczne i zostały
+usunięte; ponowna inwentaryzacja nie wykazała dodatkowych ani wadliwych wpisów.
 
-Zamrożone manifesty modeli i ich binaria, wyjścia scoringu z checkpointem oraz
-wszystkie fragmenty indeksu Fourier zostały sprawdzone sumami SHA-256. Zgodne
-są również katalog SQLite, metadane eksportu i model PCA wyszukiwania.
+Read-only smoke test na bazie odtworzeniowej przeszedł: załadowano zapisaną
+fotometrię i potwierdzono hash oryginalnych bajtów, odczytano i sparsowano
+sidecar JSON oraz utworzono podgląd JPG. Test nie zapisywał do PostgreSQL.
 
-## Ograniczenia odtwarzania
+Szczegółowe liczności, lokalizacje i raporty pozostają w prywatnym manifeście
+lokalnym; nie są publikowane w repozytorium. Zamrożone manifesty oraz artefakty
+ML zostały zweryfikowane w uprzedniej kontroli. Nie trenowano modeli ani nie
+uruchamiano ponownego importu.
 
-Archiwa ZIP są źródłami skompresowanymi; nie są rozpakowanym magazynem
-content-addressed wskazywanym przez rekordy aplikacji. Magazyn ten nie jest
-obecnie dostępny. Przed uruchomieniem odtworzonej aplikacji trzeba go odtworzyć
-z archiwów i zweryfikować każdy zapisany hash. Samo pokrycie hashy fotometrii
-nie potwierdza odtworzenia wszystkich plików towarzyszących ZIP. Wyniki
-szczegółowych kontroli archiwów pozostają w prywatnym raporcie lokalnym.
+## Zakres i ograniczenia
 
-Backup PostgreSQL i próba odtworzenia przeszły kontrole opisane w lokalnym
-raporcie. Nie powtarzano eksportu ani odtworzenia.
+ZIP-y są skompresowanymi źródłami, a nie magazynem content-addressed. Odtworzenie
+magazynu jest oddzielne od kopii PostgreSQL. Odtwarzanie korzystało z
+odizolowanej bazy tylko do odczytu; nie zmieniono istniejącej bazy ani nie
+uruchomiono migracji 008. Nie zmieniano archiwów, modeli, indeksów badawczych
+ani wyników pracy magisterskiej.
 
 ## Decyzja
 
-**NO-GO do pełnego odbioru odtwarzalności aplikacji**, dopóki magazyn
-content-addressed nie zostanie odtworzony i zweryfikowany. Kopia PostgreSQL,
-pokrycie hashy źródeł fotometrycznych i zamrożone artefakty ML przeszły
-opisane kontrole.
+**GO dla odtwarzalności magazynu źródeł i read-only smoke testu.** Migracja 008
+pozostaje niewdrożona i wymaga oddzielnej zgody przed uruchomieniem na bazie
+docelowej.
