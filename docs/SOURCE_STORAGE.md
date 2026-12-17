@@ -82,4 +82,3 @@ Załaduj fotometrię przez `load_stored_photometry`, jej oryginał przez
 `read_source`, sidecar przez `load_bundle`/`read_source` i obraz przez
 `preview_image`. Nie uruchamiaj testu przeciw bazie produkcyjnej ani
 demonstracyjnej.
-
