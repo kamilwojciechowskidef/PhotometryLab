@@ -1,6 +1,16 @@
 # Optymalizacja wydajności PhotometryLab
 
+## Etap 2B: narzut profilowania (status)
+
+Profil szczegółowy ma własny narzut. Do oceny wydajności aplikacji używaj przebiegu bez `--profile-stages`; profil służy diagnozowaniu przyczyn kosztów. Iteracyjne liczenie wierszy nie tworzy już osobnego kontekstu pomiarowego na każdy rekord. Koszt proxy i liczników pozostaje częścią przebiegu z profilerem. Przy wyłączonym profilerze iteracja korzysta bezpośrednio z natywnego kursora.
+
+Skrypt `scripts/performance_sqlite_proxy.py` jest powtarzalnym mikrobenchmarkiem syntetycznym dla 1 000, 10 000 i 50 000 rekordów. W wersji `00fcae7` wariant `proxy_unprofiled` omijał proxy, dlatego jego wcześniejszy wynik i wniosek o narzucie wycofano. Po poprawce benchmark sprawdza wykonanie zapytania przez proxy oraz liczbę wierszy w obu wariantach profilowanych. Wyniki lokalnego powtórzenia Windows oraz osobno raportowanych wyników Linux są w `SEARCH_PERFORMANCE_AUDIT.md`. Są to pomiary syntetyczne, nie wydajność indeksu produkcyjnego.
+
+Wyniki historycznych benchmarków aplikacji opisane niżej pochodzą z wcześniejszych sesji i nie są wynikiem lokalnej weryfikacji Etapu 2B. Lokalna weryfikacja obejmuje ukierunkowane testy jednostkowe/proxy oraz powyższy mikrobenchmark syntetyczny. Pełna regresja i benchmarki wydajności aplikacji pozostają oczekujące.
+
 ## Zakres i środowisko
+
+Nowsze problemy komunikacji z bazą oraz plan profilowania opisuje [audyt ścieżek Fourier i LSH](SEARCH_PERFORMANCE_AUDIT.md). Podane dalej pomiary są historyczne i dotyczą środowiska wskazanego przy każdej tabeli.
 
 Porównano zamrożony `main` (`5773ae4`), etap 1 (`8a9c3bb`), etap 2 (`d1790b8`, tree `b5c52e5`) i etap 3. Wszystkie bieżące porównania wyszukiwania wykonano read-only na tej samej lokalnej bazie, tym samym zamrożonym indeksie Fourier-PCA-32 i tych samych identyfikatorach. Kolejność wersji była zmienna: Fourier etap 2, 3, 1, baseline; LSH etap 3, 1, 2, baseline. Baza pomiarowa miała 1 551 720 plików, 1 491 513 rekordów fotometrii i 1 486 853 aktualne cechy; eksport Fourier ma 441 413 kształtów.
 
@@ -127,3 +137,42 @@ Etap 2: 384 testy. Etap 3: 391 testów. Etap 4: **394 testy zaliczone** (`pytest
 Pomiar izolowanej tabeli wykazał, że najlepsza jest tabela distinct z kluczem podstawowym `(display_name, search_value)`, bez B-tree i bez GIN. Poprzednia rekomendacja tabeli z GIN w sekcji powyżej została zastąpiona wynikiem pomiaru z etapu 4: indeksy dodatkowe nie były używane przez planner ani nie przyspieszyły odczytu. Tabela miała 168 KiB łącznie, a ciepły odczyt medianowo 0,647 ms. Grupowanie około 1,49 mln rekordów źródłowych trwało 57,470 s.
 
 Migracja 008 blokuje `TRUNCATE`, szereguje blokady par producentów w stałej kolejności i blokuje wiersz licznika przez `FOR UPDATE`. Zwykłe `python -m photolab.database` pomija tę kosztowną migrację; jawna zgoda wymaga flagi `--allow-manufacturer-search-backfill`. Preflight, kontrola liczników, wdrożenie i rollback opisano w [instrukcji migracji](MANUFACTURER_SEARCH_MIGRATION.md). Wyniki integracji PostgreSQL i warunki wydania są w [raporcie odbioru](OPTIMIZATION_ACCEPTANCE.md).
+
+## Audyt wyszukiwania 16.12.2026
+
+Punktem odniesienia był commit `651e387` na gałęzi `perf/application-optimization`. Audyt objął selekcję Fourier, odczyt puli LSH i wspólny ranking dokładny. Pracę wykonano w izolacji od prywatnych danych i trwającego odtwarzania.
+
+### Poprawność i koszty
+
+1. **LSH.** Odczyt zbiorczy może pominąć brakujący lub nieczytelny rekord. Wcześniej aplikacja pokazywała wówczas ranking niepełnej puli. Teraz sprawdza równość zbiorów ID po odczycie i przerywa ranking przy rozbieżności. Mniejsza pula wynikająca z samego wyszukiwania LSH pozostaje prawidłowa. Kontrola ID nie wykrywa zmiany treści pod tym samym ID.
+2. **Fourier.** Kontrola liczności każdej partii oddzielnie przepuszczała ID powtórzone w innej partii kosztem pominiętego rekordu. Teraz każdy identyfikator musi wystąpić dokładnie raz w całym indeksie i mieć odpowiednik w SQLite, również po wykluczeniu produktu wzorcowego. Uporządkowane ID i maska zajmują 9 B na rekord, około 3,79 MiB dla 441 413 rekordów. SQLite działa w jednej transakcji odczytu. Partie wektorów zawierają maksymalnie 10 000 pozycji przy domyślnych ustawieniach.
+3. **Selekcja.** Dopiero gdy jest 2000 kwalifikujących się kandydatów, można pominąć odczyt metadanych tekstowych dla par (odległość, ID) gorszych od ostatniej w puli. Próg może się jedynie poprawić. Przy równej odległości mniejsze ID wciąż może wejść do puli. Filtry skrótu cech, SHA źródła i produktu obowiązują przed przyjęciem każdego kandydata. Nadal sprawdzane są sumy plików i wszystkie wektory. Liczba odczytów SQLite zależy od danych.
+4. **Ranking.** Dla jednej fotometrii naraz NumPy oblicza metryki wszystkich dozwolonych obrotów. Każdy obrót zachowuje własną normę i sumowanie po osiach C i γ. Kolejność rozstrzygania remisów i tolerancja 1e-12 pozostały bez zmian. Zerowa norma przekazanej macierzy powoduje jawny błąd.
+
+Dodane testy obejmują niepełne pule i odczyty, mniejsze ID na granicy puli, wykluczenia w późniejszej partii, 36 obrotów, wyłączony obrót i remisy. Nie wykonano ich na bazowym kodzie w tej sesji.
+
+### Pomiary syntetyczne — status audytu
+
+Wartości wydajności i skróty wyników podane w dostarczonym patchu są hipotezą; nie zostały niezależnie odtworzone w tym audycie. Podczas pracy działało wiele procesów Pythona intensywnie zużywających CPU, a dostęp do ich wierszy poleceń był zablokowany. Po bazowej próbie pytest i krótkim zestawie regresji obciążenie było na tyle duże, że pomiary A/B odłożono, aby nie zakłócać odtwarzania. Nie ma więc nowych pomiarów czasu, p95, maksimum ani pamięci, ani niezależnego skrótu porównawczego.
+
+Do powtórzenia w dwóch zaufanych checkoutach służą poniższe polecenia. Uruchom je z katalogu nowej wersji. Skrypt syntetyczny tworzy własny tymczasowy katalog SQLite, losowe wektory i testową projekcję. Nie wymaga dostępu do prywatnego indeksu ani modeli.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = "1"
+$env:OMP_NUM_THREADS = "1"
+Push-Location ../baseline
+try {
+    python scripts/performance_compare_many.py --candidates 1200 --iterations 7 --seed 42 --output benchmark/rotations-before.json
+} finally {
+    Pop-Location
+}
+python scripts/performance_compare_many.py --candidates 1200 --iterations 7 --seed 42 --output benchmark/rotations-after.json
+python scripts/performance_fourier_synthetic.py --checkout ../baseline
+python scripts/performance_fourier_synthetic.py --checkout .
+```
+
+W tym audycie przeszło 7 ukierunkowanych przypadków regresyjnych (6 testów, jeden parametryzowany na dwa warianty). Pełny zestaw po zmianach nie został uruchomiony; historyczny wynik bazowy z wcześniejszego odbioru to 398 zaliczonych i 8 pominiętych, ale nie jest to pomiar wykonany w tej sesji.
+
+### Warunki odbioru
+
+Pomiarów etapów nie można sumować ani przeliczać na p95 całej aplikacji. Brakuje m.in. czasu pobierania danych z PostgreSQL, odtwarzania obiektów i sprawdzenia zgodności cech z rzeczywistym indeksem. Po zakończeniu odtwarzania należy powtórzyć procedurę z sekcji „Odtwarzanie benchmarków” na obu wersjach w tym samym środowisku. Należy porównać kolejność i skróty całych pul, skróty cech, wszystkie pola top 50, szczytowe użycie pamięci i p95 pełnej operacji. Nadal obowiązują cele poniżej 3 s dla Fourier i 5 s dla LSH. Przy pięciu zapytaniach LSH p95 jest maksimum. Migracja 008 pozostaje poza zakresem tej zmiany.

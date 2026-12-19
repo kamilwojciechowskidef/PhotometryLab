@@ -119,3 +119,13 @@ def test_exact_ranking_keeps_same_filename_when_records_differ(monkeypatch):
     assert result.candidates_examined == 1
     assert result.results[0][0] == 44
     assert result.results[0][1].catalogue_number == 'Candidate'
+
+
+def test_rank_catalogue_rejects_partial_candidate_reads(monkeypatch):
+    from photolab.database import DatabaseError
+
+    reference = load_photometry("ref.ies", make_ies("Ref", "narrow"))
+    monkeypatch.setattr("photolab.indexing.candidate_file_ids", lambda *a, **k: (None, [14, 23]))
+    monkeypatch.setattr("photolab.indexing.load_stored_photometries", lambda *a: {14: reference})
+    with pytest.raises(DatabaseError, match="incomplete"):
+        rank_catalogue("unused", reference)

@@ -2,6 +2,8 @@ from hashlib import sha256
 import os
 from time import sleep
 
+import pytest
+
 from photolab.ml_catalogue_search import (_same_product, _verified_digest,
                                          artifact_state_signature)
 
@@ -89,6 +91,87 @@ def test_build_feature_reuses_a_sampled_matrix_without_changing_feature():
     assert original.canonical_rotation == int(C_GRID[rotation])
     assert reused.digest == original.digest
     assert reused.buckets == original.buckets
+
+
+def test_fourier_rank_matches_with_profile_using_simulated_database_cursor(monkeypatch):
+    import numpy as np
+    import photolab.ml_catalogue_search as search
+    from photolab.demo import make_ies
+    from photolab.features import build_feature
+    from photolab.parsers import load_photometry
+    from photolab.storage import photometry_to_data
+    from scripts.performance_search import StageProfiler
+
+    candidate = load_photometry('candidate.ies', make_ies('candidate', 'narrow'))
+    reference = load_photometry('reference.ies', make_ies('reference', 'oval'))
+    feature = build_feature(candidate)
+    row = (17, 'source-sha', 'valid', 1, photometry_to_data(candidate),
+           feature.digest, np.asarray(feature.vector, dtype=np.float32),
+           candidate.manufacturer, candidate.catalogue_number)
+
+    class Cursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def execute(self, *_args):
+            return self
+
+        def fetchall(self):
+            return [row]
+
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def cursor(self):
+            return Cursor()
+
+    monkeypatch.setattr(search.psycopg, 'connect', lambda *_args, **_kwargs: Connection())
+    expected = {17: (feature.digest, 'source-sha', candidate.manufacturer,
+                     candidate.catalogue_number)}
+
+    unprofiled = search._rank_database('simulated://cursor', reference, [17], expected)
+    profile = StageProfiler()
+    profiled = search._rank_database('simulated://cursor', reference, [17], expected,
+                                     profile=profile)
+
+    assert profiled == unprofiled
+    assert profile.stages['candidate.feature_validate']['calls'] == 1
+
+
+@pytest.mark.parametrize('profiled', [False, True])
+@pytest.mark.parametrize('manufacturer', ['Acme Lighting', None])
+def test_fourier_rank_uses_stored_vector_and_rejects_mismatch(monkeypatch, profiled, manufacturer):
+    from unittest.mock import MagicMock
+    import photolab.ml_catalogue_search as search
+    from photolab.demo import make_ies
+    from photolab.storage import photometry_to_data
+    from scripts.performance_search import StageProfiler
+
+    item = search.load_photometry('sample.ies', make_ies('sample', 'narrow'))
+    feature = search.build_feature(item)
+    vector = feature.vector.tolist()
+    row = (17, 'a' * 64, 'valid', 1, photometry_to_data(item), feature.digest,
+           vector, manufacturer, 'X-42')
+    expected = {17: (feature.digest, 'a' * 64, manufacturer, 'X-42')}
+    connection = MagicMock()
+    cursor = connection.cursor.return_value.__enter__.return_value
+    cursor.fetchall.return_value = [row]
+    monkeypatch.setattr(search.psycopg, 'connect', lambda *_args, **_kwargs: connection)
+    profile = StageProfiler() if profiled else None
+
+    ranked = search._rank_database('unused', item, [17], expected, profile=profile)
+    assert [file_id for file_id, _ in ranked] == [17]
+    assert ranked[0][1].rmse == pytest.approx(0, abs=1e-7)
+    vector[0] += 1.0
+    with pytest.raises(ValueError, match='Current photometry differs'):
+        search._rank_database('unused', item, [17], expected, profile=profile)
 
 
 def test_artifact_signature_invalidates_results_after_chunk_change(tmp_path):

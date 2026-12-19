@@ -141,27 +141,31 @@ def compare_many(reference: Photometry, candidates: Sequence[Photometry],
     weights = _angular_weights()
     reference_norm = np.sqrt(np.sum(weights * reference_shape * reference_shape))
     shifts = np.arange(len(C_GRID)) if allow_rotation else np.array([0])
-    plane_positions = np.arange(len(C_GRID))
+    positions = (np.arange(len(C_GRID))[None, :] - shifts[:, None]) % len(C_GRID)
     results = []
     weighted_reference = weights * reference_shape
-    shapes = list(candidate_shapes) if candidate_shapes is not None else [shape_matrix(item) for item in items]
-    if any(np.asarray(shape).shape != (len(C_GRID), len(GAMMA_GRID)) or not np.isfinite(shape).all()
-           for shape in shapes):
-        raise ValueError("Invalid precomputed candidate shape.")
-    for candidate, candidate_shape in zip(items, shapes):
-        if allow_rotation:
-            rotated = candidate_shape[(plane_positions[None, :] - shifts[:, None]) % len(C_GRID)]
+    for index, candidate in enumerate(items):
+        if candidate_shapes is None:
+            candidate_shape = shape_matrix(candidate)
         else:
-            rotated = candidate_shape[None, :, :]
+            candidate_shape = np.asarray(candidate_shapes[index])
+            if (candidate_shape.shape != (len(C_GRID), len(GAMMA_GRID))
+                    or not np.isfinite(candidate_shape).all()):
+                raise ValueError("Invalid precomputed candidate shape.")
+        rotated = candidate_shape[positions] if allow_rotation else candidate_shape[None, :, :]
+        # Sum each contiguous C-gamma grid independently. Reusing the norm
+        # across rotations would change rounding for some orientations.
+        norms = np.sqrt(np.sum(weights * rotated * rotated, axis=(1, 2)))
+        if np.any(norms <= 0) or not np.isfinite(norms).all():
+            raise ValueError("Invalid weighted norm of candidate shape.")
+        cosines = np.sum(weighted_reference * rotated, axis=(1, 2)) / (reference_norm * norms)
+        errors = np.sqrt(np.sum(weights * (reference_shape - rotated) ** 2, axis=(1, 2)))
         best_rmse: float | None = None
         best_cosine = 0.0
         best_rotation = 0
-        for shift_index, shape in enumerate(rotated):
-            candidate_norm = np.sqrt(np.sum(weights * shape * shape))
-            cosine_value = float(np.sum(weighted_reference * shape) /
-                                 (reference_norm * candidate_norm))
-            cosine = _clip_cosine(cosine_value)
-            rmse = float(np.sqrt(np.sum(weights * (reference_shape - shape) ** 2)))
+        # Keep the ordered, tolerance-aware tie rule from compare().
+        for shift_index, (rmse, raw_cosine) in enumerate(zip(errors.tolist(), cosines.tolist())):
+            cosine = _clip_cosine(raw_cosine)
             if best_rmse is None or rmse < best_rmse - 1e-12 or (
                 abs(rmse - best_rmse) <= 1e-12 and cosine > best_cosine + 1e-12
             ):

@@ -2,6 +2,10 @@
 
 Aktualny harmonogram projektu i badań do 27 grudnia 2026 znajduje się w [planie ML](ML_ROADMAP.md); starsze daty i zadania poniżej są historyczne.
 
+16 grudnia 2026. Przygotowano zmiany kontroli kompletności LSH i Fourier oraz obliczeń obrotów. Niezależny audyt syntetyczny i [pełny pomiar](PERFORMANCE.md#audyt-wyszukiwania-16122026) na tych samych 20 zapytaniach Fourier i 5 LSH pozostają otwarte; po zakończeniu odtwarzania porównać pule, top 50 i p95.
+
+16 grudnia 2026. Dodano profil etapów wyszukiwania i test proxy połączeń w benchmark runnerze. Lekkie testy są lokalne; odczyt PostgreSQL, pełna regresja i pomiary wydajności nadal oczekują. Plan diagnostyki: [SEARCH_PERFORMANCE_AUDIT.md](SEARCH_PERFORMANCE_AUDIT.md).
+
 10 grudnia: powstał partiowy generator indeksu Fourier oraz eksperymentalna ścieżka wyszukiwania w aplikacji i CLI; pełny eksport, kontrola aktualności całego katalogu i szersza weryfikacja pozostają zadaniami otwartymi.
 
 12 grudnia: wykonano spójny pełny eksport kwalifikujących się rekordów, zbudowano indeks 441 413 unikalnych kształtów i sprawdzono metadane wszystkich reprezentantów wobec bazy. Zakres kontroli i jej ograniczenia opisuje [dziennik](ML_EXPERIMENTS.md).

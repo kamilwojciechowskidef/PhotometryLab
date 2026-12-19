@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from contextlib import nullcontext
 from typing import Callable
 
 import psycopg
@@ -11,6 +12,8 @@ from .database import DatabaseError, load_stored_photometries, store_feature
 from .features import FEATURE_VERSION, FeatureSet, build_feature
 from .models import Photometry
 from .storage import photometry_from_data
+
+_NO_PROFILE_STAGE = nullcontext()
 
 
 @dataclass(frozen=True)
@@ -24,6 +27,10 @@ class IndexingResult:
 class CatalogueSearch:
     candidates_examined: int
     results: list[tuple[int, Similarity]]
+
+
+def _profile_stage(profile, name):
+    return profile.measure(name) if profile is not None else _NO_PROFILE_STAGE
 
 
 def _unique_shape_ids(rows, excluded_digest: str, limit: int) -> list[int]:
@@ -112,6 +119,7 @@ def candidate_file_ids(
     max_candidates: int = 10_000,
     unique_shapes: bool = False,
     reference_sha256: str | None = None,
+    profile=None,
 ) -> tuple[FeatureSet, list[int]]:
     """Return an LSH pool; optionally keep one file per digest and omit the query shape.
 
@@ -121,7 +129,8 @@ def candidate_file_ids(
     """
     if not 1 <= max_candidates <= 20_000:
         raise ValueError("Candidate limit must be between 1 and 20,000.")
-    feature = build_feature(reference)
+    with _profile_stage(profile, 'reference.feature_prepare'):
+        feature = build_feature(reference)
     bucket_conditions = " OR ".join(f"bucket_{index} = %s" for index in range(8))
     score = " + ".join(f"(bucket_{index} = %s)::int" for index in range(8))
     raw_limit = min(20_000, max_candidates * 10) if unique_shapes else max_candidates
@@ -138,14 +147,19 @@ def candidate_file_ids(
                     LIMIT %s
                     """
                 params = (FEATURE_VERSION, *feature.buckets, reference_sha256, reference_sha256, *feature.buckets)
-                cursor.execute(statement, (*params, raw_limit))
-                rows = cursor.fetchall()
+                with _profile_stage(profile, 'lsh.candidate_query_and_fetch'):
+                    cursor.execute(statement, (*params, raw_limit))
+                    rows = cursor.fetchall()
                 if not unique_shapes:
                     return feature, [row[0] for row in rows]
-                selected = _unique_shape_ids(rows, feature.digest, max_candidates)
+                with _profile_stage(profile, 'lsh.unique_shape_filter'):
+                    selected = _unique_shape_ids(rows, feature.digest, max_candidates)
                 if len(selected) < max_candidates and len(rows) == raw_limit and raw_limit < 20_000:
-                    cursor.execute(statement, (*params, 20_000))
-                    selected = _unique_shape_ids(cursor.fetchall(), feature.digest, max_candidates)
+                    with _profile_stage(profile, 'lsh.candidate_query_and_fetch'):
+                        cursor.execute(statement, (*params, 20_000))
+                        retry_rows = cursor.fetchall()
+                    with _profile_stage(profile, 'lsh.unique_shape_filter'):
+                        selected = _unique_shape_ids(retry_rows, feature.digest, max_candidates)
                 return feature, selected
     except psycopg.Error as error:
         raise DatabaseError("PostgreSQL candidate lookup failed.") from error
@@ -159,17 +173,25 @@ def rank_catalogue(
     result_limit: int = 50,
     allow_rotation: bool = True,
     reference_sha256: str | None = None,
+    profile=None,
 ) -> CatalogueSearch:
     """Rank only retrieved candidates with the existing exact comparison code."""
     if not 1 <= result_limit <= 500:
         raise ValueError("Result limit must be between 1 and 500.")
     _, candidate_ids = candidate_file_ids(url, reference, max_candidates=max_candidates,
-                                          unique_shapes=True, reference_sha256=reference_sha256)
-    candidates = load_stored_photometries(url, candidate_ids)
+                                          unique_shapes=True, reference_sha256=reference_sha256,
+                                          profile=profile)
+    with _profile_stage(profile, 'lsh.fetch_and_deserialize_candidates'):
+        candidates = load_stored_photometries(url, candidate_ids)
+    if candidates.keys() != set(candidate_ids):
+        raise DatabaseError("LSH candidate data are incomplete or unreadable. "
+                            "Retry the search and check the catalogue if the problem persists.")
     file_ids = list(candidates)
-    scores = compare_many(reference, [candidates[file_id] for file_id in file_ids], allow_rotation)
+    with _profile_stage(profile, 'ranking.compare_many'):
+        scores = compare_many(reference, [candidates[file_id] for file_id in file_ids], allow_rotation)
     ranked = list(zip(file_ids, scores))
-    ranked.sort(key=lambda value: (value[1].rmse, -value[1].cosine, value[0]))
+    with _profile_stage(profile, 'ranking.sort_and_limit'):
+        ranked.sort(key=lambda value: (value[1].rmse, -value[1].cosine, value[0]))
     return CatalogueSearch(candidates_examined=len(candidates), results=ranked[:result_limit])
 
 
