@@ -213,6 +213,40 @@ def test_model_bundle_signature_detects_same_size_replacement_with_old_mtime(tmp
     assert before != after
 
 
+def test_sqlite_catalogue_id_scan_reuses_only_matching_digest_state(tmp_path, monkeypatch):
+    import sqlite3
+    import photolab.ml_catalogue_search as search
+    from scripts.performance_search import StageProfiler
+
+    path = tmp_path / 'catalogue.sqlite3'
+    connection = sqlite3.connect(path)
+    connection.execute('CREATE TABLE records(file_id INTEGER PRIMARY KEY)')
+    connection.executemany('INSERT INTO records VALUES (?)', [(3,), (1,), (2,)])
+    connection.commit()
+    current = {'state': (1,), 'digest': 'digest-1'}
+    monkeypatch.setattr(search, '_strong_file_state', lambda _path: current['state'])
+    monkeypatch.setattr(search, '_verified_digest', lambda _path: current['digest'])
+    search._SQLITE_ID_CACHE.clear()
+    profile = StageProfiler()
+
+    first = search._catalogue_ids(connection, path, 'digest-1', 3, current['state'], profile)
+    warm = search._catalogue_ids(connection, path, 'digest-1', 3, current['state'], profile)
+    assert first is warm
+    assert first.tolist() == [1, 2, 3]
+    assert not first.flags.writeable
+    assert profile.stages['sqlite.catalogue_id_scan']['calls'] == 1
+
+    connection.execute('INSERT INTO records VALUES (4)')
+    connection.commit()
+    current.update(state=(2,), digest='digest-2')
+    changed = search._catalogue_ids(connection, path, 'digest-2', 4, current['state'], profile)
+    assert changed.tolist() == [1, 2, 3, 4]
+    assert profile.stages['sqlite.catalogue_id_scan']['calls'] == 2
+    connection.close()
+
+
+
+
 def test_artifact_signature_does_not_cache_when_manifest_changes_during_scan(tmp_path, monkeypatch):
     import json
     import photolab.ml_catalogue_search as search
