@@ -6,6 +6,8 @@ Nie potwierdzono aktualnej kopii PostgreSQL ani jej próbnego odtworzenia. Manif
 
 ## Sekwencja po osobnej zgodzie
 
+**Aktualizacja 19.12.2026:** historyczna decyzja NO-GO w tym dokumencie została zastąpiona po zabezpieczeniu danych, zgodzie użytkownika i poprawnym wdrożeniu 008 na bazie docelowej. Aktualny wynik: [odbiór migracji](MIGRATION_008_TARGET_ACCEPTANCE_2026-12-19.md). Poniższe kroki i wcześniejszy preflight pozostają zapisem historycznym; nie zlecają ponownego backupu ani migracji.
+
 1. Potwierdź docelowy `DATABASE_URL` bez ujawniania hasła, okno serwisowe, brak importerów i aktywnych zapisów. Wykonaj aktualny backup przez `pg_dump -Fc` do nowej ścieżki bez nadpisywania; zapisz czas, rozmiar i SHA-256. Zweryfikuj `pg_restore --list` i odtwórz do osobnej bazy testowej; sprawdź migracje, liczności, kontrolę spójności oraz dostępność archiwum plików. Sprawdź wolne miejsce ponownie.
 2. Uruchom `.venv\Scripts\python.exe -m photolab.database --preflight-manufacturer-search`. Potwierdź nazwę bazy, brak 008, brak konfliktujących blokad i uprawnienia; zatrzymaj wdrożenie przy niezgodności.
 3. Przed migracją zapisz wynik i czas `list_catalogue_manufacturers` dla pustego hasła oraz kilku ustalonych filtrów, w tym `%`, `_` i backslash, z limitem 500. Zachowaj pełne listy lokalnie i ich digesty; powtórz identyczny odczyt po migracji. Mierz pierwszy i kolejne odczyty, podając, że cache systemu nie jest kontrolowany.

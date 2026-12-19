@@ -2,6 +2,8 @@
 
 ## Zakres i zgoda
 
+**Stan docelowy 19.12.2026:** po jawnej zgodzie wykonano migrację 008 na `photolab_sql_restore`, `mismatches=0`. Wyniki i czasy: [odbiór wdrożenia](MIGRATION_008_TARGET_ACCEPTANCE_2026-12-19.md). Procedura poniżej dotyczy nowych środowisk; nie wykonuj ponownie backfillu na już zmigrowanej bazie.
+
 Migracja tworzy małą tabelę distinct metadanych, wykonuje pełny backfill `photolab.photometries` i dodaje triggery aktualizujące liczniki. Blokuje zapisy do tabeli źródłowej podczas backfillu. W pomiarze lokalnym grupowanie około 1,49 mln rekordów trwało 57,5 s; rzeczywisty czas zależy od obciążenia i dysku. Nie uruchamiaj jej na bazie produkcyjnej ani demonstracyjnej bez osobnej zgody, kopii zapasowej i okna serwisowego.
 
 Zwykłe `python -m photolab.database` celowo pomija migrację 008. Jawna flaga `--allow-manufacturer-search-backfill` stanowi zgodę operatora na blokadę i pełny skan. `lock_timeout` wynosi 5 s; jeśli migracja nie uzyska wymaganej blokady, transakcja kończy się błędem i cofa wszystkie jej zmiany.

@@ -176,3 +176,6 @@ W tym audycie przeszło 7 ukierunkowanych przypadków regresyjnych (6 testów, j
 ### Warunki odbioru
 
 Pomiarów etapów nie można sumować ani przeliczać na p95 całej aplikacji. Brakuje m.in. czasu pobierania danych z PostgreSQL, odtwarzania obiektów i sprawdzenia zgodności cech z rzeczywistym indeksem. Po zakończeniu odtwarzania należy powtórzyć procedurę z sekcji „Odtwarzanie benchmarków” na obu wersjach w tym samym środowisku. Należy porównać kolejność i skróty całych pul, skróty cech, wszystkie pola top 50, szczytowe użycie pamięci i p95 pełnej operacji. Nadal obowiązują cele poniżej 3 s dla Fourier i 5 s dla LSH. Przy pięciu zapytaniach LSH p95 jest maksimum. Migracja 008 pozostaje poza zakresem tej zmiany.
+## Migracja 008 — wynik docelowego wdrożenia 19.12.2026
+
+Po zgodzie użytkownika wdrożono 008 na bazie docelowej: 46,62 s, `mismatches=0`. Pierwszy odczyt producentów API: 17,876→0,058 s; pierwsze otwarcie katalogu w Edge: 36,553→2,155 s. Ciepłe mediany: producenci 17,677→0,044 s, katalog 0,973→0,916 s. Szczegóły metody, ograniczenia i smoke: [odbiór migracji](MIGRATION_008_TARGET_ACCEPTANCE_2026-12-19.md). Wcześniejsze wyniki w tym dokumencie pozostają historyczne.
