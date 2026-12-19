@@ -1,0 +1,11 @@
+# Match the existing Windows inference environment; validate Linux wheel availability at build time.
+numpy==2.5.5
+pandas==2.3.3
+plotly==6.9.0
+scikit-learn==1.9.1
+streamlit==1.68.0
+psycopg[binary]==3.3.9
+Pillow==12.3.0
+scipy==1.18.1
+joblib==1.6.0
+threadpoolctl==3.8.0

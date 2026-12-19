@@ -183,3 +183,5 @@ Etapy badań i integracji ML zostały wykonane. Końcowe źródło wyników, tab
 ## Końcowy profil wydajności i demonstracja lokalna — 19 grudnia 2026
 
 Aktualny profil pełnych ścieżek Fourier/LSH, AppTest, diagnoza wąskich gardeł oraz plan optymalizacji i udostępnienia przez Docker + Cloudflare Tunnel znajduje się w [raporcie etapu końcowego](FINAL_OPTIMIZATION_PROFILE_2026-12-19.md). PostgreSQL, modele i magazyn pozostają lokalne; publiczny deployment nie został wykonany.
+
+Docker Compose / Cloudflare Access: [deployment readiness](DOCKER_DEMONSTRATION.md).

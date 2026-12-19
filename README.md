@@ -314,3 +314,5 @@ Tests cover synthetic parser and calculation cases and a mocked Streamlit interf
 - [EULUMDAT symmetry reduction, encoding, and examples](https://github.com/123VincentB/eulumdat-py/blob/main/docs/eulumdat_format.md).
 
 Technical documentation supports format implementation but does not replace obtaining access to the full standards when required for final compliance verification.
+
+Docker Compose / Cloudflare Access: [deployment readiness](docs/DOCKER_DEMONSTRATION.md).

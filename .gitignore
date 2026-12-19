@@ -30,3 +30,4 @@ benchmark/
 # Windows
 Thumbs.db
 Desktop.ini
+/deploy/private/

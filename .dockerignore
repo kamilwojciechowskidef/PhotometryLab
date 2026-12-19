@@ -1,0 +1,8 @@
+**
+!app.py
+!photolab/
+!photolab/**
+!requirements-docker.txt
+!deploy/
+!deploy/entrypoint.py
+**/__pycache__/

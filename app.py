@@ -9,6 +9,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from dataclasses import replace
 import os
+DEMO_MODE = os.environ.get('PHOTOLAB_DEMO_MODE', '').lower() in ('1', 'true', 'yes')
 import json
 from collections import OrderedDict
 from pathlib import Path, PureWindowsPath
@@ -202,7 +203,7 @@ with st.sidebar:
             session_state.pop('select_catalogue_reference', None)
 
     st.divider()
-    if st.checkbox('Import and save ZIP files', value=False, key='open_bulk'):
+    if not DEMO_MODE and st.checkbox('Import and save ZIP files', value=False, key='open_bulk'):
         from photolab.bulk_ui import render_bulk_import
         render_bulk_import(APP_VERSION)
 
@@ -287,7 +288,7 @@ ref = selected_item if any(item is selected_item for item in eligible) else None
 with t0:
     st.subheader('Saved photometry catalogue')
     st.caption('Choose a saved luminaire and add it to your set to use it in all analyses. No upload is required.')
-    if st.checkbox('Show folder import progress', value=False, key='show_import_progress'):
+    if not DEMO_MODE and st.checkbox('Show folder import progress', value=False, key='show_import_progress'):
         from photolab.import_monitor_ui import render_import_monitor
         render_import_monitor(st)
     if selected_catalogue:
@@ -723,7 +724,7 @@ with tquality:
                "Original bytes are archived locally; PostgreSQL stores photometry, quality reports and source references.")
     if not uploaded_records:
         st.info("Upload at least one IES or LDT file to save it to the local catalogue.")
-    elif st.button("Save uploaded files to PostgreSQL", type="primary"):
+    elif not DEMO_MODE and st.button("Save uploaded files to PostgreSQL", type="primary"):
         saved_new = 0
         saved_duplicates = 0
         catalogue_changed = False

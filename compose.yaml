@@ -1,0 +1,55 @@
+services:
+  app:
+    build: .
+    ports: ['127.0.0.1:8501:8501']
+    extra_hosts: ['host.docker.internal:host-gateway']
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ['/tmp:size=512m,mode=1777']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    cpus: 4
+    mem_limit: 8g
+    pids_limit: 256
+    environment:
+      PHOTOLAB_DEMO_MODE: '1'
+      PHOTOLAB_ARTIFACT_DIR: /sources
+      PHOTOLAB_ML_MODEL_DIR: /app/benchmark/ml-model-bundle-final-20261212
+      PHOTOLAB_ML_RESULTS_DIR: /app/benchmark/ml-scoring-final2-20261212
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    secrets: [database_url]
+    volumes:
+      - type: bind
+        source: ${SOURCE_STORAGE:?Set the verified complete source store}
+        target: /sources
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${BENCHMARK_STORAGE:?Set the existing benchmark artifact directory}
+        target: /app/benchmark
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${FOURIER_INDEX:?Set the frozen Fourier index directory}
+        target: /app/fourier-index
+        read_only: true
+        bind: {create_host_path: false}
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0
+    profiles: [tunnel]
+    command: tunnel --no-autoupdate run --token-file /run/secrets/tunnel_token
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    cpus: 0.5
+    mem_limit: 256m
+    secrets: [tunnel_token]
+    depends_on:
+      app: {condition: service_healthy}
+secrets:
+  database_url:
+    file: ${DATABASE_URL_SECRET:?Set private file with read-only database URL}
+  tunnel_token:
+    file: ${TUNNEL_TOKEN_SECRET:-./deploy/private/tunnel_token}
