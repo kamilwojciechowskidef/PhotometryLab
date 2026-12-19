@@ -35,9 +35,11 @@ from photolab.product_labels import product_label
 from photolab.catalogue_controls import (BRAND_LIMIT, MAX_COMPARISON_FILES, add_to_comparison,
                                          catalogue_cache_revision, get_brands, get_count,
                                          invalidate_catalogue_cache, select_page)
+from photolab.ui_cache import session_table_payload
 
 
 APP_VERSION = "0.1"
+_fragment = getattr(st, 'fragment', lambda function: function)
 
 
 def _photometry_signature(item, source_sha256=None):
@@ -394,7 +396,8 @@ with t0:
             except DatabaseError as error:
                 st.info(f'Catalogue unavailable: {error}')
 
-with t4:
+@_fragment
+def _render_diagnostics_tab():
     st.header('3. Photometric diagnostics')
     from photolab.diagnostics_ui import render_diagnostics
     diagnostic_scope = (_photometry_signature(selected_item, reference_hashes.get(selected_item.filename))
@@ -405,7 +408,11 @@ with t4:
             '_diagnostics_figure_cache', (diagnostic_scope, key), build, maxsize=32),
     )
 
-with t1:
+with t4:
+    _render_diagnostics_tab()
+
+@_fragment
+def _render_ranking_tab():
     st.header('4. Comparison and ranking')
     if ref is not None:
         eligible_by_filename = {i.filename: i for i in eligible}
@@ -488,21 +495,27 @@ with t1:
             index_manifest = cached_search['manifest']
             if index_manifest is not None:
                 st.caption(f"Saved export: {index_manifest['shapes']} unique shapes. Product metadata may be incomplete; similarity does not establish interchangeability.")
-            indexed_df = pd.DataFrame([{
-                "Catalogue ID": file_id,
-                "Candidate": score.filename,
-                "Brand": score.manufacturer or "unavailable",
-                "Catalogue number": score.catalogue_number or "unavailable",
-                "Cosine (1 = identical)": round(score.cosine, 5),
-                "RMSE (0 = identical)": round(score.rmse, 5),
-                "Rotation [°]": score.rotation_deg,
-            } for file_id, score in catalogue_search.results])
+            indexed_df, indexed_csv = session_table_payload(
+                session_state, '_indexed_result_table_cache',
+                (cached_search['key'], tuple(
+                    (file_id, score.filename, score.manufacturer, score.catalogue_number,
+                     score.cosine, score.rmse, score.rotation_deg)
+                    for file_id, score in catalogue_search.results)),
+                lambda: [{
+                    "Catalogue ID": file_id,
+                    "Candidate": score.filename,
+                    "Brand": score.manufacturer or "unavailable",
+                    "Catalogue number": score.catalogue_number or "unavailable",
+                    "Cosine (1 = identical)": round(score.cosine, 5),
+                    "RMSE (0 = identical)": round(score.rmse, 5),
+                    "Rotation [°]": score.rotation_deg,
+                } for file_id, score in catalogue_search.results], maxsize=8)
             if indexed_df.empty:
                 st.info("No indexed candidates were found. Build features for the saved catalogue first.")
             else:
                 st.subheader("Indexed catalogue candidates")
                 st.dataframe(indexed_df, width='stretch', hide_index=True)
-                st.download_button("Download indexed catalogue CSV", indexed_df.to_csv(index=False, sep=";").encode("utf-8-sig"),
+                st.download_button("Download indexed catalogue CSV", indexed_csv,
                                    file_name="catalogue_ranking.csv", mime="text/csv")
                 st.caption(
                     f"Exact metrics were calculated for {catalogue_search.candidates_examined} candidates "
@@ -519,15 +532,18 @@ with t1:
                        eligible_signature, allow_rotation)
         results = _session_cached('_local_ranking_cache', ranking_key,
                                   lambda: find_similar(ref, eligible, allow_rotation), maxsize=8)
-        result_df = pd.DataFrame([{
-            "Rank": no + 1, "Candidate": r.filename,
-            "Brand": r.manufacturer or "unavailable", "Catalogue number": r.catalogue_number or "unavailable",
-            "Cosine (1 = identical)": round(r.cosine, 5), "RMSE (0 = identical)": round(r.rmse, 5),
-            "Rotation [°]": r.rotation_deg,
-        } for no, r in enumerate(results)])
+        result_df, csv_data = session_table_payload(
+            session_state, '_local_result_table_cache',
+            (ranking_key, tuple((r.filename, r.manufacturer, r.catalogue_number,
+                                 r.cosine, r.rmse, r.rotation_deg) for r in results)),
+            lambda: [{
+                "Rank": no + 1, "Candidate": r.filename,
+                "Brand": r.manufacturer or "unavailable", "Catalogue number": r.catalogue_number or "unavailable",
+                "Cosine (1 = identical)": round(r.cosine, 5), "RMSE (0 = identical)": round(r.rmse, 5),
+                "Rotation [°]": r.rotation_deg,
+            } for no, r in enumerate(results)], maxsize=8)
         st.subheader("Most similar distributions")
         st.dataframe(result_df, width='stretch', hide_index=True)
-        csv_data = result_df.to_csv(index=False, sep=";").encode("utf-8-sig")
         st.download_button("Download ranking CSV", csv_data, file_name="photometry_ranking.csv",
                            mime="text/csv")
         candidate_name = st.selectbox("Compare with candidate", result_df["Candidate"].tolist(),
@@ -647,6 +663,9 @@ with t1:
                        'C rotation does not change a full-circle zonal integral.')
         else:
             st.info('Zonal flux comparison is unavailable: both files need reliable conversion to cd.')
+
+with t1:
+    _render_ranking_tab()
 
 with tquality:
     st.caption('This report describes the selected luminaire.')
@@ -776,7 +795,8 @@ with tquality:
         except (DatabaseError, ArtifactError, OSError) as error:
             st.error(str(error))
 
-with t3:
+@_fragment
+def _render_ml_tab():
     st.header('5. ML exploration (experimental)')
     st.caption('ML results are separate from the data quality report. Statistical unusualness does not mean a photometric error.')
     if not eligible:
@@ -811,15 +831,17 @@ with t3:
             cluster_xy = ml_predictions['cluster_embedding']
             anomaly_values = ml_predictions['anomaly_scores']
             quality_by_name = {report.filename: report.status for report in quality_reports}
-            ml_data = pd.DataFrame({
-                'File': [item.filename for item in eligible],
-                'PC1': cluster_xy[:, 0], 'PC2': cluster_xy[:, 1],
-                'Cluster': [f"Cluster {int(value)}" for value in ml_predictions['cluster_labels']],
-                'Unusualness score': anomaly_values,
-                'Data quality': [quality_by_name.get(item.filename, 'no report') for item in eligible],
-            })
             ml_figure_key = (deployment_bundle['bundle_pair_sha256'], ml_input_signature,
-                             tuple(ml_data['Data quality']))
+                             tuple(quality_by_name.get(item.filename, 'no report') for item in eligible))
+            ml_data, ml_csv = session_table_payload(
+                session_state, '_ml_result_table_cache', ml_figure_key,
+                lambda: [{
+                    'File': item.filename,
+                    'PC1': cluster_xy[index, 0], 'PC2': cluster_xy[index, 1],
+                    'Cluster': f"Cluster {int(ml_predictions['cluster_labels'][index])}",
+                    'Unusualness score': anomaly_values[index],
+                    'Data quality': quality_by_name.get(item.filename, 'no report'),
+                } for index, item in enumerate(eligible)], maxsize=4)
             def make_ml_figure():
                 result = px.scatter(ml_data, x='PC1', y='PC2', color='Cluster',
                                     hover_name='File', hover_data=['Unusualness score','Data quality'],
@@ -830,7 +852,7 @@ with t3:
             figure = _session_cached('_ml_figure_cache', ml_figure_key, make_ml_figure, maxsize=4)
             st.plotly_chart(figure, width='stretch')
             st.dataframe(ml_data, width='stretch', hide_index=True)
-            st.download_button('Download ML results CSV', ml_data.to_csv(index=False, sep=';').encode('utf-8-sig'),
+            st.download_button('Download ML results CSV', ml_csv,
                                'photometry_ml_results.csv', mime='text/csv')
             tune_threshold = deployment_bundle['anomaly_manifest']['configuration']['selected_tune_threshold']
             st.caption(f"Isolation Forest · Fourier-PCA-32. Higher scores indicate greater unusualness relative to the training data. "
@@ -944,3 +966,5 @@ with t3:
 
 st.divider()
 st.caption("PhotometryLab 0.1 · Research use / prototype")
+with t3:
+    _render_ml_tab()
