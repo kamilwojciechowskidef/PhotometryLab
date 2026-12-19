@@ -243,6 +243,7 @@ def test_sqlite_read_error_has_actionable_message(monkeypatch, tmp_path):
 
 
 def test_candidate_selection_results_match_with_stage_profile(tmp_path, monkeypatch):
+    import photolab.ml_catalogue_search as search
     catalogue, fourier, vectors, model, _, _ = fixture_export(tmp_path, monkeypatch)
     model_path = fourier / 'pca-32.npz'
     np.savez(model_path, **model)
@@ -254,6 +255,7 @@ def test_candidate_selection_results_match_with_stage_profile(tmp_path, monkeypa
     feature = SimpleNamespace(vector=vectors[0], digest='query')
 
     plain = select_candidates(out, fourier, feature)
+    search._SQLITE_ID_CACHE.clear()
     profile = StageProfiler()
     measured = select_candidates(out, fourier, feature, profile=profile)
 
