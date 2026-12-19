@@ -8,14 +8,16 @@ services:
     tmpfs: ['/tmp:size=512m,mode=1777']
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
-    cpus: 4
-    mem_limit: 8g
+    cpus: 8
+    mem_limit: 12g
     pids_limit: 256
     environment:
       PHOTOLAB_DEMO_MODE: '1'
       PHOTOLAB_ARTIFACT_DIR: /sources
       PHOTOLAB_ML_MODEL_DIR: /app/benchmark/ml-model-bundle-final-20261212
       PHOTOLAB_ML_RESULTS_DIR: /app/benchmark/ml-scoring-final2-20261212
+      PHOTOLAB_FOURIER_INDEX_DIR: /app/fourier-index
+      PHOTOLAB_FOURIER_MODEL_DIR: /app/fourier-model
       OMP_NUM_THREADS: '2'
       OPENBLAS_NUM_THREADS: '2'
     secrets: [database_url]
@@ -33,6 +35,11 @@ services:
       - type: bind
         source: ${FOURIER_INDEX:?Set the frozen Fourier index directory}
         target: /app/fourier-index
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${FOURIER_MODEL:?Set the frozen Fourier model directory}
+        target: /app/fourier-model
         read_only: true
         bind: {create_host_path: false}
   cloudflared:

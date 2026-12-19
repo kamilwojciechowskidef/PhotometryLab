@@ -185,3 +185,5 @@ Etapy badań i integracji ML zostały wykonane. Końcowe źródło wyników, tab
 Aktualny profil pełnych ścieżek Fourier/LSH, AppTest, diagnoza wąskich gardeł oraz plan optymalizacji i udostępnienia przez Docker + Cloudflare Tunnel znajduje się w [raporcie etapu końcowego](FINAL_OPTIMIZATION_PROFILE_2026-12-19.md). PostgreSQL, modele i magazyn pozostają lokalne; publiczny deployment nie został wykonany.
 
 Docker Compose / Cloudflare Access: [deployment readiness](DOCKER_DEMONSTRATION.md).
+
+Odbiór Docker: budowa Linux, healthcheck, testy Edge 2/5 sesji i zgodność predykcji Windows/Linux przeszły. Regresja: 438 passed, 8 skipped. Szczegóły: [wyniki Docker](DOCKER_DEMONSTRATION.md).

@@ -17,6 +17,24 @@ with psycopg.connect(url, connect_timeout=10,
                        "(has_table_privilege(current_user, quote_ident(schemaname)||'.'||quote_ident(tablename), 'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER'))")
         if cursor.fetchone():
             raise RuntimeError('Demonstration role has write privileges')
+        cursor.execute("SELECT 1 FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' "
+                       "AND has_schema_privilege(current_user, oid, 'CREATE') LIMIT 1")
+        if cursor.fetchone():
+            raise RuntimeError('Demonstration role can create schema objects')
+        cursor.execute("SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
+                       "WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog','information_schema') "
+                       "AND has_function_privilege(current_user,p.oid,'EXECUTE') LIMIT 1")
+        if cursor.fetchone():
+            raise RuntimeError('Demonstration role can execute an unaudited SECURITY DEFINER function')
+for variable, filename in (
+    ('PHOTOLAB_FOURIER_INDEX_DIR', 'manifest.json'),
+    ('PHOTOLAB_FOURIER_MODEL_DIR', 'pca-32.npz'),
+    ('PHOTOLAB_ML_MODEL_DIR', 'clustering.json'),
+    ('PHOTOLAB_ML_RESULTS_DIR', 'representatives.json'),
+):
+    root = os.environ.get(variable, '')
+    if not root or not (Path(root) / filename).is_file():
+        raise RuntimeError(f'Missing configured artifact: {variable}')
 os.environ['DATABASE_URL'] = url
 os.environ['PGOPTIONS'] = '-c default_transaction_read_only=on'
 os.environ['PHOTOLAB_DEMO_MODE'] = '1'

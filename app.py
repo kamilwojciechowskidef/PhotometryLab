@@ -420,8 +420,15 @@ def _render_ranking_tab():
         st.caption(f'Reference: {product_label(ref)}')
         catalogue_method = st.selectbox('Catalogue search method', ['LSH', 'Fourier-PCA-32 (experimental)'], key='catalogue_method')
         if catalogue_method != 'LSH':
-            fourier_index_path = st.text_input('Fourier index directory', key='fourier_catalogue_index')
-            fourier_model_path = st.text_input('Fourier model directory', key='fourier_catalogue_model')
+            if DEMO_MODE:
+                fourier_index_path = os.environ.get('PHOTOLAB_FOURIER_INDEX_DIR', '')
+                fourier_model_path = os.environ.get('PHOTOLAB_FOURIER_MODEL_DIR', '')
+                if not fourier_index_path or not fourier_model_path:
+                    st.error('Catalogue search artifacts are unavailable. Contact the operator.')
+                    return
+            else:
+                fourier_index_path = st.text_input('Fourier index directory', key='fourier_catalogue_index')
+                fourier_model_path = st.text_input('Fourier model directory', key='fourier_catalogue_model')
             st.caption('Fixed pool: 2000 candidates. Results cover the saved export, which may be incomplete or out of date. Rotation is enabled.')
         search_requested = st.button("Search indexed catalogue", key="search_indexed_catalogue")
         cached_search = session_state.get('indexed_catalogue_search')
