@@ -3,6 +3,7 @@ from contextlib import nullcontext
 import pytest
 
 from photolab.demo import make_ies
+from photolab.analysis import compare_many
 from photolab.indexing import candidate_file_ids, rank_catalogue
 from photolab.parsers import load_photometry
 
@@ -129,3 +130,34 @@ def test_rank_catalogue_rejects_partial_candidate_reads(monkeypatch):
     monkeypatch.setattr("photolab.indexing.load_stored_photometries", lambda *a: {14: reference})
     with pytest.raises(DatabaseError, match="incomplete"):
         rank_catalogue("unused", reference)
+
+
+def test_rank_catalogue_uses_optional_numeric_index(monkeypatch):
+    reference = load_photometry("reference.ies", make_ies("Maker", "oval"))
+    score = compare_many(reference, [reference])[0]
+    monkeypatch.setattr("photolab.indexing.candidate_file_ids",
+                        lambda *args, **kwargs: (None, [17]))
+    class Numeric:
+        def rank(self, url, reference, ids, *, allow_rotation):
+            assert ids == [17] and allow_rotation
+            return [(17, score)]
+    monkeypatch.setattr("photolab.indexing.load_stored_photometries",
+                        lambda *args: pytest.fail("numeric path should avoid JSONB loading"))
+    result = rank_catalogue("unused", reference, numeric_index=Numeric())
+    assert result.candidates_examined == 1
+    assert result.results == [(17, score)]
+
+
+def test_rank_catalogue_falls_back_to_jsonb_on_partial_numeric_index(monkeypatch):
+    reference = load_photometry("reference.ies", make_ies("Maker", "oval"))
+    candidate = load_photometry("candidate.ies", make_ies("Maker", "narrow"))
+    monkeypatch.setattr("photolab.indexing.candidate_file_ids",
+                        lambda *args, **kwargs: (None, [17]))
+    monkeypatch.setattr("photolab.indexing.load_stored_photometries",
+                        lambda *args: {17: candidate})
+    class Partial:
+        def rank(self, *args, **kwargs):
+            return None
+    result = rank_catalogue("unused", reference, numeric_index=Partial())
+    assert result.candidates_examined == 1
+    assert result.results[0][0] == 17

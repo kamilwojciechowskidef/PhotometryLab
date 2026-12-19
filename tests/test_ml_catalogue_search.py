@@ -174,6 +174,23 @@ def test_fourier_rank_uses_stored_vector_and_rejects_mismatch(monkeypatch, profi
         search._rank_database('unused', item, [17], expected, profile=profile)
 
 
+def test_fourier_rank_uses_optional_numeric_index_before_jsonb(monkeypatch):
+    import photolab.ml_catalogue_search as search
+    from photolab.demo import make_ies
+    item = search.load_photometry('sample.ies', make_ies('sample', 'narrow'))
+    feature = search.build_feature(item)
+    expected = {17: (feature.digest, 'a' * 64, item.manufacturer, item.catalogue_number)}
+    expected_rank = [(17, search.compare_many(item, [item])[0])]
+    class Numeric:
+        def rank(self, url, reference, ids, *, expected, allow_rotation):
+            assert ids == [17] and allow_rotation and expected[17][0] == feature.digest
+            return expected_rank
+    monkeypatch.setattr(search.psycopg, 'connect',
+                        lambda *_args, **_kwargs: pytest.fail('numeric path should avoid JSONB loading'))
+    assert search._rank_database('unused', item, [17], expected,
+                                 numeric_index=Numeric()) == expected_rank
+
+
 def test_artifact_signature_invalidates_results_after_chunk_change(tmp_path):
     import json
 

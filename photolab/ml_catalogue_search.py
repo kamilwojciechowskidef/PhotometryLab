@@ -355,9 +355,15 @@ def select_candidates(index_dir, fourier_dir, feature, *, reference_sha256=None,
     return list(map(int, best_ids)), expected, manifest
 
 
-def search(url, reference, index_dir, fourier_dir, *, reference_sha256=None, result_limit=50, profile=None):
+def search(url, reference, index_dir, fourier_dir, *, reference_sha256=None, result_limit=50, profile=None,
+           numeric_index=None):
     if not 1 <= result_limit <= 500:
         raise ValueError('Result limit must be between 1 and 500')
+    if numeric_index is None:
+        configured_path = os.environ.get('PHOTOLAB_NUMERIC_INDEX', '').strip()
+        if configured_path:
+            from .numeric_photometry_index import configured_index
+            numeric_index = configured_index(configured_path)
     with _profile_stage(profile, 'reference.feature_prepare'):
         feature = build_feature(reference)
     query_key = product_key({'manufacturer': reference.manufacturer, 'catalogue_number': reference.catalogue_number})
@@ -370,7 +376,7 @@ def search(url, reference, index_dir, fourier_dir, *, reference_sha256=None, res
     if not ids:
         return CatalogueSearch(0, []), manifest
     try:
-        ranked = _rank_database(url, reference, ids, expected, profile=profile)
+        ranked = _rank_database(url, reference, ids, expected, profile=profile, numeric_index=numeric_index)
     except psycopg.Error:
         raise DatabaseError('PostgreSQL candidate read failed.') from None
     with _profile_stage(profile, 'ranking.sort_and_limit'):
@@ -378,7 +384,12 @@ def search(url, reference, index_dir, fourier_dir, *, reference_sha256=None, res
     return CatalogueSearch(len(ranked), ranked[:result_limit]), manifest
 
 
-def _rank_database(url, reference, ids, expected, *, profile=None):
+def _rank_database(url, reference, ids, expected, *, profile=None, numeric_index=None):
+    if numeric_index is not None:
+        with _profile_stage(profile, 'fourier.numeric_index_validation_and_rank'):
+            ranked = numeric_index.rank(url, reference, ids, expected=expected, allow_rotation=True)
+        if ranked is not None:
+            return ranked
     connection = psycopg.connect(url, connect_timeout=10,
                                  options='-c default_transaction_read_only=on -c statement_timeout=120000')
     with connection:
