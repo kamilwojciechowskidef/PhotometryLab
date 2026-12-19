@@ -80,3 +80,17 @@ Ranking, diagnostyka i ML działają teraz jako niezależne `st.fragment`; zmian
 
 AppTest A/B na trzech syntetycznych fotometriach, 20 zmianach kandydata: mediana zdarzenia spadła z 0,119 do 0,083 s (−30%). P95 wyniósł 0,182 s przed i 0,196 s po; pojedynczy maksymalny wynik po zmianie 2,445 s wskazuje na szum/rerun poza typową ścieżką. To test izolowanego UI, nie pomiar z pełną bazą i załadowanymi modelami. Wymagany p95 <0,5 s dla rzeczywistej sesji pozostaje niepotwierdzony. Testy ukierunkowane: 54 passed.
 
+## Głęboka optymalizacja — etapy B i C
+
+Etap B buforuje uporządkowane ID katalogu SQLite tylko dla zweryfikowanego SHA-256, stabilnego ChangeTime, liczności i ścieżki. Zmiana stanu podczas odczytu przerywa wyszukiwanie; gdy ChangeTime jest niedostępny, skan pozostaje niebuforowany. Zniknął jeden skan SQLite w każdym ciepłym zapytaniu Fourier. Ograniczony cache 1 024 mapowań NumPy pozostawia istniejące `mmap_mode='r'`; jego klucz obejmuje zweryfikowany digest i stan pliku, a odczyt ponownie sprawdza stan przed i po pracy.
+
+A/B na tym samym read-only zbiorze, 20 zapytań Fourier i pool=2 000, etap B: mediana pełnej operacji 3,254 → 2,567 s, p95 4,466 → 3,307 s, RSS 636 → 639 MB. Po etapie C: mediana 2,294 s, p95 3,232 s, maksimum 3,289 s, RSS 702 MB. C względem B dał 10,6% niższą medianę, 2,3% niższy p95 i około 60 MB większy szczyt RSS. Pule wszystkich 20 zapytań i pełne top-50 były identyczne bitowo. P95 Fourier nadal przekracza cel 3 s. StageProfiler po C zmierzył medianę `fourier.chunk_map_read` 56 ms i `sqlite.catalogue_id_scan` raz na trzy zapytania (238 ms; kolejne skany pominięte).
+
+LSH pozostał bez zmian kodu; świeży pomiar tych samych pięciu zapytań dał medianę pełnej operacji 2,376 s, p95/maksimum 4,935 s oraz RSS 905 MB. P95 na pięciu próbach jest maksimum, więc cel <5 s ma niewielki margines. Pule i top-50 zgadzały się z wcześniejszym A/B dla wszystkich pięciu zapytań.
+
+Pilot gotowych macierzy użył 128 kandydatów z każdego z dwóch różnych istniejących pul; unia miała 253 rekordy, przecięcie 3. Dokładne macierze `float64` 36×19 zajęły 1,38 MB. Wczytanie PostgreSQL zajęło 0,156 s, zbudowanie macierzy 0,018 s; pierwszy dostęp mmap 0,4 ms, ciepły dostęp medianowo 0,012 ms na zbiór 128 macierzy. Orientacja C×γ, hashe fotometrii, digesty cech i bajty macierzy zgadzały się z bieżącym odczytem. Pierwsze mmap nie opróżniało cache systemu plików. Jest to pilot/benchmark, nie indeks używany przez aplikację ani pełny katalog.
+
+Po zmianie fragmentów AppTest z wymuszonym read-only PostgreSQL i dwoma rzeczywistymi zapisanymi fotometriami: 12 zmian kandydata rankingowego miało p95 0,095 s; 10 ciepłych przełączeń ML miało p95 0,084 s, bez wyjątków i z tabelą predykcji. Pierwsze pokazanie ML zajęło 0,518 s. Są to latencje AppTest/fragmentu, nie pełne czasy przeglądarkowe; pomiar przeglądarkowy pozostaje niedostępny.
+
+Pilot macierzy można odtworzyć z dwóch wyników wyszukiwania bez tworzenia katalogu: `python scripts/benchmark_photometry_mmap.py --env-file .env --search-results <fourier-results.json> <lsh-results.json> --per-set 128 --output <new-empty-directory>`. Skrypt wymusza `default_transaction_read_only=on`, odrzuca istniejący katalog wyjściowy i weryfikuje pełną macierz oraz digest cech przed zapisaniem manifestu.
+

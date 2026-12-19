@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from photolab.analysis import shape_matrix
 from photolab.database import database_url, load_stored_photometries
 from photolab.features import build_feature
+from photolab.storage import photometry_to_data
 
 
 def _sha256(path: Path) -> str:
@@ -80,6 +81,7 @@ def main(argv=None):
                                          shape=(len(ids), 36, 19))
     feature_digests = {}
     live_matrix_digests = {}
+    photometry_digests = {}
     matrix_seconds = 0.0
     for position, file_id in enumerate(ids):
         item = by_id[file_id]
@@ -92,6 +94,9 @@ def main(argv=None):
                 not np.array_equal(feature.vector, direct_feature.vector)):
             raise ValueError(f'Feature digest mismatch for current photometry ID {file_id}.')
         feature_digests[str(file_id)] = feature.digest
+        encoded_photometry = json.dumps(photometry_to_data(item), sort_keys=True,
+                                        ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+        photometry_digests[str(file_id)] = hashlib.sha256(encoded_photometry).hexdigest()
         live_matrix_digests[str(file_id)] = hashlib.sha256(
             np.ascontiguousarray(matrix, dtype='<f8').tobytes()).hexdigest()
     matrices.flush()
@@ -103,7 +108,7 @@ def main(argv=None):
         'orientation': 'C planes by gamma angles; C_GRID then GAMMA_GRID',
         'ids_count': len(ids), 'candidate_set_sizes': list(map(len, pools)),
         'candidate_set_overlap': len(set(pools[0]) & set(pools[1])),
-        'source_photometry_digest': 'current PostgreSQL JSONB via read-only connections',
+        'photometry_digests_sha256': photometry_digests,
         'feature_digests': feature_digests,
         'matrix_digests_sha256': live_matrix_digests,
         'files': {path.name: {'bytes': path.stat().st_size, 'sha256': _sha256(path)}

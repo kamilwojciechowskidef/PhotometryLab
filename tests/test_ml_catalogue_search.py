@@ -245,6 +245,26 @@ def test_sqlite_catalogue_id_scan_reuses_only_matching_digest_state(tmp_path, mo
     connection.close()
 
 
+def test_stable_chunk_mmap_is_reused_and_content_state_invalidates(tmp_path):
+    import numpy as np
+    import photolab.ml_catalogue_search as search
+
+    path = tmp_path / 'ids.npy'
+    np.save(path, np.array([1, 2, 3], dtype=np.int64))
+    search._mapped_chunk.cache_clear()
+    first = search._mapped_chunk(str(path), 'digest-1', (1,))
+    warm = search._mapped_chunk(str(path), 'digest-1', (1,))
+    assert first is warm
+    assert isinstance(first, np.memmap)
+    assert first.flags.writeable is False
+
+    changed_path = tmp_path / 'ids-new.npy'
+    np.save(changed_path, np.array([4, 5, 6], dtype=np.int64))
+    changed = search._mapped_chunk(str(changed_path), 'digest-2', (2,))
+    assert changed is not first
+    assert changed.tolist() == [4, 5, 6]
+
+
 
 
 def test_artifact_signature_does_not_cache_when_manifest_changes_during_scan(tmp_path, monkeypatch):
