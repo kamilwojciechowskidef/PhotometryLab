@@ -76,6 +76,12 @@ def _catalogue_ids(db, path: Path, digest: str, count: int, state, profile=None)
     return values
 
 
+@lru_cache(maxsize=1_024)
+def _mapped_chunk(path: str, expected_digest: str, state: tuple):
+    """Keep a verified, stable mmap open across searches; never map writable."""
+    return np.load(path, mmap_mode='r', allow_pickle=False)
+
+
 def _index_metadata_matches(current, expected):
     current_sha, quality, schema, _data, current_digest, _vector, current_manufacturer, current_catalogue = current
     digest, file_sha, manufacturer, catalogue = expected
@@ -324,8 +330,12 @@ def select_candidates(index_dir, fourier_dir, feature, *, reference_sha256=None,
             if not chunk_valid:
                 raise ValueError('Index chunk checksum mismatch')
             with _profile_stage(profile, 'fourier.chunk_map_read'):
-                emb = np.load(ep, mmap_mode='r', allow_pickle=False)
-                ids = np.load(ip, mmap_mode='r', allow_pickle=False)
+                emb = (_mapped_chunk(str(ep.resolve()), embedding_digest, embedding_state)
+                       if embedding_state is not None else
+                       np.load(ep, mmap_mode='r', allow_pickle=False))
+                ids = (_mapped_chunk(str(ip.resolve()), ids_digest, ids_state)
+                       if ids_state is not None else
+                       np.load(ip, mmap_mode='r', allow_pickle=False))
             if (_strong_file_state(ep) != embedding_state or _strong_file_state(ip) != ids_state):
                 raise ValueError('Index chunk changed while it was being mapped')
             if emb.shape != (chunk['rows'], 32) or ids.shape != (chunk['rows'],) or emb.dtype != np.float32 or ids.dtype != np.int64:
