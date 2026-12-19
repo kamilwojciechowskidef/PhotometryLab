@@ -320,3 +320,5 @@ Docker Compose / Cloudflare Access: [deployment readiness](docs/DOCKER_DEMONSTRA
 Udostępnienie promotorowi: [named Tunnel, Access i testy zewnętrzne](docs/CLOUDFLARE_DEPLOYMENT.md). Tunel jest domyślnie wyłączony; start wymaga skonfigurowanego Access, potwierdzenia praw do danych oraz osobnej zgody.
 
 Preferowany wariant bez zakupu domeny: [Tailscale Funnel + Caddy Basic Auth](docs/TAILSCALE_FUNNEL_DEPLOYMENT.md), z HTTPS w `ts.net` i logowaniem chroniącym także zasoby/WebSocket. Publiczny start wymaga końcowego odbioru i zgody; Cloudflare pozostaje alternatywą.
+
+Końcowe konta i lokalny odbiór są przygotowane. [Wyniki, autostart, kontrola zapory i aktywacja przez użytkownika](docs/FUNNEL_FINAL_PREPARATION.md). Funnel nadal pozostaje wyłączony.
