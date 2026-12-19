@@ -1,39 +1,19 @@
 # Próba odtworzenia PhotometryLab
 
-## Wynik
+## Wynik historyczny
 
-Logiczna kopia PostgreSQL została wcześniej odtworzona do odizolowanej bazy
-testowej z `pg_restore --exit-on-error`. Kontrole schematu, liczności głównych
-tabel, statusów jakości, digestu cech i deterministycznej próbki fotometrii
-zgodziły się ze źródłem. Końcowa próba magazynu plików zakończyła się powodzeniem.
+Próba z 13 grudnia odtworzyła bazę do odizolowanego środowiska testowego. Kontrole schematu, liczności, statusów jakości, digestu cech i próbki fotometrii zgodziły się ze źródłem. Pełne odtworzenie magazynu oryginalnych bajtów i read-only smoke test zostały wcześniej zakończone powodzeniem. Szczegóły lokalne pozostają w prywatnym manifeście.
 
-Oryginalne archiwa ZIP pozostały nietknięte. Z checkpointów odtworzono wszystkie
-unikalne zasoby wymagane przez rekordy fotometrii i zasoby towarzyszące. Każdy
-zapis był weryfikowany przez `save_source`/`read_source`; wszystkie cztery
-procesy wznowienia zakończyły się bez błędów. Końcowa inwentaryzacja potwierdziła
-zgodną liczbę plików, sumę rozmiarów i kanoniczny układ ścieżek SHA-256. Dwa
-osierocone pliki tymczasowe miały zweryfikowane kopie kanoniczne i zostały
-usunięte; ponowna inwentaryzacja nie wykazała dodatkowych ani wadliwych wpisów.
+Oryginalne archiwa ZIP pozostały nietknięte. Nie trenowano modeli ani nie uruchamiano ponownego importu.
 
-Read-only smoke test na bazie odtworzeniowej przeszedł: załadowano zapisaną
-fotometrię i potwierdzono hash oryginalnych bajtów, odczytano i sparsowano
-sidecar JSON oraz utworzono podgląd JPG. Test nie zapisywał do PostgreSQL.
+## Aktualizacja: 19 grudnia 2026
 
-Szczegółowe liczności, lokalizacje i raporty pozostają w prywatnym manifeście
-lokalnym; nie są publikowane w repozytorium. Zamrożone manifesty oraz artefakty
-ML zostały zweryfikowane w uprzedniej kontroli. Nie trenowano modeli ani nie
-uruchamiano ponownego importu.
+Nowa logiczna kopia PostgreSQL i jej odtworzenie do osobnego środowiska testowego zakończyły się kodem 0. `pg_restore --list` oraz `pg_restore --exit-on-error` przeszły. Liczności tabel, schemat, statusy jakości i digest cech zgodziły się. Całą tabelę assetów ZIP porównano po wszystkich kolumnach bez różnic. Pełne porównanie wiersz po wierszu pozostałych tabel przerwano zgodnie z poleceniem i nie jest ono deklarowane jako zakończone. Szczegóły operacyjne kopii znajdują się wyłącznie w prywatnym manifeście poza repozytorium.
 
-## Zakres i ograniczenia
+Wcześniejsza różnica 300 assetów względem kopii z 13 grudnia wynikała z dwóch późniejszych, poprawnych ponownych importów z 18 grudnia; niczego nie usuwano ani automatycznie nie naprawiano. Skonfigurowany magazyn źródeł nie został uznany za pełny. Wcześniejszej pełnej, pozytywnej walidacji magazynu nie powtarzano.
 
-ZIP-y są skompresowanymi źródłami, a nie magazynem content-addressed. Odtworzenie
-magazynu jest oddzielne od kopii PostgreSQL. Odtwarzanie korzystało z
-odizolowanej bazy tylko do odczytu; nie zmieniono istniejącej bazy ani nie
-uruchomiono migracji 008. Nie zmieniano archiwów, modeli, indeksów badawczych
-ani wyników pracy magisterskiej.
+Na nowym środowisku testowym przeprowadzono read-only preflight i próbę migracji 008. Migracja zakończyła się, `mismatches = 0`, a listy producentów i filtry były identyczne przed i po. Docelowej bazy nie zmieniono. Szczegóły profilu wydajności i planu dalszych prac: [raport etapu końcowego](FINAL_OPTIMIZATION_PROFILE_2026-12-19.md).
 
-## Decyzja
+## Ograniczenia i decyzja
 
-**GO dla odtwarzalności magazynu źródeł i read-only smoke testu.** Migracja 008
-pozostaje niewdrożona i wymaga oddzielnej zgody przed uruchomieniem na bazie
-docelowej.
+Odtworzenie bazy i odczyt danych zostały zweryfikowane; dodatkowe porównanie wszystkich kolumn pozostałych tabel nie zostało zakończone. Migracja 008 została zastosowana wyłącznie na odizolowanym środowisku testowym. Wdrożenie na bazie docelowej wymaga osobnej zgody.

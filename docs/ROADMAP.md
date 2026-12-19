@@ -177,3 +177,7 @@ Etapy badań i integracji ML zostały wykonane. Końcowe źródło wyników, tab
 - [x] Ujednolicić język sekcji ML z resztą anglojęzycznego UI; zachować rozdzielenie jakości i nietypowości.
 - [x] Dodać procedurę demonstracji na obronie oraz zasady ochrony ocen indywidualnych: [DEFENSE_DEMO.md](DEFENSE_DEMO.md).
 - [x] Końcowa regresja i testy ścieżek brakujących modeli, indeksu oraz niedostępnego katalogu: 362 testy zaliczone.
+
+## Końcowy profil wydajności i demonstracja lokalna — 19 grudnia 2026
+
+Aktualny profil pełnych ścieżek Fourier/LSH, AppTest, diagnoza wąskich gardeł oraz plan optymalizacji i udostępnienia przez Docker + Cloudflare Tunnel znajduje się w [raporcie etapu końcowego](FINAL_OPTIMIZATION_PROFILE_2026-12-19.md). PostgreSQL, modele i magazyn pozostają lokalne; publiczny deployment nie został wykonany.
