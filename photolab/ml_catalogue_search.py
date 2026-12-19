@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import closing, nullcontext
+from collections import OrderedDict
 import ctypes
 from functools import lru_cache
 import hashlib
@@ -10,6 +11,7 @@ import os
 import json
 from pathlib import Path
 import sqlite3
+from threading import RLock
 from time import time_ns
 
 import numpy as np
@@ -29,10 +31,49 @@ from .storage import photometry_from_data
 
 _METADATA_BATCH_SIZE = 10_000
 _NO_PROFILE_STAGE = nullcontext()
+_SQLITE_ID_CACHE = OrderedDict()
+_SQLITE_ID_CACHE_LOCK = RLock()
 
 
 def _profile_stage(profile, name):
     return profile.measure(name) if profile is not None else _NO_PROFILE_STAGE
+
+
+def _strong_file_state(path: Path):
+    """Return a reuse token only when the platform exposes a change timestamp."""
+    try:
+        resolved = path.resolve(strict=True)
+        stat = resolved.stat()
+        changed = _file_change_time(resolved, None)
+        if changed is None:
+            return None
+        return (stat.st_size, stat.st_mtime_ns, changed, getattr(stat, 'st_ino', 0))
+    except OSError:
+        return None
+
+
+def _catalogue_ids(db, path: Path, digest: str, count: int, state, profile=None):
+    key = (str(path.resolve()), digest, state, count)
+    if state is not None:
+        with _SQLITE_ID_CACHE_LOCK:
+            cached = _SQLITE_ID_CACHE.get(key)
+            if cached is not None:
+                _SQLITE_ID_CACHE.move_to_end(key)
+                return cached
+    with _profile_stage(profile, 'sqlite.catalogue_id_scan'):
+        rows = db.execute('SELECT file_id FROM records ORDER BY file_id')
+        values = np.fromiter((row[0] for row in rows), dtype=np.int64, count=count)
+    if len(values) != count:
+        raise ValueError('Index record count mismatch')
+    values.flags.writeable = False
+    if state is not None:
+        if _strong_file_state(path) != state or _verified_digest(path) != digest:
+            raise ValueError('SQLite catalogue changed while its IDs were being read')
+        with _SQLITE_ID_CACHE_LOCK:
+            _SQLITE_ID_CACHE[key] = values
+            while len(_SQLITE_ID_CACHE) > 2:
+                _SQLITE_ID_CACHE.popitem(last=False)
+    return values
 
 
 def _index_metadata_matches(current, expected):
@@ -202,8 +243,11 @@ def select_candidates(index_dir, fourier_dir, feature, *, reference_sha256=None,
     if not base_valid:
         raise ValueError('Index or model integrity verification failed')
     with _profile_stage(profile, 'artifact.integrity_digest'):
-        valid_artifacts = (_verified_digest(model_path) == FROZEN_MODEL_SHA256 and
-                           _verified_digest(db_path) == manifest.get('catalogue_sqlite_sha256'))
+        model_digest = _verified_digest(model_path)
+        sqlite_digest = _verified_digest(db_path)
+        sqlite_state = _strong_file_state(db_path)
+        valid_artifacts = (model_digest == FROZEN_MODEL_SHA256 and
+                           sqlite_digest == manifest.get('catalogue_sqlite_sha256'))
     if not valid_artifacts:
         raise ValueError('Index or model integrity verification failed')
     with _profile_stage(profile, 'fourier.model_read'):
@@ -221,11 +265,10 @@ def select_candidates(index_dir, fourier_dir, feature, *, reference_sha256=None,
         count = db.execute('SELECT count(*) FROM records').fetchone()[0]
         if count != manifest.get('shapes'):
             raise ValueError('Index record count mismatch')
-        # One int64 and one boolean per record. Check even the IDs which
-        # cannot enter the pool, including duplicates across chunk boundaries.
-        with _profile_stage(profile, 'sqlite.catalogue_id_scan'):
-            rows = db.execute('SELECT file_id FROM records ORDER BY file_id')
-            catalogue_ids = np.fromiter((row[0] for row in rows), dtype=np.int64, count=count)
+        if _strong_file_state(db_path) != sqlite_state:
+            raise ValueError('SQLite catalogue changed while opening its read snapshot')
+        # Check even IDs outside the candidate pool and duplicates across chunks.
+        catalogue_ids = _catalogue_ids(db, db_path, sqlite_digest, count, sqlite_state, profile)
         seen = np.zeros(count, dtype=bool)
         pending_ids = []
         pending_embeddings = []
@@ -273,14 +316,18 @@ def select_candidates(index_dir, fourier_dir, feature, *, reference_sha256=None,
             if chunk.get('embedding_file') != ename or chunk.get('ids_file') != iname:
                 raise ValueError('Invalid index chunk path')
             ep, ip = index_dir / ename, index_dir / iname
+            embedding_state, ids_state = _strong_file_state(ep), _strong_file_state(ip)
             with _profile_stage(profile, 'artifact.integrity_digest'):
-                chunk_valid = (_verified_digest(ep) == chunk.get('embedding_sha256') and
-                               _verified_digest(ip) == chunk.get('ids_sha256'))
+                embedding_digest, ids_digest = _verified_digest(ep), _verified_digest(ip)
+                chunk_valid = (embedding_digest == chunk.get('embedding_sha256') and
+                               ids_digest == chunk.get('ids_sha256'))
             if not chunk_valid:
                 raise ValueError('Index chunk checksum mismatch')
             with _profile_stage(profile, 'fourier.chunk_map_read'):
                 emb = np.load(ep, mmap_mode='r', allow_pickle=False)
                 ids = np.load(ip, mmap_mode='r', allow_pickle=False)
+            if (_strong_file_state(ep) != embedding_state or _strong_file_state(ip) != ids_state):
+                raise ValueError('Index chunk changed while it was being mapped')
             if emb.shape != (chunk['rows'], 32) or ids.shape != (chunk['rows'],) or emb.dtype != np.float32 or ids.dtype != np.int64:
                 raise ValueError('Index chunk shape mismatch')
             offset = 0
@@ -296,10 +343,15 @@ def select_candidates(index_dir, fourier_dir, feature, *, reference_sha256=None,
                 pending_rows += len(subset)
                 if pending_rows == _METADATA_BATCH_SIZE:
                     process_metadata_batch()
+            if (_strong_file_state(ep) != embedding_state or _strong_file_state(ip) != ids_state):
+                raise ValueError('Index chunk changed while it was being read')
         process_metadata_batch()
         if seen_count != count:
             raise ValueError('Index record count mismatch')
         expected = _metadata(db, best_ids, profile)
+        if sqlite_state is not None and (
+                _strong_file_state(db_path) != sqlite_state or _verified_digest(db_path) != sqlite_digest):
+            raise ValueError('SQLite catalogue changed during candidate selection')
     return list(map(int, best_ids)), expected, manifest
 
 
