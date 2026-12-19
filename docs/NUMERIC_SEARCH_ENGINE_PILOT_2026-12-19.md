@@ -75,9 +75,10 @@ plan zasilania „Oszczędzanie energii”, PostgreSQL nie miał innych aktywnyc
 sesji. Dostępu do liczników temperatury i dysku nie było, więc przyczyna
 pozostałej zmienności nie jest ustalona.
 
-Benchmarki ko?cowej ?cie?ki numerycznej i klasycznej uruchomiono na tych samych zapytaniach i konfiguracji z `performance_search.py`, osobnymi procesami, read-only oraz bez cache?u ranking?w. Checkout kodu mia? HEAD `afed68e` (`checkout_sha_verified_against_head=true`, `checkout_dirty=true`; zmiany tego etapu by?y jeszcze lokalne). Pe?ne pule i top-50 by?y identyczne tak?e w tych pomiarach. Klasyczna pr?ba Fourier: p95 8,32 s; numeryczna: 6,45 s. LSH: 13,02?9,94 s, przy pi?ciu zapytaniach p95 jest maksimum. To pomiary kolejnych serii w zmiennym ?rodowisku, nie sparowany test statystyczny.
 
 ## Wyniki pilota
+
+Benchmarki końcowej ścieżki numerycznej i klasycznej uruchomiono na tych samych zapytaniach i konfiguracji z `performance_search.py`, osobnymi procesami, read-only oraz bez cache’u rankingów. Checkout kodu miał HEAD `afed68e` (`checkout_sha_verified_against_head=true`, `checkout_dirty=true`; zmiany tego etapu były jeszcze lokalne). Pełne pule i top-50 były identyczne także w tych pomiarach. Klasyczna próba Fourier: p95 8,32 s; numeryczna: 6,45 s. LSH: 13,02→9,94 s; przy pięciu zapytaniach p95 jest maksimum. To pomiary kolejnych serii w zmiennym środowisku, nie sparowany test statystyczny.
 
 Unia pełnych pul z 20 zapytań Fourier i 5 LSH zawierała 63 065 rekordów;
 macierze zajęły 345 091 808 B, wektory cech 172 545 968 B, pliki ID i digestów
