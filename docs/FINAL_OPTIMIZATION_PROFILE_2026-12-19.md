@@ -74,3 +74,9 @@ Compose: nie-rootowy kontener aplikacji z read-only rootfs, `tmpfs` na cache tym
 
 Po integracji `perf/exact-search-audit` uruchomiono pełną regresję: **427 passed, 8 skipped**. Osiem pominiętych testów wymaga zewnętrznej testowej konfiguracji PostgreSQL. Migrację 008 wykonano osobno na nowej bazie restore, nie na bazie docelowej. AppTest zakończył się bez wyjątków. Wyniki szczegółowe pozostają w lokalnych, ignorowanych plikach benchmarkowych.
 
+## Głęboka optymalizacja — etap A (UI)
+
+Ranking, diagnostyka i ML działają teraz jako niezależne `st.fragment`; zmiana kontrolki w tych sekcjach nie uruchamia całej strony. Prezentacyjne tabele i eksport CSV mają ograniczony cache w stanie sesji, kluczowany digestami wejść/modelu, a więc nie jest współdzielony między użytkownikami. Obliczenia i wygląd wykresów pozostają bez zmian.
+
+AppTest A/B na trzech syntetycznych fotometriach, 20 zmianach kandydata: mediana zdarzenia spadła z 0,119 do 0,083 s (−30%). P95 wyniósł 0,182 s przed i 0,196 s po; pojedynczy maksymalny wynik po zmianie 2,445 s wskazuje na szum/rerun poza typową ścieżką. To test izolowanego UI, nie pomiar z pełną bazą i załadowanymi modelami. Wymagany p95 <0,5 s dla rzeczywistej sesji pozostaje niepotwierdzony. Testy ukierunkowane: 54 passed.
+
