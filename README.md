@@ -316,3 +316,5 @@ Tests cover synthetic parser and calculation cases and a mocked Streamlit interf
 Technical documentation supports format implementation but does not replace obtaining access to the full standards when required for final compliance verification.
 
 Docker Compose / Cloudflare Access: [deployment readiness](docs/DOCKER_DEMONSTRATION.md).
+
+Udostępnienie promotorowi: [named Tunnel, Access i testy zewnętrzne](docs/CLOUDFLARE_DEPLOYMENT.md). Tunel jest domyślnie wyłączony; start wymaga skonfigurowanego Access, potwierdzenia praw do danych oraz osobnej zgody.

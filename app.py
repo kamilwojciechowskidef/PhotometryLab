@@ -100,6 +100,13 @@ st.write("**How to use this page**\n\n"
 st.header('1. Catalogue and file selection')
 files = st.file_uploader("Upload .ies and .ldt files", type=["ies", "ldt"], accept_multiple_files=True,
                          help="Maximum size: 5 MB per file. Files are not sent to an external AI API.")
+if DEMO_MODE:
+    from photolab.demo_limits import validate_upload_sizes
+    try:
+        validate_upload_sizes(upload.size for upload in files or [])
+    except ValueError as error:
+        st.error(str(error))
+        files = []
 
 with st.sidebar:
     st.header("Analysis settings")
@@ -477,8 +484,10 @@ def _render_ranking_tab():
                         search_url, ref, Path(fourier_index_path), Path(fourier_model_path),
                         reference_sha256=reference_hashes.get(ref.filename))
 
-                (catalogue_search, index_manifest), stable_revision = read_with_catalogue_revision(
-                    search_url, run_indexed_search)
+                from photolab.demo_limits import search_slot
+                with search_slot(DEMO_MODE):
+                    (catalogue_search, index_manifest), stable_revision = read_with_catalogue_revision(
+                        search_url, run_indexed_search)
                 stable_artifacts = index_signature is None
                 if index_signature is not None:
                     from photolab.ml_catalogue_search import artifact_state_signature

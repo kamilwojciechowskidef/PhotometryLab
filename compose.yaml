@@ -4,6 +4,9 @@ services:
     ports: ['127.0.0.1:8501:8501']
     extra_hosts: ['host.docker.internal:host-gateway']
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: '10m', max-file: '3'}
     read_only: true
     tmpfs: ['/tmp:size=512m,mode=1777']
     cap_drop: [ALL]
@@ -43,10 +46,19 @@ services:
         read_only: true
         bind: {create_host_path: false}
   cloudflared:
-    image: cloudflare/cloudflared:2026.12.0
+    image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
     profiles: [tunnel]
-    command: tunnel --no-autoupdate run --token-file /run/secrets/tunnel_token
+    command: tunnel --no-autoupdate --metrics 127.0.0.1:20241 run --token-file /run/secrets/tunnel_token
+    healthcheck:
+      test: ['CMD', 'cloudflared', 'tunnel', '--metrics', '127.0.0.1:20241', 'ready']
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: '10m', max-file: '3'}
     read_only: true
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']

@@ -186,4 +186,6 @@ Aktualny profil pełnych ścieżek Fourier/LSH, AppTest, diagnoza wąskich garde
 
 Docker Compose / Cloudflare Access: [deployment readiness](DOCKER_DEMONSTRATION.md).
 
+Cloudflare: przygotowano [instrukcję Access i odbioru zewnętrznego](CLOUDFLARE_DEPLOYMENT.md), przypięto obraz cloudflared po digestcie oraz ograniczono liczbę uploadów i równoległych wyszukiwań w trybie demo. Publiczny start pozostaje zablokowany do konfiguracji konta i osobnej zgody użytkownika.
+
 Odbiór Docker: budowa Linux, healthcheck, testy Edge 2/5 sesji i zgodność predykcji Windows/Linux przeszły. Regresja: 438 passed, 8 skipped. Szczegóły: [wyniki Docker](DOCKER_DEMONSTRATION.md).
