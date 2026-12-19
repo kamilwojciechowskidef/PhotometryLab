@@ -82,9 +82,11 @@ AppTest A/B na trzech syntetycznych fotometriach, 20 zmianach kandydata: mediana
 
 ## Głęboka optymalizacja — etapy B i C
 
-Etap B buforuje uporządkowane ID katalogu SQLite tylko dla zweryfikowanego SHA-256, stabilnego ChangeTime, liczności i ścieżki. Zmiana stanu podczas odczytu przerywa wyszukiwanie; gdy ChangeTime jest niedostępny, skan pozostaje niebuforowany. Zniknął jeden skan SQLite w każdym ciepłym zapytaniu Fourier. Ograniczony cache 1 024 mapowań NumPy pozostawia istniejące `mmap_mode='r'`; jego klucz obejmuje zweryfikowany digest i stan pliku, a odczyt ponownie sprawdza stan przed i po pracy.
+Etap B buforuje uporządkowane ID katalogu SQLite tylko dla zweryfikowanego SHA-256, stabilnego ChangeTime, liczności i ścieżki. Zmiana stanu podczas odczytu przerywa wyszukiwanie; gdy ChangeTime jest niedostępny, skan pozostaje niebuforowany. Zniknął jeden skan SQLite w każdym ciepłym zapytaniu Fourier. Zachowano istniejące `mmap_mode='r'` i kontrolę digestu każdego chunku.
 
-A/B na tym samym read-only zbiorze, 20 zapytań Fourier i pool=2 000, etap B: mediana pełnej operacji 3,254 → 2,567 s, p95 4,466 → 3,307 s, RSS 636 → 639 MB. Po etapie C: mediana 2,294 s, p95 3,232 s, maksimum 3,289 s, RSS 702 MB. C względem B dał 10,6% niższą medianę, 2,3% niższy p95 i około 60 MB większy szczyt RSS. Pule wszystkich 20 zapytań i pełne top-50 były identyczne bitowo. P95 Fourier nadal przekracza cel 3 s. StageProfiler po C zmierzył medianę `fourier.chunk_map_read` 56 ms i `sqlite.catalogue_id_scan` raz na trzy zapytania (238 ms; kolejne skany pominięte).
+A/B na tym samym read-only zbiorze, 20 zapytań Fourier i pool=2 000, etap B: mediana pełnej operacji 3,254 → 2,567 s, p95 4,466 → 3,307 s, RSS 636 → 639 MB. Pule wszystkich 20 zapytań i pełne top-50 były identyczne. P95 Fourier nadal przekracza cel 3 s.
+
+Próba cache 1 024 aktywnych mmap dała medianę 2,294 s, p95 3,232 s i RSS 702 MB (około +60 MB względem B). Nie została zachowana: na Windows otwarta mapa blokowała podmianę/uszkodzenie pliku, przez co test regresyjny wykrywający zastąpienie artefaktu nie mógł wykonać zapisu. Dla bezpieczeństwa invalidacji wyszukiwanie nadal otwiera mmap ponownie dla każdego przebiegu, zachowując SHA-256 i kontrole stanu przed/po. Nie uznano ograniczonego zysku p95 za powód do utrzymania blokady artefaktów. Cache ID SQLite pozostaje aktywny. W profilu z cache mapowań `chunk_map_read` miało medianę 56 ms; pomiar ten dotyczy odrzuconego wariantu.
 
 LSH pozostał bez zmian kodu; świeży pomiar tych samych pięciu zapytań dał medianę pełnej operacji 2,376 s, p95/maksimum 4,935 s oraz RSS 905 MB. P95 na pięciu próbach jest maksimum, więc cel <5 s ma niewielki margines. Pule i top-50 zgadzały się z wcześniejszym A/B dla wszystkich pięciu zapytań.
 
