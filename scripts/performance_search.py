@@ -435,6 +435,8 @@ def main():
     parser.add_argument('--metadata-batch-size', type=int,
                         help='Fourier SQLite metadata batch size for controlled A/B tests.')
     parser.add_argument('--max-candidates', type=int, default=10_000)
+    parser.add_argument('--numeric-index', type=Path,
+                        help='Optional exact float64 mmap pilot root with CURRENT; stale/partial indexes fall back.')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--profile-stages', action='store_true',
                         help='Collect detailed per-query stage timing and counters.')
@@ -498,6 +500,10 @@ def main():
         if args.index is None or args.fourier is None:
             parser.error('--index and --fourier are required in fourier mode.')
         import photolab.ml_catalogue_search as search_module
+        numeric_index = None
+        if args.numeric_index is not None:
+            from photolab.numeric_photometry_index import NumericPhotometryIndex
+            numeric_index = NumericPhotometryIndex(args.numeric_index)
         if args.metadata_batch_size is not None:
             if not 1 <= args.metadata_batch_size <= 30_000:
                 parser.error('--metadata-batch-size must be between 1 and 30000.')
@@ -518,6 +524,10 @@ def main():
         search_module.select_candidates = capture_select
     else:
         import photolab.indexing as indexing_module
+        numeric_index = None
+        if args.numeric_index is not None:
+            from photolab.numeric_photometry_index import NumericPhotometryIndex
+            numeric_index = NumericPhotometryIndex(args.numeric_index)
 
         if profiler is not None:
             _instrument_common(profiler, args.mode, None, indexing_module, database_module)
@@ -557,11 +567,15 @@ def main():
         rank_counts = counts.copy()
         if args.mode == 'fourier':
             search_kwargs = {'result_limit': 50}
+            if numeric_index is not None:
+                search_kwargs['numeric_index'] = numeric_index
             if profile_search_supported:
                 search_kwargs['profile'] = profiler
         else:
             search_kwargs = {'max_candidates': args.max_candidates,
                              'result_limit': 50, 'allow_rotation': True}
+            if numeric_index is not None:
+                search_kwargs['numeric_index'] = numeric_index
             if profile_rank_supported:
                 search_kwargs['profile'] = profiler
         manifest_state_before = None
@@ -651,7 +665,8 @@ def main():
             stderr=subprocess.DEVNULL).strip()) if (checkout / '.git').exists() else None,
         'configuration': {'allow_rotation': True,
                           'result_limit': 50,
-                          'fourier_pool': 2_000 if args.mode == 'fourier' else None},
+                          'fourier_pool': 2_000 if args.mode == 'fourier' else None,
+                          'numeric_index': str(args.numeric_index) if args.numeric_index else None},
         'median_seconds': statistics.median(query_selects),
         'p95_seconds': _nearest_rank(query_selects, .95),
         'max_seconds': max(query_selects),

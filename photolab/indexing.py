@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from contextlib import nullcontext
+import os
 from typing import Callable
 
 import psycopg
@@ -174,6 +175,7 @@ def rank_catalogue(
     allow_rotation: bool = True,
     reference_sha256: str | None = None,
     profile=None,
+    numeric_index=None,
 ) -> CatalogueSearch:
     """Rank only retrieved candidates with the existing exact comparison code."""
     if not 1 <= result_limit <= 500:
@@ -181,18 +183,29 @@ def rank_catalogue(
     _, candidate_ids = candidate_file_ids(url, reference, max_candidates=max_candidates,
                                           unique_shapes=True, reference_sha256=reference_sha256,
                                           profile=profile)
-    with _profile_stage(profile, 'lsh.fetch_and_deserialize_candidates'):
-        candidates = load_stored_photometries(url, candidate_ids)
-    if candidates.keys() != set(candidate_ids):
-        raise DatabaseError("LSH candidate data are incomplete or unreadable. "
-                            "Retry the search and check the catalogue if the problem persists.")
-    file_ids = list(candidates)
-    with _profile_stage(profile, 'ranking.compare_many'):
-        scores = compare_many(reference, [candidates[file_id] for file_id in file_ids], allow_rotation)
-    ranked = list(zip(file_ids, scores))
+    file_ids = list(candidate_ids)
+    if numeric_index is None:
+        configured_path = os.environ.get("PHOTOLAB_NUMERIC_INDEX", "").strip()
+        if configured_path:
+            from .numeric_photometry_index import configured_index
+            numeric_index = configured_index(configured_path)
+    ranked = None
+    if numeric_index is not None:
+        with _profile_stage(profile, 'lsh.numeric_index_validation_and_rank'):
+            ranked = numeric_index.rank(url, reference, file_ids, allow_rotation=allow_rotation)
+    if ranked is None:
+        with _profile_stage(profile, 'lsh.fetch_and_deserialize_candidates'):
+            candidates = load_stored_photometries(url, candidate_ids)
+        if candidates.keys() != set(candidate_ids):
+            raise DatabaseError("LSH candidate data are incomplete or unreadable. "
+                                "Retry the search and check the catalogue if the problem persists.")
+        file_ids = list(candidates)
+        with _profile_stage(profile, 'ranking.compare_many'):
+            scores = compare_many(reference, [candidates[file_id] for file_id in file_ids], allow_rotation)
+        ranked = list(zip(file_ids, scores))
     with _profile_stage(profile, 'ranking.sort_and_limit'):
         ranked.sort(key=lambda value: (value[1].rmse, -value[1].cosine, value[0]))
-    return CatalogueSearch(candidates_examined=len(candidates), results=ranked[:result_limit])
+    return CatalogueSearch(candidates_examined=len(file_ids), results=ranked[:result_limit])
 
 
 def _main() -> None:

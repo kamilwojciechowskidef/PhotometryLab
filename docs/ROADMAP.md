@@ -1,5 +1,7 @@
 # Plan rozwoju PhotometryLab
 
+19 grudnia 2026. Dodano opcjonalny prototyp mmap do dok?adnego rankingu z macierzy fotometrycznych `float64` 36?19. Pilota? obejmuje wy??cznie pule utrwalone w benchmarkach; kompletno?? ca?ego katalogu, osi?gni?cie cel?w wydajno?ci i zgoda na indeks pe?ny pozostaj? wymagane. Szczeg??y: [raport prototypu](NUMERIC_SEARCH_ENGINE_PILOT_2026-12-19.md).
+
 Aktualny harmonogram projektu i badań do 27 grudnia 2026 znajduje się w [planie ML](ML_ROADMAP.md); starsze daty i zadania poniżej są historyczne.
 
 16 grudnia 2026. Przygotowano zmiany kontroli kompletności LSH i Fourier oraz obliczeń obrotów. Niezależny audyt syntetyczny i [pełny pomiar](PERFORMANCE.md#audyt-wyszukiwania-16122026) na tych samych 20 zapytaniach Fourier i 5 LSH pozostają otwarte; po zakończeniu odtwarzania porównać pule, top 50 i p95.
