@@ -96,3 +96,7 @@ Po zmianie fragmentów AppTest z wymuszonym read-only PostgreSQL i dwoma rzeczyw
 
 Pilot macierzy można odtworzyć z dwóch wyników wyszukiwania bez tworzenia katalogu: `python scripts/benchmark_photometry_mmap.py --env-file .env --search-results <fourier-results.json> <lsh-results.json> --per-set 128 --output <new-empty-directory>`. Skrypt wymusza `default_transaction_read_only=on`, odrzuca istniejący katalog wyjściowy i weryfikuje pełną macierz oraz digest cech przed zapisaniem manifestu.
 
+### Ostatni czysty przebieg
+
+Po pełnej regresji runner wykonał świeże operacje na checkoutcie `67a7ca7` (worktree czyste, PostgreSQL read-only), na tych samych identyfikatorach. Fourier: mediana pełnej operacji 5,855 s, p95 7,711 s, maksimum 8,010 s, RSS 640 MB. LSH: mediana 4,745 s, p95/maksimum 11,451 s, RSS 904 MB (pięć zapytań, więc p95 jest maksimum). Pule, digesty cech i top-50 zgadzały się z wcześniejszym przebiegiem dla 20/20 Fourier i 5/5 LSH. Czasy mocno różniły się między seriami, bez potwierdzonej przyczyny; najnowsza seria nie spełnia celów Fourier <3 s ani LSH <5 s. Poprzednie szybsze wyniki A/B nie są podstawą do deklarowania osiągnięcia celów.
+
