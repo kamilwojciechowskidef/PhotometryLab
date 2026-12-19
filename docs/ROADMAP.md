@@ -188,4 +188,6 @@ Docker Compose / Cloudflare Access: [deployment readiness](DOCKER_DEMONSTRATION.
 
 Cloudflare: przygotowano [instrukcję Access i odbioru zewnętrznego](CLOUDFLARE_DEPLOYMENT.md), przypięto obraz cloudflared po digestcie oraz ograniczono liczbę uploadów i równoległych wyszukiwań w trybie demo. Publiczny start pozostaje zablokowany do konfiguracji konta i osobnej zgody użytkownika.
 
+Bezpłatny wariant preferowany: [Funnel + Caddy](TAILSCALE_FUNNEL_DEPLOYMENT.md). Lokalne testy uwierzytelniania wszystkich zasobów, WebSocket i dwóch kont przeszły. Publicznego Funnel nie aktywowano; wymagane końcowe konta, potwierdzenie praw do danych i zgoda. Cloudflare zachowano opcjonalnie.
+
 Odbiór Docker: budowa Linux, healthcheck, testy Edge 2/5 sesji i zgodność predykcji Windows/Linux przeszły. Regresja: 438 passed, 8 skipped. Szczegóły: [wyniki Docker](DOCKER_DEMONSTRATION.md).

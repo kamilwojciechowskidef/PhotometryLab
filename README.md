@@ -318,3 +318,5 @@ Technical documentation supports format implementation but does not replace obta
 Docker Compose / Cloudflare Access: [deployment readiness](docs/DOCKER_DEMONSTRATION.md).
 
 Udostępnienie promotorowi: [named Tunnel, Access i testy zewnętrzne](docs/CLOUDFLARE_DEPLOYMENT.md). Tunel jest domyślnie wyłączony; start wymaga skonfigurowanego Access, potwierdzenia praw do danych oraz osobnej zgody.
+
+Preferowany wariant bez zakupu domeny: [Tailscale Funnel + Caddy Basic Auth](docs/TAILSCALE_FUNNEL_DEPLOYMENT.md), z HTTPS w `ts.net` i logowaniem chroniącym także zasoby/WebSocket. Publiczny start wymaga końcowego odbioru i zgody; Cloudflare pozostaje alternatywą.

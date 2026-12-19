@@ -48,6 +48,8 @@ W dwóch niezależnych kontekstach przeglądarki (np. normalnym i incognito) za�
 
 ## Cloudflare Tunnel + Access — dopiero po osobnej akceptacji
 
+Aktualnie preferowany wariant bez domeny i płatnych usług: [Tailscale Funnel + Caddy](TAILSCALE_FUNNEL_DEPLOYMENT.md). Poniższy profil Cloudflare pozostaje opcjonalną alternatywą i nie jest uruchamiany razem z Funnel.
+
 Aktualna szczegółowa procedura panelu, lista warunków zgody i testy sieci zewnętrznej: [Cloudflare deployment](CLOUDFLARE_DEPLOYMENT.md). W Compose obraz cloudflared jest przypięty digestem i został sprawdzony bez uruchamiania tunelu. Kontenery używają rotacji logów; tryb demo ogranicza analizowane uploady do 5 plików po 5 000 000 B i dopuszcza jedno wyszukiwanie katalogowe naraz w procesie.
 
 W Cloudflare Zero Trust utwórz aplikację Access dla docelowej domeny, politykę Allow z jawną listą adresów e-mail promotora/operatora i domyślną odmową dla pozostałych. Włącz uwierzytelnianie OTP lub uzgodniony IdP. Nie twórz polityki Bypass. Ustaw krótki czas sesji. Skonfiguruj named Tunnel z public hostname kierującym na `http://app:8501`; WebSocket musi działać. Zapisz token w prywatnym pliku wskazanym przez `TUNNEL_TOKEN_SECRET`. Sprawdź dostępność i digest obrazu cloudflared przed uruchomieniem; przypięty tag nie został lokalnie pobrany ani sprawdzony.
