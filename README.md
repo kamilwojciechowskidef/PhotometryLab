@@ -10,6 +10,8 @@ Runner `scripts/performance_search.py` ma opcjonalne `--profile-stages` i `--pro
 
 Interakcje katalogu mają fragmenty i ograniczony cache sesji; odbiór Playwright z 20.12.2026 potwierdził ciepłe zaznaczanie poniżej 0,5 s i ponowny wybór producenta poniżej 2 s. Pierwsze odczyty pozostają zakresem etapu 2. [Pomiary i ograniczenia](docs/PERFORMANCE.md#interakcje-katalogu--etap-1-20122026).
 
+Etap 2: rzeczywiste plany wskazują skan JSONB przed LIMIT; [projekt indeksu 009](docs/CATALOGUE_FIRST_PAGE_STAGE2_2026-12-20.md) wymaga osobnej zgody i nie został wdrożony. Architektura etapu 1 pozostaje bez zmian.
+
 **Status badań:** Fourier-PCA-32 z dokładnym rankingiem jest zamrożonym kandydatem wyszukiwania dla lokalnej aplikacji badawczej; nie potwierdza zamienności produktów i nie jest certyfikowanym doborem opraw. Przykłady z `pca32-v5` opisują historyczny eksperyment z ryzykiem przecieku podobnych kształtów po obrocie; są dostępne wyłącznie w archiwum.
 
 Indeks źródłowy PCA-16 użyty przez badany Fourier-PCA-32 może być ładowany w obecnym kodzie tylko na podstawie ściśle ograniczonego, sprawdzonego dopuszczenia wersji. Jego identyfikator, sumy i ograniczenia opisuje [audyt techniczny](docs/ML_TECHNICAL_AUDIT_20261209.md).

@@ -267,3 +267,8 @@ nie wykorzystano go jako dowodu zgodności całego katalogu.
 nowego producenta nadal przekracza 2 s (3,116 / 12,527 s). Cache nie zastępuje
 szybkiego wyszukania pierwszej strony po producencie w JSONB. Przyspieszenie
 tego odczytu wymaga osobnego etapu; nie zmieniano teraz indeksów SQL.
+
+Etap 2 (20.12.2026): EXPLAIN (ANALYZE, BUFFERS) pięciu producentów i A/B
+bez DDL potwierdziły koszt skanu JSONB w kolejności PK. Przygotowano wyłącznie
+projekt indeksu 009 (wyrażenie producenta, file_id); nie wdrożono go.
+[Plany, czasy, koszty i warunki osobnej zgody](CATALOGUE_FIRST_PAGE_STAGE2_2026-12-20.md).
