@@ -34,6 +34,8 @@ from photolab.parsers import PhotometryError, load_photometry
 from photolab.quality import assess_quality, rejected_file_report
 from photolab.product_labels import product_label
 from photolab.catalogue_controls import (BRAND_LIMIT, MAX_COMPARISON_FILES, add_to_comparison,
+                                         CatalogueCache, get_page, selection_identity,
+                                         update_pending_selection,
                                          catalogue_cache_revision, get_brands, get_count,
                                          invalidate_catalogue_cache, select_page)
 from photolab.ui_cache import session_table_payload
@@ -81,6 +83,84 @@ def _catalogue_session_read(namespace, url, key_parts, reader, maxsize=8):
     )
     _catalogue_revision_for_render[url] = revision
     return value, revision
+
+
+def _browser_cache():
+    return session_state.setdefault('_catalogue_browser_cache', CatalogueCache())
+
+
+def _commit_catalogue_selection(url, ids):
+    identity = selection_identity(url)
+    if selection_identity(database_url()) != identity:
+        raise ValueError('The catalogue database changed. Refresh the catalogue first.')
+    if (selected_catalogue and
+            session_state.get('_comparison_database', identity) != identity):
+        raise ValueError('Clear the comparison set before changing its database.')
+    if not ids:
+        raise ValueError('Choose at least one saved luminaire first.')
+    new_ids = list(dict.fromkeys(key for key in ids if key not in selected_catalogue))
+    if not new_ids:
+        return 0
+    fresh, _ = read_with_catalogue_revision(
+        url, lambda: list_catalogue(url, file_ids=new_ids, limit=MAX_COMPARISON_FILES))
+    added = add_to_comparison(selected_catalogue, new_ids,
+                              {row['file_id']: row for row in fresh})
+    session_state['_comparison_database'] = identity
+    session_state['select_catalogue_reference'] = new_ids[0]
+    return added
+
+
+@_fragment
+def _render_catalogue_selection(namespace, url, rows, *, sidebar=False):
+    """Edit a displayed snapshot without SQL or rerunning the browser/analysis.
+
+    Draft IDs survive filters/pages. Applying new IDs re-reads their current
+    metadata before the full app loads and quality-checks their photometry.
+    """
+    choices = {row['file_id']: row for row in rows}
+    identity = selection_identity(url)
+    draft_key = f'_{namespace}_catalogue_draft'
+    draft = session_state.setdefault(draft_key, {})
+    binding_key = draft_key + '_database'
+    if session_state.get(binding_key) != identity:
+        draft.clear()
+        session_state[binding_key] = identity
+    widget_key = namespace + '_select_page'
+    session_state[widget_key] = [file_id for file_id in choices if file_id in draft]
+    error_key = draft_key + '_error'
+
+    def remember():
+        try:
+            update_pending_selection(draft, session_state[widget_key], choices,
+                                     selected_catalogue)
+        except ValueError as error:
+            session_state[widget_key] = [key for key in choices if key in draft]
+            session_state[error_key] = str(error)
+
+    def label(file_id):
+        row = choices[file_id]
+        name = row.get('catalogue_number') or row['model'] or 'Unavailable'
+        return (f"{row['manufacturer']} · {name} · #{file_id}" if sidebar else
+                f"#{file_id} · {row['manufacturer']} · {name}")
+
+    st.multiselect('Choose saved luminaires on this page' if sidebar else
+                   'Choose saved luminaires on this catalogue page', list(choices),
+                   key=widget_key, format_func=label, on_change=remember)
+    if session_state.get(error_key):
+        st.warning(session_state.pop(error_key))
+    if st.button('Add selected to comparison' if sidebar else
+                 'Add selected catalogue files to comparison',
+                 key='add_catalogue_selection' if sidebar else 'main_add_catalogue'):
+        try:
+            added = _commit_catalogue_selection(url, list(draft))
+            if added:
+                draft.clear()
+                session_state['main_catalogue_message'] = f'{added} saved file(s) added to the comparison set.'
+                st.rerun(scope='app')
+            else:
+                st.success('0 saved file(s) added to the comparison set.')
+        except (DatabaseError, ValueError) as error:
+            st.warning(str(error))
 
 st.set_page_config(page_title="PhotometryLab | Photometric Analysis", page_icon="💡", layout="wide")
 session_state = getattr(st, 'session_state', {})
@@ -154,13 +234,16 @@ for name, content in payload.items():
 while len(parse_cache) > 16:
     parse_cache.popitem(last=False)
 
-with st.sidebar:
-    selected_catalogue = session_state.setdefault('selected_catalogue_files', {})
+selected_catalogue = session_state.setdefault('selected_catalogue_files', {})
+
+@_fragment
+def _render_sidebar_catalogue():
     browse_catalogue = st.checkbox("Browse saved catalogue", value=False, key="browse_catalogue")
     if browse_catalogue:
         try:
             if st.button('Refresh catalogue', key='refresh_catalogue'):
                 invalidate_catalogue_cache()
+                session_state.pop('_sidebar_catalogue_draft', None)
             catalogue_url = database_url()
             brand_search = st.text_input("Find manufacturer", key="sidebar_brand_search")
             brands = get_brands(catalogue_url, brand_search)
@@ -169,28 +252,17 @@ with st.sidebar:
             manufacturer_filter = st.selectbox("Manufacturer", [None, *brands], key='sidebar_brand',
                 format_func=lambda brand: brand if brand is not None else 'All manufacturers')
             model_filter = st.text_input("Catalogue number or model contains", key='sidebar_model')
-            total = get_count(catalogue_url, manufacturer_filter or '', model_filter)
+            total = get_count(catalogue_url, manufacturer_filter or '', model_filter, cache=_browser_cache())
             st.caption(f'{total:,} matching photometry file(s).')
             page = select_page(st, total, key=f'sidebar_page_{manufacturer_filter}_{model_filter}')
-            catalogue_rows = list_catalogue(catalogue_url, manufacturer=manufacturer_filter or '',
-                                           manufacturer_exact=bool(manufacturer_filter), model=model_filter,
-                                           offset=(int(page) - 1) * 50)
+            catalogue_rows, _ = get_page(catalogue_url, manufacturer_filter or '',
+                                         model_filter, offset=(int(page) - 1) * 50,
+                                         cache=_browser_cache())
             if not catalogue_rows:
                 st.info("No saved photometry on this page. Earlier metadata-only imports must be uploaded and saved again.")
             else:
-                choices = {row['file_id']: row for row in catalogue_rows}
-                selected_ids = st.multiselect(
-                    "Choose saved luminaires on this page", list(choices),
-                    key='sidebar_select_page',
-                    format_func=lambda file_id: f"{choices[file_id]['manufacturer']} · {choices[file_id].get('catalogue_number') or choices[file_id]['model'] or 'Unavailable'} · #{file_id}",
-                )
-                if st.button('Add selected to comparison', key='add_catalogue_selection'):
-                    try:
-                        added = add_to_comparison(selected_catalogue, selected_ids, choices)
-                        session_state['select_catalogue_reference'] = selected_ids[0]
-                        st.success(f'{added} saved file(s) added to the comparison set.')
-                    except ValueError as error:
-                        st.warning(str(error))
+                _render_catalogue_selection('sidebar', catalogue_url, catalogue_rows,
+                                            sidebar=True)
                 st.caption('Choose entries, then press Add selected. Saved choices persist when changing page or filters.')
                 st.caption('Older entries may show the source description in place of a catalogue number.')
                 with st.expander('Show current page table'):
@@ -208,15 +280,21 @@ with st.sidebar:
         if st.button('Clear saved comparison set', key='clear_catalogue_selection'):
             selected_catalogue.clear()
             session_state.pop('select_catalogue_reference', None)
+            st.rerun(scope='app')
 
     st.divider()
     if not DEMO_MODE and st.checkbox('Import and save ZIP files', value=False, key='open_bulk'):
         from photolab.bulk_ui import render_bulk_import
         render_bulk_import(APP_VERSION)
 
+with st.sidebar:
+    _render_sidebar_catalogue()
+
 if selected_catalogue:
     try:
         catalogue_url = database_url()
+        if session_state.get('_comparison_database', selection_identity(catalogue_url)) != selection_identity(catalogue_url):
+            raise DatabaseError('Clear the comparison set before changing its database.')
         selected_ids = tuple(selected_catalogue)
         def load_selected_items():
             loaded = load_stored_photometries(catalogue_url, list(selected_ids))
@@ -292,7 +370,8 @@ selected_item = items_by_filename.get(selected)
 selected_report = reports_by_filename.get(selected)
 ref = selected_item if any(item is selected_item for item in eligible) else None
 
-with t0:
+@_fragment
+def _render_main_catalogue():
     st.subheader('Saved photometry catalogue')
     st.caption('Choose a saved luminaire and add it to your set to use it in all analyses. No upload is required.')
     if not DEMO_MODE and st.checkbox('Show folder import progress', value=False, key='show_import_progress'):
@@ -306,7 +385,7 @@ with t0:
         if st.button('Remove selected from comparison', key='main_remove_catalogue'):
             if not remove_ids:
                 st.info('Choose one or more saved files to remove.')
-            else:
+            elif any(file_id in selected_catalogue for file_id in remove_ids):
                 for file_id in remove_ids:
                     selected_catalogue.pop(file_id, None)
                     if str(session_state.get('ref_file', '')).startswith(f'[DB {file_id}] '):
@@ -321,6 +400,7 @@ with t0:
             try:
                 if st.button('Refresh saved catalogue', key='main_refresh_catalogue'):
                     invalidate_catalogue_cache()
+                    session_state.pop('_main_catalogue_draft', None)
                 main_url = database_url()
                 main_brand_search = st.text_input('Find manufacturer in catalogue', key='main_brand_search')
                 main_brands = get_brands(main_url, main_brand_search)
@@ -331,12 +411,12 @@ with t0:
                 main_brand = st.selectbox('Catalogue manufacturer', [None, *main_brands],
                     key='main_catalogue_brand', format_func=lambda brand: brand if brand is not None else 'All manufacturers')
                 main_model = st.text_input('Catalogue number or model', key='main_catalogue_model')
-                main_total = get_count(main_url, main_brand or '', main_model)
+                main_total = get_count(main_url, main_brand or '', main_model, cache=_browser_cache())
                 st.caption(f'{main_total:,} matching photometry file(s).')
                 catalogue_page_main = select_page(st, main_total, key=f'main_page_{main_brand}_{main_model}')
-                main_rows = list_catalogue(main_url, manufacturer=main_brand or '',
-                                           manufacturer_exact=bool(main_brand), model=main_model,
-                                           limit=50, offset=(int(catalogue_page_main) - 1) * 50)
+                main_rows, _ = get_page(main_url, main_brand or '', main_model,
+                                        offset=(int(catalogue_page_main) - 1) * 50,
+                                        cache=_browser_cache())
                 if main_rows:
                     st.dataframe(pd.DataFrame([{
                         'ID': row['file_id'], 'Brand': row['manufacturer'],
@@ -344,18 +424,7 @@ with t0:
                         'Format': row['format'],
                     } for row in main_rows]), width='stretch', hide_index=True)
                     main_choices = {row['file_id']: row for row in main_rows}
-                    main_selected = st.multiselect('Choose saved luminaires on this catalogue page', list(main_choices),
-                        key=f'main_choose_{main_brand}_{main_model}_{catalogue_page_main}',
-                        format_func=lambda file_id: f"#{file_id} · {main_choices[file_id]['manufacturer']} · "
-                            f"{main_choices[file_id].get('catalogue_number') or main_choices[file_id]['model'] or 'Unavailable'}")
-                    if st.button('Add selected catalogue files to comparison', key='main_add_catalogue'):
-                        try:
-                            added = add_to_comparison(selected_catalogue, main_selected, main_choices)
-                            session_state['select_catalogue_reference'] = main_selected[0]
-                            session_state['main_catalogue_message'] = f'{added} saved file(s) added to the comparison set.'
-                            st.rerun()
-                        except ValueError as error:
-                            st.warning(str(error))
+                    _render_catalogue_selection('main', main_url, main_rows)
                     st.caption('Select up to 20 saved photometry files. Selection persists across pages and sidebar filters. '
                                'Only files that pass quality checks are available for comparison. '
                                'Each IES and LDT remains a separate entry.')
@@ -366,14 +435,13 @@ with t0:
                     st.caption(f"Original filename: {main_choices[main_file]['filename']}")
                     if st.button('Add this luminaire to analysis', key='main_add_displayed'):
                         try:
-                            added = add_to_comparison(selected_catalogue, [main_file], main_choices)
-                            session_state['select_catalogue_reference'] = main_file
-                            session_state['main_catalogue_message'] = (
-                                'Luminaire added to your analysis set.' if added else
-                                'Luminaire is already in your analysis set.'
-                            )
-                            st.rerun()
-                        except ValueError as error:
+                            added = _commit_catalogue_selection(main_url, [main_file])
+                            if not added:
+                                st.success('Luminaire is already in your analysis set.')
+                            if added:
+                                session_state['main_catalogue_message'] = 'Luminaire added to your analysis set.'
+                                st.rerun(scope='app')
+                        except (DatabaseError, ValueError) as error:
                             st.warning(str(error))
                     if st.checkbox('Show associated ZIP assets', key='catalogue_assets'):
                         from photolab.zip_products import list_related_bundles, load_bundle, preview_image
@@ -403,6 +471,9 @@ with t0:
                     st.info('No saved photometry matches these filters on this page.')
             except DatabaseError as error:
                 st.info(f'Catalogue unavailable: {error}')
+
+with t0:
+    _render_main_catalogue()
 
 @_fragment
 def _render_diagnostics_tab():

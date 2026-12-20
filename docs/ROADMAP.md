@@ -191,3 +191,5 @@ Cloudflare: przygotowano [instrukcję Access i odbioru zewnętrznego](CLOUDFLARE
 Bezpłatny wariant preferowany: [Funnel + Caddy](TAILSCALE_FUNNEL_DEPLOYMENT.md). Tailscale jest połączony, końcowe konta Caddy przygotowane, a test uwierzytelniania wszystkich zasobów, WebSocket i izolacji dwóch kont ma PASS. Publicznego Funnel nie aktywowano; pozostają potwierdzenie praw do danych, kontrola ekspozycji bazy/routera i zgoda. [Końcowe przygotowanie](FUNNEL_FINAL_PREPARATION.md) zawiera również autostart, uśpienie i instrukcję aktywacji. Cloudflare zachowano opcjonalnie.
 
 Odbiór Docker: budowa Linux, healthcheck, testy Edge 2/5 sesji i zgodność predykcji Windows/Linux przeszły. Regresja: 438 passed, 8 skipped. Szczegóły: [wyniki Docker](DOCKER_DEMONSTRATION.md).
+
+20.12.2026: etap 1 interakcji katalogu odebrany na przebudowanym obrazie Docker — fragmenty, cache sesji, liczności 008, zachowanie wyboru i izolacja dwóch sesji. Ciepłe cele spełnione; pierwszy odczyt producenta pozostaje etapem 2. Regresja: 470 passed, 8 skipped. [Wyniki](PERFORMANCE.md#interakcje-katalogu--etap-1-20122026).

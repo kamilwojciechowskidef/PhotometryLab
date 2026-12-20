@@ -16,6 +16,8 @@ def catalogue_statistics_without_database(monkeypatch):
     monkeypatch.setattr(controls, 'get_count', lambda *args, **kwargs: 100)
     monkeypatch.setattr(controls, 'get_brands', lambda *args, **kwargs: ('Example',))
     monkeypatch.setattr(database, 'catalogue_data_revision', lambda *args, **kwargs: 'test-revision')
+    monkeypatch.setattr(controls, 'catalogue_data_revision', lambda *a, **k: database.catalogue_data_revision(*a, **k))
+    monkeypatch.setattr(controls, 'list_catalogue', lambda *a, **k: database.list_catalogue(*a, **k))
 
 
 def open_main_catalogue(app):
@@ -27,28 +29,8 @@ def test_catalogue_comparison_with_same_filenames(monkeypatch, unavailable):
     from photolab.demo import make_ies
     from photolab.parsers import load_photometry
     import photolab.database as database
-    stub = ModuleType('streamlit')
-    noop = lambda *a, **k: None
-    errors, tables = [], []
-    for method in ['set_page_config', 'title', 'caption', 'write', 'header', 'divider',
-                   'warning', 'info', 'success', 'download_button', 'plotly_chart', 'subheader']:
-        setattr(stub, method, noop)
-    stub.error = errors.append
-    stub.dataframe = lambda data, **k: tables.append(data)
-    stub.sidebar = nullcontext()
-    stub.file_uploader = lambda *a, **k: []
-    stub.checkbox = lambda *a, **k: k.get('key') == 'browse_catalogue'
-    stub.button = lambda label, **k: label == 'Add selected to comparison'
-    stub.text_input = lambda *a, **k: ''
-    stub.number_input = lambda *a, **k: 1
-    stub.multiselect = lambda label, options, **k: options
-    stub.expander = lambda *a, **k: nullcontext()
-    stub.container = lambda *a, **k: nullcontext()
-    stub.tabs = lambda labels: [nullcontext() for _ in labels]
-    stub.columns = lambda count: [SimpleNamespace(metric=noop, subheader=noop, plotly_chart=noop) for _ in range(count)]
-    stub.selectbox = lambda label, options, **k: list(options)[0]
-    stub.slider = lambda *a, **k: k['value']
-    monkeypatch.setitem(sys.modules, 'streamlit', stub)
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
     monkeypatch.setattr(database, 'database_url', lambda: 'unused')
     def listing(*a, **k):
         if unavailable:
@@ -58,15 +40,19 @@ def test_catalogue_comparison_with_same_filenames(monkeypatch, unavailable):
     monkeypatch.setattr(database, 'list_catalogue', listing)
     monkeypatch.setattr(database, 'load_stored_photometries',
                         lambda url, ids: {i: load_photometry('same.ies', make_ies('Test', 'oval')) for i in ids})
-    runpy.run_path('app.py', run_name='__main__')
+    app = AppTest.from_file(Path(__file__).resolve().parents[1] / 'app.py').run(timeout=30)
+    app.checkbox(key='browse_catalogue').check().run(timeout=30)
     if unavailable:
-        assert errors == ['Catalogue unavailable']
+        assert [x.value for x in app.error] == ['Catalogue unavailable']
     else:
-        ranking = next(table for table in tables if 'Candidate' in table.columns)
+        app.multiselect(key='sidebar_select_page').set_value([1, 2]).run(timeout=30)
+        app.button(key='add_catalogue_selection').click().run(timeout=30)
+        ranking = next(frame.value for frame in app.dataframe if 'Candidate' in frame.value.columns)
         assert ranking['Candidate'].tolist() == ['[DB 2] same.ies']
         assert ranking['Brand'].tolist() == ['SYNTHETIC SAMPLES / NOT A MANUFACTURER']
         assert ranking['Catalogue number'].tolist() == ['Test']
-        assert not errors
+        assert not app.exception
+
 
 
 @pytest.mark.parametrize('include_rejected', [False, True])
@@ -276,7 +262,7 @@ def test_saved_selection_persists_between_pages_and_becomes_reference(monkeypatc
 
     monkeypatch.setattr(database, 'database_url', lambda: 'unused')
     def listing(url, *, offset=0, **kwargs):
-        number = 10 if offset == 0 else 20
+        number = kwargs['file_ids'][0] if kwargs.get('file_ids') else (10 if offset == 0 else 20)
         return [dict(file_id=number, filename=f'{number}.ies', manufacturer='Example',
                      model=f'Model {number}', catalogue_number=f'CAT-{number}',
                      format='IES', sha256=f'{number:064x}')]
@@ -483,7 +469,7 @@ def test_main_catalogue_adds_across_pages_and_removes_individual_file(monkeypatc
 
     monkeypatch.setattr(database, 'database_url', lambda: 'unused')
     def listing(url, *, offset=0, **kwargs):
-        number = 10 if offset == 0 else 20
+        number = kwargs['file_ids'][0] if kwargs.get('file_ids') else (10 if offset == 0 else 20)
         return [dict(file_id=number, filename=f'{number}.ies', manufacturer='Example',
                      model=f'Model {number}', catalogue_number=f'CAT-{number}',
                      format='IES', sha256=f'{number:064x}')]
@@ -499,7 +485,7 @@ def test_main_catalogue_adds_across_pages_and_removes_individual_file(monkeypatc
                                '3. Photometric diagnostics', '4. Comparison and ranking',
                                '5. ML exploration (experimental)']
     assert not any('File' in frame.value.columns for frame in app.dataframe)
-    choice = app.multiselect(key='main_choose_None__1')
+    choice = app.multiselect(key='main_select_page')
     choice.select(choice.options[0]).run(timeout=30)
     app.button(key='main_add_catalogue').click().run(timeout=30)
     assert list(app.session_state['selected_catalogue_files']) == [10]
@@ -507,7 +493,7 @@ def test_main_catalogue_adds_across_pages_and_removes_individual_file(monkeypatc
     quality = next(frame.value for frame in app.dataframe if 'Quality status' in frame.value.columns)
     assert quality['File'].tolist() == ['[DB 10] 10.ies']
     app.selectbox(key='main_page_None__1').select(2).run(timeout=30)
-    choice = app.multiselect(key='main_choose_None__2')
+    choice = app.multiselect(key='main_select_page')
     choice.select(choice.options[0]).run(timeout=30)
     app.button(key='main_add_catalogue').click().run(timeout=30)
     assert list(app.session_state['selected_catalogue_files']) == [10, 20]

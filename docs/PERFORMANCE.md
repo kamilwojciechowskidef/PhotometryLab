@@ -179,3 +179,91 @@ Pomiarów etapów nie można sumować ani przeliczać na p95 całej aplikacji. B
 ## Migracja 008 — wynik docelowego wdrożenia 19.12.2026
 
 Po zgodzie użytkownika wdrożono 008 na bazie docelowej: 46,62 s, `mismatches=0`. Pierwszy odczyt producentów API: 17,876→0,058 s; pierwsze otwarcie katalogu w Edge: 36,553→2,155 s. Ciepłe mediany: producenci 17,677→0,044 s, katalog 0,973→0,916 s. Szczegóły metody, ograniczenia i smoke: [odbiór migracji](MIGRATION_008_TARGET_ACCEPTANCE_2026-12-19.md). Wcześniejsze wyniki w tym dokumencie pozostają historyczne.
+
+## Interakcje katalogu — etap 1, 20.12.2026
+
+Punkt odniesienia: `56a6a23`, istniejący obraz Docker. Odbiór po zmianie:
+przebudowany obraz `sha256:4b4122093759181d5a0fea0209380d83bcc4d60245c4153a947f18403209ca7a`;
+zgodność bajtów trzech zmienionych modułów z checkoutem sprawdzana oddzielnie.
+Nie zmieniono schematu, indeksów SQL, modeli, metod fotometrycznych ani zabezpieczeń.
+
+Obie przeglądarki katalogu są fragmentami; zaznaczenia mają własny fragment.
+Zaznaczanie edytuje wyłącznie wyświetlony snapshot, bez SQL i ponownego
+renderowania analizy. Dopiero rzeczywiste dodanie/usunięcie opraw wywołuje
+pełny rerun. Powtórne dodanie istniejącej oprawy nie uruchamia analizy.
+Wybór roboczy pozostaje w sesji między filtrami i stronami; limit 20 opraw
+obejmuje unię wyboru roboczego i zestawu analizy. Jakość fotometrii nadal
+sprawdza dotychczasowa ścieżka ładowania i kwalifikacji do porównań.
+
+Cache stron/liczności jest prywatny dla sesji: do 16 wpisów i 8 MiB według
+rekurencyjnego rozmiaru obiektów Python. Klucze obejmują bazę, filtry,
+paginację, rewizję WAL i ręczną invalidację; usunięto minutowy klucz.
+Rewizję sprawdza się przy odczycie katalogu; zmiana podczas odczytu powoduje
+ponowną weryfikację, brak tokenu wyłącza reuse, błędy nie są buforowane.
+WAL pozostaje konserwatywnym tokenem klastra, nie gwarantowaną wersją danych.
+Kliknięcie zaznaczenia nie odpytuje bazy o aktualność już wyświetlonej strony.
+Filtracja/paginacja/odświeżenie ponownie sprawdzają rewizję; zastosowanie
+wyboru pobiera świeże metadane po ID przed odczytem fotometrii. Ręczne
+odświeżenie zeruje robocze zaznaczenia danego panelu. Zmiana źródła nie
+pozwala mieszać zestawów analizy z różnych baz.
+
+Liczniki 008 zastępują COUNT tylko dla niepustego, dokładnego producenta,
+bez filtra modelu i bez aktywnego RLS źródła/metadanych. Sumowanie obejmuje
+warianty wielkości liter zgodnie z PostgreSQL `lower`; pozostałe filtry
+i brak migracji zachowują poprzednie zapytanie. Tabela 008 nie obejmuje
+pustych producentów, dlatego nie zastępuje ogólnego COUNT.
+
+### Playwright przed/po — rzeczywista aplikacja Docker, port 8501
+
+Dwie syntetyczne fotometrie w analizie, załadowane ML i osiem reprezentantów,
+24 wykresy. Identyczni producenci, kolejność i viewport 1550×1000; po pięć
+zaznaczeń i pięć powrotów dla każdego producenta. Czas od zatwierdzenia
+opcji do zakończenia rerunu przez WebSocket i dwóch klatek przeglądarki;
+bez wpisywania filtra listy i bez profilera. Nie opróżniano cache systemowych.
+Pierwsze odczyty mają n=1 i nie oznaczają zimnego startu hosta. W trakcie
+zbierania baseline wykonywano też krótkie testy jednostkowe; maksima nie są
+czystym pomiarem zysku CPU. Odbiór po zmianie wykonano bez równoległego
+profilowania/regresji. Nie deklaruje się p95 na podstawie pięciu prób.
+
+| Interakcja | Przed: mediana / maksimum [s] | Po: mediana / maksimum [s] |
+|---|---:|---:|
+| Gotham — zaznaczanie, n=5 | 4,565 / 21,582 | 0,148 / 0,156 |
+| COOPER — zaznaczanie, n=5 | 13,541 / 23,226 | 0,150 / 0,165 |
+| Gotham — ponowny wybór, n=5 | 3,500 / 12,025 | 0,292 / 0,506 |
+| COOPER — ponowny wybór, n=5 | 22,088 / 25,928 | 0,280 / 0,281 |
+| Gotham — pierwszy wybór, n=1 | 38,140 | 3,116 |
+| COOPER — pierwszy wybór, n=1 | 23,611 | 12,527 |
+
+Po zmianie wszystkie mierzone interakcje katalogu były fragment rerunami;
+wysłano **0 komunikatów wykresów Plotly**, podczas gdy baseline wysyłał 24.
+Osobny instrumentowany AppTest w aktualnym kontenerze: pięć zaznaczeń,
+**0 SQL, 0 odczytów plików fotometrycznych, 0 pełnych rerunów oraz 0 wywołań
+sekcji ML/rankingu/diagnostyki**. AppTest odczytuje własny `app.py`; tego
+odczytu nie utożsamia się z fotometrią ani czasem przeglądarki.
+
+### Zgodność i regresja
+
+- PostgreSQL `REPEATABLE READ READ ONLY`: stare funkcje z `56a6a23` i nowe
+  zwróciły identyczne pełne wiersze, kolejność i digesty stron 1/2 (po 50)
+  Gotham i COOPER; liczności odpowiednio 202 268 i 78 738. Ogólny COUNT zgodny.
+- Testy obejmują brak metadanych 008, RLS, puste wartości, `%`, `_`, `\\`,
+  limit pamięci, źródło bazy, filtry/stronę, zmianę rewizji podczas odczytu,
+  awarię tokenu/odczytu, ręczną invalidację i atomowy limit 20.
+- Rzeczywiste dwa konteksty Playwright: zachowanie roboczego wyboru między
+  stronami i dodanie opraw z obu stron wyłącznie do jednej sesji — PASS.
+- Pełna regresja: **470 passed, 8 skipped**. Pominięte testy wymagają
+  zewnętrznej testowej konfiguracji PostgreSQL. Produkcyjnych zapisów nie
+  wykonywano; zmianę danych przy invalidacji symulowano w testach.
+
+Wyniki lokalne: `deploy/private/catalogue-stage1-{before,after}-20261220.json`,
+`catalogue-stage1-counters.jsonl`, `catalogue-stage1-equivalence-20261220.json`
+i `catalogue-stage1-isolation-20261220.json`. Sterownik pomiaru lokalnego:
+`.venv\Scripts\python.exe deploy/private/catalogue-stage1-acceptance.py --phase after`.
+Prywatne raporty/sterownik nie są dystrybuowane przez Git. Szeroki dodatkowy
+GROUP BY porównujący wszystkich producentów przekroczył limit 60 s;
+nie wykorzystano go jako dowodu zgodności całego katalogu.
+
+**Odbiór etapu 1: PASS dla ciepłych interakcji. Etap 2:** pierwszy odczyt
+nowego producenta nadal przekracza 2 s (3,116 / 12,527 s). Cache nie zastępuje
+szybkiego wyszukania pierwszej strony po producencie w JSONB. Przyspieszenie
+tego odczytu wymaga osobnego etapu; nie zmieniano teraz indeksów SQL.

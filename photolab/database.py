@@ -373,7 +373,7 @@ def list_sources(url: str, offset: int = 0) -> list[dict]:
 
 
 def list_catalogue(url: str, *, manufacturer: str = "", model: str = "", manufacturer_exact: bool = False,
-                   limit: int = 50, offset: int = 0) -> list[dict]:
+                   limit: int = 50, offset: int = 0, file_ids: Iterable[int] | None = None) -> list[dict]:
     """Read a bounded page of native photometry metadata, without its matrices."""
     if not 1 <= limit <= 100 or offset < 0:
         raise ValueError("Invalid catalogue page bounds.")
@@ -382,6 +382,9 @@ def list_catalogue(url: str, *, manufacturer: str = "", model: str = "", manufac
             with connection.cursor() as cursor:
                 conditions = []
                 parameters = []
+                if file_ids is not None:
+                    conditions.append('p.file_id = ANY(%s)')
+                    parameters.append(list(file_ids))
                 if manufacturer.strip():
                     conditions.append(
                         "lower(trim(coalesce(p.data->>'manufacturer', ''))) = lower(%s)"
@@ -493,6 +496,19 @@ def count_catalogue(url: str, *, manufacturer: str = '', model: str = '',
     try:
         with psycopg.connect(url, connect_timeout=5) as connection:
             with connection.cursor() as cursor:
+                # Only this exact, non-empty manufacturer filter is equivalent
+                # to summing 008's counts. Empty names are absent from 008 and
+                # model/substring filters still require the original query.
+                if manufacturer_exact and manufacturer.strip() and not model.strip():
+                    cursor.execute("""SELECT to_regclass('photolab.manufacturer_search_values'),
+                        row_security_active('photolab.photometries'),
+                        row_security_active(to_regclass('photolab.manufacturer_search_values'))""")
+                    relation, source_rls, metadata_rls = cursor.fetchone()
+                    if relation is not None and not source_rls and not metadata_rls:
+                        cursor.execute('''SELECT coalesce(sum(source_count), 0)
+                            FROM photolab.manufacturer_search_values
+                            WHERE lower(display_name) = lower(%s)''', (manufacturer.strip(),))
+                        return int(cursor.fetchone()[0])
                 # photometries.file_id is a foreign key to photometry_files.id, so
                 # the join contributes no filtering and only adds work to this count.
                 cursor.execute(f'SELECT count(*) FROM photolab.photometries p{where_clause}', tuple(parameters))

@@ -1,12 +1,14 @@
-"""Bounded page controls and short-lived in-process catalogue statistics."""
+"""Bounded catalogue controls and revision-checked, session-owned page caches."""
 from collections import OrderedDict
-from functools import lru_cache
+from hashlib import sha256
+from sys import getsizeof
 from threading import RLock
-from time import monotonic
 
 from .database import (DatabaseError, catalogue_data_revision, count_catalogue,
+                      list_catalogue,
                       list_catalogue_manufacturer_search_index,
                       list_catalogue_manufacturers, normalize_manufacturer_search)
+from .cache_control import cached_catalogue_read
 
 PAGE_SIZE = 50
 PAGES_PER_RANGE = 1000
@@ -39,10 +41,52 @@ def add_to_comparison(selection, selected_ids, choices):
     return len(new_ids)
 
 
-@lru_cache(maxsize=128)
-def _count(url, manufacturer, model, tick):
-    return count_catalogue(url, manufacturer=manufacturer, model=model,
-                           manufacturer_exact=bool(manufacturer))
+class CatalogueCache:
+    """Keep at most 16 metadata pages/counts and 8 MiB in one browser session.
+
+    Every *read* checks the database revision. Selecting IDs in the already
+    displayed page is a separate fragment, not another database read.
+    """
+
+    def __init__(self, max_entries=16, max_bytes=8 * 1024 * 1024):
+        self.entries = OrderedDict()
+        self.max_entries = max_entries
+        self.max_bytes = max_bytes
+
+    def read(self, url, key, reader):
+        value, revision = cached_catalogue_read(
+            self.entries, url, key, reader,
+            invalidation=catalogue_cache_revision(), maxsize=self.max_entries,
+            revision_reader=catalogue_data_revision,
+        )
+        while self.entries and _cache_size(self.entries) > self.max_bytes:
+            self.entries.popitem(last=False)
+        return value, revision
+
+
+def _cache_size(value):
+    size = getsizeof(value)
+    if isinstance(value, dict):
+        size += sum(_cache_size(k) + _cache_size(v) for k, v in value.items())
+    elif isinstance(value, (tuple, list)):
+        size += sum(_cache_size(v) for v in value)
+    return size
+
+
+def update_pending_selection(pending, selected_ids, choices, committed):
+    """Remember an unapplied selection across pages without changing analysis."""
+    if any(file_id not in choices for file_id in selected_ids):
+        raise ValueError('The catalogue page changed. Select the files again.')
+    updated = {key: value for key, value in pending.items() if key not in choices}
+    updated.update({key: dict(choices[key]) for key in selected_ids})
+    if len(set(updated) | set(committed)) > MAX_COMPARISON_FILES:
+        raise ValueError(f'Select at most {MAX_COMPARISON_FILES} saved photometry files for the local comparison.')
+    pending.clear()
+    pending.update(updated)
+
+
+def selection_identity(url):
+    return sha256(url.encode('utf-8')).hexdigest()
 
 
 def _group_brand_search_values(rows):
@@ -88,7 +132,6 @@ def _read_brand_index(url, revision):
 def invalidate_catalogue_cache():
     global _catalogue_cache_revision
     _catalogue_cache_revision += 1
-    _count.cache_clear()
     with _brand_index_lock:
         _brand_index_cache.clear()
 
@@ -97,8 +140,21 @@ def catalogue_cache_revision():
     return _catalogue_cache_revision
 
 
-def get_count(url, manufacturer='', model=''):
-    return _count(url, manufacturer, model, int(monotonic() // 60))
+def get_count(url, manufacturer='', model='', *, cache=None):
+    reader = lambda: count_catalogue(url, manufacturer=manufacturer, model=model,
+                                     manufacturer_exact=bool(manufacturer))
+    if cache is None:
+        return reader()
+    return cache.read(url, ('count', manufacturer, model), reader)[0]
+
+
+def get_page(url, manufacturer='', model='', *, offset=0, cache=None):
+    reader = lambda: list_catalogue(url, manufacturer=manufacturer, model=model,
+                                    manufacturer_exact=bool(manufacturer),
+                                    limit=PAGE_SIZE, offset=offset)
+    if cache is None:
+        return reader(), None
+    return cache.read(url, ('page', manufacturer, model, offset, PAGE_SIZE), reader)
 
 
 def get_brands(url, search=''):

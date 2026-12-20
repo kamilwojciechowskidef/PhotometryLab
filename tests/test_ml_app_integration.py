@@ -18,6 +18,7 @@ def test_streamlit_ml_panel_uses_saved_inference_and_keeps_quality_separate(monk
         dict(file_id=81, filename='catalogue.ies', manufacturer='Example', model='Lamp',
              catalogue_number='CAT-ML', format='IES', sha256='81'*32)])
     monkeypatch.setattr(database, 'load_stored_photometries', lambda url, ids: {81:item})
+    monkeypatch.setattr(controls, 'list_catalogue', lambda *a, **k: database.list_catalogue(*a, **k))
     monkeypatch.setattr(controls, 'get_count', lambda *a, **k: 1)
     monkeypatch.setattr(controls, 'get_brands', lambda *a, **k: ('Example',))
     bundle = {'cluster_manifest': {'model_version':'cluster-fixture'},
@@ -62,6 +63,7 @@ def test_streamlit_ml_panel_keeps_predictions_usable_when_models_are_missing(mon
         dict(file_id=81, filename='catalogue.ies', manufacturer='Example', model='Lamp',
              catalogue_number='CAT-ML', format='IES', sha256='81'*32)])
     monkeypatch.setattr(database, 'load_stored_photometries', lambda url, ids: {81:item})
+    monkeypatch.setattr(controls, 'list_catalogue', lambda *a, **k: database.list_catalogue(*a, **k))
     monkeypatch.setattr(controls, 'get_count', lambda *a, **k: 1)
     monkeypatch.setattr(controls, 'get_brands', lambda *a, **k: ('Example',))
     monkeypatch.setattr(deployment, 'load_bundle_cached',
