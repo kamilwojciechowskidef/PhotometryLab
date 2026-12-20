@@ -14,28 +14,43 @@
 
 | Port | Nasłuch Windows | Co potwierdzono |
 |---|---|---|
-| 5432 | `0.0.0.0` i `::` | PostgreSQL przyjmuje nasłuch na wszystkich interfejsach; nie dowodzi to osiągalności z Internetu. |
+| 5432 | wyłącznie `127.0.0.1` i `::1` | Po zatwierdzonej zmianie 20.12.2026 PostgreSQL nasłuchuje tylko na loopback; Docker zachowuje dostęp. |
 | 8501 | wyłącznie `127.0.0.1` | Surowa aplikacja nie jest publikowana na LAN/tailnet przez ten listener. |
 | 8080 | wyłącznie `127.0.0.1` | Lokalny proxy wymaga logowania; tylko ten adres może być celem Funnel. |
 
-Wszystkie profile Windows Firewall są włączone. Alternatywny odczyt `netsh advfirewall show allprofiles` potwierdził domyślne `BlockInbound,AllowOutbound`. `Get-NetFirewallPortFilter` nadal zwraca brak uprawnień. `netsh` pozwolił częściowo przejrzeć istniejące reguły: `Tailscale-In` dopuszcza ruch do lokalnych adresów tailnetu na profilach Domain/Private, a znaleziony zakres 8080–8082 jest przypisany innemu programowi, nie Caddy. Reguły aplikacji/pakietów i szerokie wyjątki Any wymagają pełnej oceny — filtrowane dopasowanie nie jest dowodem otwartego portu PostgreSQL.
+Administracyjny raport z 20.12.2026 obejmuje 180 włączonych reguł przychodzących i 66 potencjalnie pasujących reguł TCP/Any: 65 Allow i jeden Block. Wszystkie 66 ma `Inactive/CategoryDisabled`; nie potwierdza to egzekwowania ich akcji. Profile są włączone z domyślnym BlockInbound. Dwa wyjątki Tailscale-In obejmują dowolny port na adresach tailnetu; zakres 8080–8082 należy do Spotify. Reguła Block dotyczy konta sandbox, nie całej usługi PostgreSQL. Reguły programu/usługi i niepełne dane filtrów pakietów nie dowodzą globalnego dopuszczenia PostgreSQL. Zapory nie zmieniano.
 
-Nie znaleziono preferowanych globalnych adresów IPv4/IPv6 na interfejsach hosta. To nie jest kontrola publicznego adresu routera, NAT, UPnP ani test z zewnętrznej sieci. Żadnej reguły zapory, routera ani konfiguracji bazy nie zmieniono.
+Portproxy w raporcie nie ma wpisów. Odczyt WinNAT zakończony `Invalid class` nie pozwala potwierdzić braku mapowań. Użytkownik potwierdził CGNAT, wyłączone DMZ/przekierowania routera ARRIS TG6441B i brak globalnego IPv6. UPnP i poziomy zapory routera pozostają niezweryfikowane. CGNAT nie zastępuje ochrony LAN/tailnetu. Zamknięto również niezależną deweloperską instancję Python użytkownika.
+
+### Zatwierdzona zmiana PostgreSQL — 20.12.2026
+
+- Przed: `listen_addresses='*'`, nasłuch `0.0.0.0:5432` i `[::]:5432`. Brak innych klientów, przygotowanych transakcji i wykrytych importerów; oba kontenery healthy.
+- Zachowano oryginał `C:\Program Files\PostgreSQL\19\data\postgresql.conf.before-localhost-20261220-111629878`. SHA-256: `2d9d77edee5e1225c948f911c717095a484df4a9cae5dedf03262d49e59f7049`. Kopia ma ograniczone ACL katalogu danych; nie wykonano kopii danych bazy.
+- Zmieniono wyłącznie wartość `listen_addresses` na `localhost`, co potwierdzono porównaniem wszystkich bajtów. Nowy SHA-256 konfiguracji: `17456ea5ef92f90a9a846de7eb7b2ff994d0021d88eb33338c2a0c4aea387135`. Zachowano ACL oryginalnego pliku; HBA, role, schemat i dane pozostają bez zmian.
+- Zatrzymano i uruchomiono ponownie tylko wcześniej działające app/auth-gateway. PostgreSQL zrestartowany 20.12.2026 o 11:16:31 CET; nasłuch dokładnie `127.0.0.1` i `::1`, `pending_restart=false`, brak błędów w `pg_file_settings`.
+- Pierwsza próba została zatrzymana przez zbyt restrykcyjny warunek `pg_file_settings.applied=true` przed restartem. Wykonano automatyczne przywrócenie oryginalnych bajtów i działania usługi/kontenerów. Dla zmiany parametru startowego `applied=false` z `setting could not be applied` przed restartem jest oczekiwane; po korekcie kontroli druga próba przeszła. Zachowano oba raporty i obie kopie konfiguracji.
+- Docker → `host.docker.internal:5432` → PostgreSQL nadal używa loopback po obu stronach, baza `photolab_sql_restore`, rola `photolab_demo`. `default_transaction_read_only` i `transaction_read_only` są `on`; brak uprawnień DML/TRUNCATE/TRIGGER oraz kolumnowych INSERT/UPDATE do relacji `photolab`, brak CREATE schematu/bazy i flag administracyjnych. Istniejące uprawnienie TEMP pozostaje dostępne; nie oznacza ono prawa zapisu do trwałych tabel. Nie zmieniano grantów.
+- Próby TCP do adresów LAN/Tailscale IPv4/IPv6 z hosta oraz IPv4/IPv6 z kontenera nie zestawiły połączenia. Na hoście sprawdzono również adresy link-local. Nie jest to test z niezależnego urządzenia LAN/tailnetu.
+- Odbiór lokalny: oba kontenery healthy, HTTP/WebSocket dla końcowych kont PASS, anonimowe ścieżki i błędne logowanie odrzucone, dwie sesje odizolowane. W rzeczywistej przeglądarce potwierdzono upload IES/LDT, ranking/eksport, 16 wykresów, predykcje zapisanych modeli, LSH, Fourier, katalog oraz podgląd JSON i grafiki. Pierwszy zbiorczy smoke test przekroczył 180 s oczekiwania na Fourier; przyczyny timeoutu nie ustalano eksperymentami wydajnościowymi. Końcowa osobna kontrola Fourier/katalogu przeszła. Nie stwierdzono regresji wymagającej ponownego rollbacku. Testy trybu demo i jego limitów: 6 passed. Nie wykonywano pełnej regresji ani benchmarków w ramach tej zmiany konfiguracji.
+- Raporty odbioru: `deploy/private/funnel-security-after-localhost-20261220.json` (PASS), `docker-smoke-after-localhost-20261220.json` (częściowy zapis pierwszej próby) i `localhost-followup-smoke-20261220.json` (PASS). Odbiór sieciowy z innych urządzeń pozostaje PENDING; nie deklaruje się pełnego PASS ekspozycji.
+- Raporty lokalne, ignorowane przez Git: `deploy/private/postgresql-localhost-change-20261220.json`, wariant `-attempt1.json`, `postgresql-localhost-connectivity-20261220.json` oraz uzupełniony `postgresql-localhost-plan-20261220.md`.
+
+Rollback przy regresji: zatrzymać app/auth-gateway, przywrócić wskazaną kopię konfiguracji do `postgresql.conf`, zrestartować usługę `postgresql-x64-19`, uruchomić wcześniej działające kontenery i powtórzyć testy połączenia, healthcheck oraz uwierzytelniania. Wymaga administratora Windows. Przywraca to również szeroki nasłuch `*`; Funnel pozostawić wyłączony. Nie przywracać całego katalogu danych ani nie dodawać wyjątków zapory.
 
 ### Czynności administratora i operatora sieci — przed zaznaczeniem `databaseExposureChecked`
 
-1. Uruchom PowerShell jako administrator. Sprawdź efektywne reguły ActiveStore dla 5432, 8501 i 8080, zakresów portów oraz Any; uwzględnij filtry programu (`postgres.exe`, backend Docker), pakietu, usługi, profilu i zdalnych adresów. Włączona zapora i domyślne BlockInbound nie znoszą wyjątków Allow.
+1. Analizę istniejącego administracyjnego raportu wykonano powyżej; nie trzeba powtarzać pełnego audytu. Odbiór z niezależnych urządzeń pozostaje do wykonania: z LAN użyj adresu Wi-Fi hosta, a z uprawnionego urządzenia tailnetu — adresów Tailscale hosta. Dla każdego z portów 5432, 8501 i 8080 wynik ma być False:
 
 ```powershell
-Get-NetFirewallProfile -PolicyStore ActiveStore
-$rules = Get-NetFirewallRule -PolicyStore ActiveStore -Enabled True -Direction Inbound
-$rules | Get-NetFirewallPortFilter
-$rules | Get-NetFirewallApplicationFilter
-$rules | Get-NetFirewallAddressFilter
+# Uruchomić na INNYM urządzeniu LAN; podać aktualny adres hosta:
+5432,8501,8080 | ForEach-Object {
+    Test-NetConnection -ComputerName '<adres-LAN-hosta>' -Port $_ -InformationLevel Quiet
+}
+# Powtórzyć z urządzenia tailnetu dla adresów IPv4 i IPv6 hosta.
 ```
 
-2. Sprawdź także ewentualne przekierowania Windows: `netsh interface portproxy show all`. W panelu routera potwierdź brak WAN→host dla tych portów, DMZ/exposed host oraz mapowań UPnP/NAT-PMP; sprawdź reguły przychodzące IPv6. Potrzebne są uprawnienia do routera; agent nie ma dostępu do jego konfiguracji.
-3. Z LTE/innej sieci sprawdź TCP 5432, 8501 i 8080 do **własnego publicznego IPv4 routera** oraz ewentualnego globalnego IPv6 hosta. Nie używaj adresu `100.x` ani domeny Funnel jako zamiennika adresu originu. Oczekiwany brak połączenia. Jeśli host nie ma globalnego IPv6, odnotuj to i ponów kontrolę po zmianie adresacji. Nie wykonano takiego testu z tego hosta.
+2. W panelu routera sprawdź pozostałe niewiadome: UPnP wraz z listą mapowań, NAT-PMP/PCP, jeśli obsługiwane, poziom zapory i administrację od WAN. Potrzebne są uprawnienia operatora routera. Nie otwieraj portów dla Funnel.
+3. Przy CGNAT współdzielony publiczny IPv4 operatora nie identyfikuje tego hosta: negatywny test LTE nie potwierdza jego zapory. Bez własnego przypisanego publicznego IPv4 test originu WAN jest niemiarodajny; przy braku globalnego IPv6 test IPv6 nie dotyczy. Nie skanuj cudzych adresów. Ponów kontrolę po zmianie adresacji. Po zatwierdzonym starcie Funnel wykonaj z LTE testy HTTPS/WSS domeny ts.net, które oceniają bramę, nie ekspozycję portów originu.
 4. Jeśli audyt wykaże nadmierne wyjątki, zaproponuj konkretne zawężenie, uzyskaj zgodę i dopiero wtedy edytuj reguły. Zachowaj niezbędny dostęp Docker→PostgreSQL. Nie dodawaj szerokiego Allow Any i nie wyłączaj zapory. Zmiany zapory/portproxy wymagają administratora; zmiany routera — jego operatora. Nie są autoryzowane przez samą tę instrukcję.
 
 ## Autostart i uśpienie — wymagane decyzje użytkownika
