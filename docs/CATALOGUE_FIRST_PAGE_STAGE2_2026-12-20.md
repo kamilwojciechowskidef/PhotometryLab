@@ -1,5 +1,9 @@
 # Pierwsza strona katalogu — etap 2, 20.12.2026
 
+Aktualizacja 21.12: [pilotaż 009 na istniejącej bazie izolowanej](CATALOGUE_INDEX_009_PILOT_2026-12-21.md)
+zakończył się PASS wraz z rollbackiem. Poniżej historyczna diagnoza i projekt;
+na bazie docelowej nadal nie wdrożono 009.
+
 **Rekomendacja: jeden indeks B-tree (dokładne wyrażenie producenta, file_id).**
 To projekt 009 do osobnej akceptacji. Nie wykonano DDL, zapisów danych,
 backupu ani zmian kodu aplikacji, architektury etapu 1, modeli lub UI.

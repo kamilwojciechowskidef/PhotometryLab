@@ -272,3 +272,10 @@ Etap 2 (20.12.2026): EXPLAIN (ANALYZE, BUFFERS) pięciu producentów i A/B
 bez DDL potwierdziły koszt skanu JSONB w kolejności PK. Przygotowano wyłącznie
 projekt indeksu 009 (wyrażenie producenta, file_id); nie wdrożono go.
 [Plany, czasy, koszty i warunki osobnej zgody](CATALOGUE_FIRST_PAGE_STAGE2_2026-12-20.md).
+
+21.12.2026: [pilotaż indeksu 009](CATALOGUE_INDEX_009_PILOT_2026-12-21.md)
+na istniejącej bazie izolowanej: budowa 12,448 s, 82,844 MiB, WAL w oknie
+75,046 MiB; SQL pięciu producentów 0,709–7,477 ms mediany (maksimum
+10,770 ms, po 5 prób). Zgodność 19 przypadków i pełnego strumienia katalogu
+oraz rollback: PASS. Regresja 475 passed, 8 skipped. Indeks usunięto po próbie;
+wdrożenie docelowe wymaga osobnej zgody, a czas UI osobnego odbioru.

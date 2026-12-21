@@ -326,3 +326,7 @@ Udostępnienie promotorowi: [named Tunnel, Access i testy zewnętrzne](docs/CLOU
 Preferowany wariant bez zakupu domeny: [Tailscale Funnel + Caddy Basic Auth](docs/TAILSCALE_FUNNEL_DEPLOYMENT.md), z HTTPS w `ts.net` i logowaniem chroniącym także zasoby/WebSocket. Publiczny start wymaga końcowego odbioru i zgody; Cloudflare pozostaje alternatywą.
 
 Końcowe konta i lokalny odbiór są przygotowane. [Wyniki, autostart, kontrola zapory i aktywacja przez użytkownika](docs/FUNNEL_FINAL_PREPARATION.md). Funnel nadal pozostaje wyłączony.
+
+Katalog: [pilotaż indeksu 009 i rollback](docs/CATALOGUE_INDEX_009_PILOT_2026-12-21.md)
+na bazie izolowanej zakończono PASS. SQL pierwszej strony <0,3 s dla pięciu
+producentów; wdrożenie docelowe nadal wymaga osobnej zgody.

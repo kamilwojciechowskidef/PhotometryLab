@@ -195,3 +195,7 @@ Odbiór Docker: budowa Linux, healthcheck, testy Edge 2/5 sesji i zgodność pre
 20.12.2026: etap 1 interakcji katalogu odebrany na przebudowanym obrazie Docker — fragmenty, cache sesji, liczności 008, zachowanie wyboru i izolacja dwóch sesji. Ciepłe cele spełnione; pierwszy odczyt producenta pozostaje etapem 2. Regresja: 470 passed, 8 skipped. [Wyniki](PERFORMANCE.md#interakcje-katalogu--etap-1-20122026).
 
 Etap 2: [EXPLAIN/A-B i projekt 009](CATALOGUE_FIRST_PAGE_STAGE2_2026-12-20.md). Zalecany jeden B-tree (dokładny producent, file_id); brak wdrożenia DDL i brak zmian aplikacji. Cel pierwszego odczytu ≤2 s pozostaje do weryfikacji po osobno zatwierdzonej budowie. Regresja: 475 passed, 8 skipped.
+
+21.12.2026: [pilotaż 009 i rollback](CATALOGUE_INDEX_009_PILOT_2026-12-21.md)
+na istniejącej bazie testowej PASS; cel SQL <0,3 s spełniony. GO do wdrożenia
+docelowego po osobnej zgodzie; produkcja bez 009, odbiór UI pozostaje otwarty.
