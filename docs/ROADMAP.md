@@ -208,3 +208,9 @@ wyjaśnienia błędu delta path i pełnego ponownego odbioru UI.
 [Etap 2D](CATALOGUE_DELTA_PATH_STAGE2D_2026-12-21.md): pełna sekwencja bez 009
 z bezpośrednim wyborem TRILUX nie wywołała pageerror. Brak spekulacyjnej
 zmiany fragmentów; przygotowano plan izolowanego odtworzenia z 009.
+
+[Etap 2E](CATALOGUE_DELTA_PATH_STAGE2E_2026-12-21.md): zatwierdzony eksperyment
+na istniejącej bazie testowej, 54 interakcje z 009 — PASS obserwowanej
+stabilności, bez reprodukcji i bez spekulacyjnej naprawy. Pięć zaznaczeń
+z licznikami: zero SQL/odczytów/ML/Plotly. Instancję 8502 usunięto,
+009 i tymczasowe granty cofnięto; cel pozostał bez zmian.

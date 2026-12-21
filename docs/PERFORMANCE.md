@@ -295,3 +295,13 @@ pełna sekwencja do wyboru TRILUX zakończyła 11 interakcji bez pageerror,
 pustego ekranu, pełnego rerunu i ponownego Plotly. Nie jest to odbiór ≥50
 interakcji. Kod aplikacji pozostawiono bez zmian zgodnie z warunkiem zadania;
 dalsze odtworzenie z indeksem zaplanowano tylko na istniejącej bazie testowej.
+
+[Izolowany etap 2E](CATALOGUE_DELTA_PATH_STAGE2E_2026-12-21.md): 54 kolejne
+interakcje jednej sesji z 009 i aktywnymi ML/rankingiem oraz izolacja drugiej
+sesji — PASS obserwowanej stabilności, zero pageerror/pustych ekranów.
+Pierwszy producent mediana/maksimum 0,878/1,145 s (n=5), ponowny
+0,351/0,569 s (n=16), zaznaczenie 0,145/0,146 s (n=3). Osobne pięć
+zaznaczeń profilowanych: zero SQL, odczytów źródeł/fotometrii, ML i Plotly.
+Filtr modelu nadal 2,899 s maksimum. Kod bez zmian; przyczyny nie ustalono
+i nie deklaruje się naprawy. Testową instancję, 009 i granty wycofano.
+Regresja: 475 passed, 8 skipped.

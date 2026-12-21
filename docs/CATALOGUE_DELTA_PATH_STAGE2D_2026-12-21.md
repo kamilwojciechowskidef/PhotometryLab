@@ -1,5 +1,9 @@
 # Streamlit delta path — diagnostyka 2D, 21.12.2026
 
+Kontynuacja po zgodzie: [izolowany etap 2E](CATALOGUE_DELTA_PATH_STAGE2E_2026-12-21.md)
+zakończył się PASS obserwowanej stabilności (54 interakcje), bez reprodukcji
+i bez zmian aplikacji. Testowy indeks, instancję i granty wycofano.
+
 **Błąd nieodtworzony bez 009. Przyczyna niepotwierdzona; kod aplikacji bez
 zmian.** Obowiązuje warunek użytkownika: „Jeżeli nie uda się odtworzyć błędu
 bez 009, nie wprowadzaj spekulacyjnych zmian. Przygotuj plan izolowanego

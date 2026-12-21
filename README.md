@@ -14,6 +14,8 @@ Etap 2: rzeczywiste plany wskazują skan JSONB przed LIMIT. [Wdrożenie 009 i od
 
 [Diagnostyka 2D](docs/CATALOGUE_DELTA_PATH_STAGE2D_2026-12-21.md) nie odtworzyła awarii bez 009. Zgodnie z warunkiem zadania kod pozostawiono bez zmian; przygotowano plan odtworzenia na istniejącej bazie izolowanej, wymagający osobnej zgody.
 
+[Izolowany etap 2E](docs/CATALOGUE_DELTA_PATH_STAGE2E_2026-12-21.md): 54 interakcje z testowym 009, ML/rankingiem i izolacją sesji — PASS obserwowanej stabilności. Błędu nie odtworzono ani nie uznano za naprawiony; testowe DDL, instancję i granty wycofano. Instancja 8501 i baza docelowa bez zmian.
+
 **Status badań:** Fourier-PCA-32 z dokładnym rankingiem jest zamrożonym kandydatem wyszukiwania dla lokalnej aplikacji badawczej; nie potwierdza zamienności produktów i nie jest certyfikowanym doborem opraw. Przykłady z `pca32-v5` opisują historyczny eksperyment z ryzykiem przecieku podobnych kształtów po obrocie; są dostępne wyłącznie w archiwum.
 
 Indeks źródłowy PCA-16 użyty przez badany Fourier-PCA-32 może być ładowany w obecnym kodzie tylko na podstawie ściśle ograniczonego, sprawdzonego dopuszczenia wersji. Jego identyfikator, sumy i ograniczenia opisuje [audyt techniczny](docs/ML_TECHNICAL_AUDIT_20261209.md).
