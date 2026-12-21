@@ -11,6 +11,77 @@ BACKGROUND = '#0e1117'
 TEXT = '#f8fafc'
 GRID = '#475569'
 
+_VIEW_VERSION = 'diagnostic-presentation-1'
+_VIEW_CONFIG = dict(displaylogo=False, toImageButtonOptions=dict(format='png', scale=2))
+
+
+def _diagnostic_presentation(figure):
+    """Style diagnostic views without changing shared comparison builders/data.
+
+    Unset fixed dark colours so Streamlit supplies the user's current theme.
+    The same cached figure can therefore follow a client-side theme change.
+    """
+    grid = 'rgba(128,128,128,0.28)'
+    figure.update_layout(
+        template='none', paper_bgcolor=None, plot_bgcolor=None,
+        font=dict(color=None, size=14),
+        title=dict(x=0.02, xanchor='left', font=dict(size=18, color=None)),
+        legend=dict(orientation='h', x=0.5, xanchor='center', y=1.02,
+                    yanchor='bottom', font=dict(size=14, color=None)),
+        # Retain the original Cartesian plotting area (total vertical margin
+        # 160 px and horizontal margin 110 px). Plotly's marker padding can
+        # otherwise subtly change autoranges when the plotting area changes.
+        margin=dict(t=88, b=72, l=65, r=45, pad=0),
+    )
+    for update in (figure.update_xaxes, figure.update_yaxes):
+        update(color=None, tickfont=dict(size=13, color=None),
+               title_font=dict(size=16, color=None), title_standoff=15,
+               gridcolor=grid, zerolinecolor=grid, automargin=False)
+    figure.update_annotations(font_color=None, font_size=12)
+    palette = dict(zip(COLORS, ('#0072b2', '#d55e00')))
+    neutral = {'#f8fafc', '#d1d5db', '#e2e8f0'}
+    for trace in figure.data:
+        for attribute in ('line', 'marker'):
+            obj = getattr(trace, attribute, None)
+            color = getattr(obj, 'color', None)
+            if isinstance(color, str) and color in palette:
+                obj.color = palette[color]
+            elif isinstance(color, str) and color in neutral:
+                obj.color = '#64748b'
+        if trace.name in ('C0-C180', 'C90-C270'):
+            trace.name = trace.name.replace('-', '° / ') + '°'
+        elif trace.name in ('C0', 'C90'):
+            trace.name += '°'
+        if getattr(trace, 'fillcolor', None) == 'rgba(220,225,230,0.27)':
+            trace.fillcolor = 'rgba(100,116,139,0.14)'
+    for shape in figure.layout.shapes:
+        if shape.line.color in neutral:
+            shape.line.color = '#64748b'
+        if shape.fillcolor == 'rgba(255,255,255,0.07)':
+            shape.fillcolor = 'rgba(100,116,139,0.12)'
+    if any(trace.type == 'scatterpolar' for trace in figure.data):
+        figure.update_layout(
+            height=650, margin=dict(t=72, b=68, l=48, r=48),
+            legend=dict(y=-0.08, yanchor='top'),
+        )
+        figure.update_polars(
+            bgcolor='rgba(0,0,0,0)',
+            radialaxis=dict(angle=45, tickangle=0, color=None, gridcolor=grid,
+                            tickfont=dict(size=13, color=None)),
+            angularaxis=dict(color=None, gridcolor=grid,
+                             tickfont=dict(size=13, color=None)),
+        )
+    return figure
+
+
+def _cached_view(cache, key, build):
+    def create():
+        result = build()
+        if isinstance(result, tuple):
+            return tuple(_diagnostic_presentation(figure) for figure in result)
+        return _diagnostic_presentation(result)
+    return _cached(cache, (_VIEW_VERSION, *key), create)
+
 
 def distribution_figures(item, result):
     """Show one file's native gamma samples and native C-plane matrix."""
@@ -274,22 +345,23 @@ def render_diagnostics(st, items, selected=None, cache=None):
     cols[1].metric('Peak direction', f'{result.peak_c:g}° / {result.peak_gamma:g}°')
     cols[2].metric('On-axis [cd]', '—' if result.axis_cd is None else f'{result.axis_cd:.4g}')
     st.caption(f'Maximum unit: {result.unit}. Peak direction: C / γ. On-axis intensity always uses cd.')
-    polar = _cached(cache, ('polar', scale), lambda: polar_figure(result))
-    st.plotly_chart(polar, width='stretch', theme=None)
+    polar = _cached_view(cache, ('polar', scale), lambda: polar_figure(result))
+    with st.container(horizontal_alignment='center'):
+        st.plotly_chart(polar, width=760, theme='streamlit', config=_VIEW_CONFIG)
     st.caption('γ=0 points down; positive angles on the right are C0/C90, negative angles on the left '
                'are C180/C270. Only the measured gamma range is drawn. '
                'Both cuts use the same scale; no rotation alignment is applied. '
                'The peak is a native sample, not a claim about unmeasured directions.')
-    sections_figure, map_figure = _cached(
+    sections_figure, map_figure = _cached_view(
         cache, ('distribution', scale), lambda: distribution_figures(item, result))
-    st.plotly_chart(sections_figure, width='stretch', theme=None)
-    st.plotly_chart(map_figure, width='stretch', theme=None)
+    st.plotly_chart(sections_figure, width='stretch', theme='streamlit', config=_VIEW_CONFIG)
+    st.plotly_chart(map_figure, width='stretch', theme='streamlit', config=_VIEW_CONFIG)
     st.caption('One selected luminaire; no candidate or rotation alignment. The sections use '
                'native gamma angles and symmetry or C interpolation when needed. The map shows '
                'only the native C and gamma grid, without expanding symmetry. Both plots use '
                'the diagnostic intensity scale selected above.')
-    coverage = _cached(cache, ('coverage',), lambda: measurement_coverage_figure(item))
-    st.plotly_chart(coverage, width='stretch', theme=None)
+    coverage = _cached_view(cache, ('coverage',), lambda: measurement_coverage_figure(item))
+    st.plotly_chart(coverage, width='stretch', theme='streamlit', config=_VIEW_CONFIG)
     st.caption('Each marker is one C/γ sample stored in the file. Orange crosses are measured zeros; '
                'empty positions have no native sample. Symmetry expansion and interpolation are not shown, '
                'so an empty position can still be computable from other measured directions.')
@@ -321,10 +393,10 @@ def render_diagnostics(st, items, selected=None, cache=None):
         if available_planes:
             plane = st.selectbox('Section for beam diagram', available_planes,
                                  format_func=lambda p: f'C{p}-C{p + 180}', key='diagnostic_diagram_plane')
-        cone = _cached(cache, ('beam-cone', scale, float(maximum), plane, item.symmetry == 'radial'),
+        cone = _cached_view(cache, ('beam-cone', scale, float(maximum), plane, item.symmetry == 'radial'),
                        lambda: beam_cone_figure(rows, plane, item.symmetry == 'radial'))
         st.plotly_chart(cone,
-                        width='stretch', theme=None)
+                        width='stretch', theme='streamlit', config=_VIEW_CONFIG)
         st.caption('The diagram is schematic; axis scales are independent. Widths project the '
                    'half-intensity boundaries in the selected section, not a half-illuminance '
                    'contour. Circular symbols are illustrative and used only for radial symmetry. '
@@ -332,8 +404,8 @@ def render_diagnostics(st, items, selected=None, cache=None):
         if not available_planes:
             st.info('Beam width is unavailable; only the axial illuminance is shown.')
     if any(row[key] is not None for row in rows[:1] for key in row if 'width' in key):
-        beam = _cached(cache, ('beam', scale, float(maximum)), lambda: beam_figure(result, rows))
-        st.plotly_chart(beam, width='stretch', theme=None)
+        beam = _cached_view(cache, ('beam', scale, float(maximum)), lambda: beam_figure(result, rows))
+        st.plotly_chart(beam, width='stretch', theme='streamlit', config=_VIEW_CONFIG)
         st.caption('Two plane sections, not a circular footprint. Axis scales are independent; '
                    'read distances from the axes, not the apparent slope of the lines.')
     else:

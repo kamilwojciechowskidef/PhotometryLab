@@ -1,5 +1,10 @@
 # Plan rozwoju PhotometryLab
 
+21 grudnia 2026. **Etap 3A zakończony:** poprawiono prezentację diagnostyki
+fotometrycznej bez zmiany danych, skal i porównania. Odbiór Docker obejmuje
+18 wariantów układu/motywu i pełną regresję: 484 zaliczone, 8 pominiętych.
+[Raport](PHOTOMETRIC_VISUALIZATION_STAGE3A_2026-12-21.md).
+
 19 grudnia 2026. Dodano opcjonalny prototyp mmap do dok?adnego rankingu z macierzy fotometrycznych `float64` 36?19. Pilota? obejmuje wy??cznie pule utrwalone w benchmarkach; kompletno?? ca?ego katalogu, osi?gni?cie cel?w wydajno?ci i zgoda na indeks pe?ny pozostaj? wymagane. Szczeg??y: [raport prototypu](NUMERIC_SEARCH_ENGINE_PILOT_2026-12-19.md).
 
 Aktualny harmonogram projektu i badań do 27 grudnia 2026 znajduje się w [planie ML](ML_ROADMAP.md); starsze daty i zadania poniżej są historyczne.
