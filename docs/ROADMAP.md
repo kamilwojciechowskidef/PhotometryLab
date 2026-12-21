@@ -199,3 +199,8 @@ Etap 2: [EXPLAIN/A-B i projekt 009](CATALOGUE_FIRST_PAGE_STAGE2_2026-12-20.md). 
 21.12.2026: [pilotaż 009 i rollback](CATALOGUE_INDEX_009_PILOT_2026-12-21.md)
 na istniejącej bazie testowej PASS; cel SQL <0,3 s spełniony. GO do wdrożenia
 docelowego po osobnej zgodzie; produkcja bez 009, odbiór UI pozostaje otwarty.
+
+Późniejszy [odbiór 2C](CATALOGUE_INDEX_009_DEPLOYMENT_2026-12-21.md): zatwierdzono
+i wykonano docelowe 009; budowa i SQL PASS, ale błąd frontendu TRILUX
+przerwał Playwright. Wykonano rollback, stan końcowy bez 009. NO-GO do czasu
+wyjaśnienia błędu delta path i pełnego ponownego odbioru UI.

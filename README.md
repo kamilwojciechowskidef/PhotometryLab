@@ -10,7 +10,7 @@ Runner `scripts/performance_search.py` ma opcjonalne `--profile-stages` i `--pro
 
 Interakcje katalogu mają fragmenty i ograniczony cache sesji; odbiór Playwright z 20.12.2026 potwierdził ciepłe zaznaczanie poniżej 0,5 s i ponowny wybór producenta poniżej 2 s. Pierwsze odczyty pozostają zakresem etapu 2. [Pomiary i ograniczenia](docs/PERFORMANCE.md#interakcje-katalogu--etap-1-20122026).
 
-Etap 2: rzeczywiste plany wskazują skan JSONB przed LIMIT; [projekt indeksu 009](docs/CATALOGUE_FIRST_PAGE_STAGE2_2026-12-20.md) wymaga osobnej zgody i nie został wdrożony. Architektura etapu 1 pozostaje bez zmian.
+Etap 2: rzeczywiste plany wskazują skan JSONB przed LIMIT. [Wdrożenie 009 i odbiór 2C](docs/CATALOGUE_INDEX_009_DEPLOYMENT_2026-12-21.md): SQL i zgodność PASS, ale indeks wycofano po awarii frontendu przy filtrze TRILUX. Stan końcowy bez 009, odbiór UI NO-GO. Architektura etapu 1 pozostaje bez zmian.
 
 **Status badań:** Fourier-PCA-32 z dokładnym rankingiem jest zamrożonym kandydatem wyszukiwania dla lokalnej aplikacji badawczej; nie potwierdza zamienności produktów i nie jest certyfikowanym doborem opraw. Przykłady z `pca32-v5` opisują historyczny eksperyment z ryzykiem przecieku podobnych kształtów po obrocie; są dostępne wyłącznie w archiwum.
 
@@ -328,5 +328,5 @@ Preferowany wariant bez zakupu domeny: [Tailscale Funnel + Caddy Basic Auth](doc
 Końcowe konta i lokalny odbiór są przygotowane. [Wyniki, autostart, kontrola zapory i aktywacja przez użytkownika](docs/FUNNEL_FINAL_PREPARATION.md). Funnel nadal pozostaje wyłączony.
 
 Katalog: [pilotaż indeksu 009 i rollback](docs/CATALOGUE_INDEX_009_PILOT_2026-12-21.md)
-na bazie izolowanej zakończono PASS. SQL pierwszej strony <0,3 s dla pięciu
-producentów; wdrożenie docelowe nadal wymaga osobnej zgody.
+na bazie izolowanej zakończono PASS. Późniejsze docelowe DDL było zatwierdzone,
+ale końcowy odbiór 2C wymusił rollback; szczegóły i bloker UI opisano powyżej.

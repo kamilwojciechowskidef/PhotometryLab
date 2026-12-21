@@ -2,7 +2,7 @@
 
 Aktualizacja 21.12: [pilotaż 009 na istniejącej bazie izolowanej](CATALOGUE_INDEX_009_PILOT_2026-12-21.md)
 zakończył się PASS wraz z rollbackiem. Poniżej historyczna diagnoza i projekt;
-na bazie docelowej nadal nie wdrożono 009.
+na bazie docelowej późniejsze [wdrożenie 2C wycofano po błędzie frontendu](CATALOGUE_INDEX_009_DEPLOYMENT_2026-12-21.md).
 
 **Rekomendacja: jeden indeks B-tree (dokładne wyrażenie producenta, file_id).**
 To projekt 009 do osobnej akceptacji. Nie wykonano DDL, zapisów danych,

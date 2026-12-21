@@ -279,3 +279,12 @@ na istniejącej bazie izolowanej: budowa 12,448 s, 82,844 MiB, WAL w oknie
 10,770 ms, po 5 prób). Zgodność 19 przypadków i pełnego strumienia katalogu
 oraz rollback: PASS. Regresja 475 passed, 8 skipped. Indeks usunięto po próbie;
 wdrożenie docelowe wymaga osobnej zgody, a czas UI osobnego odbioru.
+
+Późniejszy [etap 2C — wdrożenie docelowe i rollback](CATALOGUE_INDEX_009_DEPLOYMENT_2026-12-21.md):
+budowa 25,591 s, 82,844 MiB, WAL w oknie 75,050 MiB. SQL roli demo:
+mediany 1,539–11,628 ms, maksimum 13,312 ms (5 producentów × 5 prób),
+19 przypadków zgodności PASS. Odbiór UI przerwano po błędzie JavaScript
+`Bad delta path index` i pustej stronie przy filtrze TRILUX. Wykonano
+kontrolowany rollback; końcowy stan bez 009, NO-GO. Nie ukończono pięciu
+powtórzeń UI i nie deklaruje się spełnienia jego kryteriów. Regresja:
+475 passed, 8 skipped; smoke przywróconej aplikacji ML/ranking/2 sesje PASS.

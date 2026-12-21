@@ -1,5 +1,8 @@
 # Pilotaż indeksu 009 — 21.12.2026
 
+**Późniejszy etap 2C:** [wdrożenie docelowe wycofano po błędzie frontendu](CATALOGUE_INDEX_009_DEPLOYMENT_2026-12-21.md).
+Poniższy PASS dotyczy pilotażu SQL; końcowy odbiór aplikacji ma NO-GO.
+
 **GO do kontrolowanego wdrożenia po osobnej zgodzie użytkownika.** Pilotaż
 i rollback zakończono pomyślnie. Na `photolab_sql_restore` nie wykonano DDL;
 na bazie testowej przywrócono stan bez 009. Cel SQL pierwszej strony <0,3 s
