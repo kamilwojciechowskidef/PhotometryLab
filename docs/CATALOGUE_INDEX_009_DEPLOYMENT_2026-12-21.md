@@ -1,5 +1,8 @@
 # Indeks 009 — wdrożenie i odbiór 2C, 21.12.2026
 
+Kontynuacja: [diagnostyka 2D bez 009 i plan izolowanej reprodukcji](CATALOGUE_DELTA_PATH_STAGE2D_2026-12-21.md).
+Nie potwierdzono przyczyny ani reprodukcji błędu bez indeksu; aplikacji nie zmieniono.
+
 **NO-GO dla końcowego odbioru. Wdrożenie wycofane.** Budowa, SQL i zgodność
 danych przeszły, lecz Playwright wykrył pustą stronę po filtrowaniu TRILUX.
 Zgodnie z warunkiem użytkownika wykonano kontrolowany rollback.

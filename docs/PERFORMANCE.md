@@ -288,3 +288,10 @@ mediany 1,539–11,628 ms, maksimum 13,312 ms (5 producentów × 5 prób),
 kontrolowany rollback; końcowy stan bez 009, NO-GO. Nie ukończono pięciu
 powtórzeń UI i nie deklaruje się spełnienia jego kryteriów. Regresja:
 475 passed, 8 skipped; smoke przywróconej aplikacji ML/ranking/2 sesje PASS.
+
+[Diagnostyka 2D](CATALOGUE_DELTA_PATH_STAGE2D_2026-12-21.md): bez 009 nie
+potwierdzono błędu delta path. Po wykluczeniu zawodnego selektora klawiatury
+pełna sekwencja do wyboru TRILUX zakończyła 11 interakcji bez pageerror,
+pustego ekranu, pełnego rerunu i ponownego Plotly. Nie jest to odbiór ≥50
+interakcji. Kod aplikacji pozostawiono bez zmian zgodnie z warunkiem zadania;
+dalsze odtworzenie z indeksem zaplanowano tylko na istniejącej bazie testowej.

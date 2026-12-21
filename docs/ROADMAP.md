@@ -204,3 +204,7 @@ Późniejszy [odbiór 2C](CATALOGUE_INDEX_009_DEPLOYMENT_2026-12-21.md): zatwier
 i wykonano docelowe 009; budowa i SQL PASS, ale błąd frontendu TRILUX
 przerwał Playwright. Wykonano rollback, stan końcowy bez 009. NO-GO do czasu
 wyjaśnienia błędu delta path i pełnego ponownego odbioru UI.
+
+[Etap 2D](CATALOGUE_DELTA_PATH_STAGE2D_2026-12-21.md): pełna sekwencja bez 009
+z bezpośrednim wyborem TRILUX nie wywołała pageerror. Brak spekulacyjnej
+zmiany fragmentów; przygotowano plan izolowanego odtworzenia z 009.

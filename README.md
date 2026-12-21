@@ -12,6 +12,8 @@ Interakcje katalogu mają fragmenty i ograniczony cache sesji; odbiór Playwrigh
 
 Etap 2: rzeczywiste plany wskazują skan JSONB przed LIMIT. [Wdrożenie 009 i odbiór 2C](docs/CATALOGUE_INDEX_009_DEPLOYMENT_2026-12-21.md): SQL i zgodność PASS, ale indeks wycofano po awarii frontendu przy filtrze TRILUX. Stan końcowy bez 009, odbiór UI NO-GO. Architektura etapu 1 pozostaje bez zmian.
 
+[Diagnostyka 2D](docs/CATALOGUE_DELTA_PATH_STAGE2D_2026-12-21.md) nie odtworzyła awarii bez 009. Zgodnie z warunkiem zadania kod pozostawiono bez zmian; przygotowano plan odtworzenia na istniejącej bazie izolowanej, wymagający osobnej zgody.
+
 **Status badań:** Fourier-PCA-32 z dokładnym rankingiem jest zamrożonym kandydatem wyszukiwania dla lokalnej aplikacji badawczej; nie potwierdza zamienności produktów i nie jest certyfikowanym doborem opraw. Przykłady z `pca32-v5` opisują historyczny eksperyment z ryzykiem przecieku podobnych kształtów po obrocie; są dostępne wyłącznie w archiwum.
 
 Indeks źródłowy PCA-16 użyty przez badany Fourier-PCA-32 może być ładowany w obecnym kodzie tylko na podstawie ściśle ograniczonego, sprawdzonego dopuszczenia wersji. Jego identyfikator, sumy i ograniczenia opisuje [audyt techniczny](docs/ML_TECHNICAL_AUDIT_20261209.md).
