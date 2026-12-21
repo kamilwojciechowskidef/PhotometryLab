@@ -305,3 +305,15 @@ zaznaczeń profilowanych: zero SQL, odczytów źródeł/fotometrii, ML i Plotly.
 Filtr modelu nadal 2,899 s maksimum. Kod bez zmian; przyczyny nie ustalono
 i nie deklaruje się naprawy. Testową instancję, 009 i granty wycofano.
 Regresja: 475 passed, 8 skipped.
+
+**[Końcowy odbiór 2F — PASS](CATALOGUE_INDEX_009_FINAL_ACCEPTANCE_2026-12-21.md).**
+009 pozostaje na `photolab_sql_restore`; optymalizacja katalogu zamknięta.
+SQL mediana/maksimum pięciu producentów: 0,788–7,757 / 1,205–7,803 ms,
+po 5 prób. Pierwsze wybory UI 0,767/1,117 s (n=25, po 5 na producenta,
+nowe sesje bez cache danej strony); ponowne 0,345/0,562 s (n=16), zaznaczenia
+0,158/0,162 s (n=3). 54 kolejne interakcje głównej sesji, łącznie 99:
+zero pageerror/pustych ekranów/utraty stanu; 19 przypadków zgodności PASS.
+Osobny profil identycznego klonu na tej samej bazie read-only: 5 zaznaczeń,
+zero SQL/odczytów/ML/Plotly; klon usunięty. Filtr modelu osobno 3,172 s,
+poza celem 2 s. Regresja 475 passed, 8 skipped; aplikacja/Caddy healthy.
+Kod bez zmian, przyczyna wcześniejszego delta path nadal niepotwierdzona.

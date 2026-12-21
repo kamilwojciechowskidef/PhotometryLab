@@ -1,5 +1,8 @@
 # Izolowany eksperyment delta path — etap 2E, 21.12.2026
 
+Kontynuacja: [końcowy etap 2F](CATALOGUE_INDEX_009_FINAL_ACCEPTANCE_2026-12-21.md)
+zakończono PASS na 8501; docelowy 009 pozostawiono, optymalizację katalogu zamknięto.
+
 **PASS obserwowanej stabilności. Błędu nie odtworzono, przyczyny nie ustalono
 i nie deklaruje się jego naprawienia.** Kod aplikacji i fragmentów pozostał
 bez zmian. Po zakończeniu usunięto instancję 8502, cofnięto testowy 009

@@ -1,5 +1,9 @@
 # Pierwsza strona katalogu — etap 2, 20.12.2026
 
+**Aktualny stan: [PASS końcowego etapu 2F](CATALOGUE_INDEX_009_FINAL_ACCEPTANCE_2026-12-21.md),
+009 wdrożony i pozostawiony na bazie docelowej.** Poniżej historyczna diagnoza
+i procedura wymagająca jawnej zgody.
+
 Aktualizacja 21.12: [pilotaż 009 na istniejącej bazie izolowanej](CATALOGUE_INDEX_009_PILOT_2026-12-21.md)
 zakończył się PASS wraz z rollbackiem. Poniżej historyczna diagnoza i projekt;
 na bazie docelowej późniejsze [wdrożenie 2C wycofano po błędzie frontendu](CATALOGUE_INDEX_009_DEPLOYMENT_2026-12-21.md).

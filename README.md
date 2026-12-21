@@ -8,9 +8,9 @@ A prototype application developed for a master's thesis: **“Comparative analys
 
 Runner `scripts/performance_search.py` ma opcjonalne `--profile-stages` i `--profile-summary`; szczegóły etapów i ograniczenia interpretacji są w [audycie wyszukiwania](docs/SEARCH_PERFORMANCE_AUDIT.md). Profiluj dopiero po uzgodnieniu read-only pomiaru.
 
-Interakcje katalogu mają fragmenty i ograniczony cache sesji; odbiór Playwright z 20.12.2026 potwierdził ciepłe zaznaczanie poniżej 0,5 s i ponowny wybór producenta poniżej 2 s. Pierwsze odczyty pozostają zakresem etapu 2. [Pomiary i ograniczenia](docs/PERFORMANCE.md#interakcje-katalogu--etap-1-20122026).
+**Optymalizacja katalogu zamknięta — [PASS etapu 2F](docs/CATALOGUE_INDEX_009_FINAL_ACCEPTANCE_2026-12-21.md).** Indeks 009 pozostaje na bazie docelowej. Odbiór 8501: 54 kolejne interakcje, po pięć pierwszych wyborów pięciu producentów, izolacja sesji; cele SQL/UI/zaznaczeń spełnione. Aplikacja i Caddy healthy, read-only zachowane. Przyczyny wcześniejszego błędu delta path nie ustalono i nie deklaruje się jego naprawienia.
 
-Etap 2: rzeczywiste plany wskazują skan JSONB przed LIMIT. [Wdrożenie 009 i odbiór 2C](docs/CATALOGUE_INDEX_009_DEPLOYMENT_2026-12-21.md): SQL i zgodność PASS, ale indeks wycofano po awarii frontendu przy filtrze TRILUX. Stan końcowy bez 009, odbiór UI NO-GO. Architektura etapu 1 pozostaje bez zmian.
+Historia etapu 2: rzeczywiste plany wskazały skan JSONB przed LIMIT. [Próbę 2C](docs/CATALOGUE_INDEX_009_DEPLOYMENT_2026-12-21.md) wycofano po awarii frontendu. Późniejsze 2E i końcowy odbiór 2F przeszły bez reprodukcji; architektura etapu 1 pozostaje bez zmian.
 
 [Diagnostyka 2D](docs/CATALOGUE_DELTA_PATH_STAGE2D_2026-12-21.md) nie odtworzyła awarii bez 009. Zgodnie z warunkiem zadania kod pozostawiono bez zmian; przygotowano plan odtworzenia na istniejącej bazie izolowanej, wymagający osobnej zgody.
 

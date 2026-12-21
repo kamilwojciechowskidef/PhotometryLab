@@ -214,3 +214,10 @@ na istniejącej bazie testowej, 54 interakcje z 009 — PASS obserwowanej
 stabilności, bez reprodukcji i bez spekulacyjnej naprawy. Pięć zaznaczeń
 z licznikami: zero SQL/odczytów/ML/Plotly. Instancję 8502 usunięto,
 009 i tymczasowe granty cofnięto; cel pozostał bez zmian.
+
+- [x] [Końcowy etap 2F](CATALOGUE_INDEX_009_FINAL_ACCEPTANCE_2026-12-21.md):
+  docelowy 009 wdrożony i pozostawiony. 19 przypadków zgodności, 54 kolejne
+  interakcje 8501, 25 pierwszych wyborów producentów i izolacja — PASS.
+  Cele czasowe spełnione, zerowe odczyty zaznaczeń potwierdzone osobno.
+  Regresja 475 passed, 8 skipped. Optymalizacja katalogu zamknięta; nie
+  deklaruje się ustalenia przyczyny ani naprawienia wcześniejszej awarii.
