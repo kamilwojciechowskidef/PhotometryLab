@@ -11,7 +11,10 @@ Oddzielne ID klastra, anomaly score, próg modelu i jakość danych; predykcje i
 
 Etap 3C.2: [prezentacja PCA](docs/PCA_PRESENTATION_STAGE3C2_2026-12-28.md).
 Stałe kolory klastrów 0–7, osobne ID punktów i czytelniejsze opisy; współrzędne bez zmian.
-Pełny odbiór przeglądarkowy i regresja pozostają do 3C.3.
+[Końcowy odbiór 3C.3](docs/ML_PRESENTATION_STAGE3C_FINAL_2026-12-28.md):
+18 konfiguracji Playwright, zgodność z baseline, izolacja sesji i zerowe
+dodatkowe odczyty interakcji prezentacyjnych; pytest 526 passed, 8 skipped.
+Odbiór w izolowanym Dockerze 8502; działające usługi bez zmian, Funnel wyłączony.
 
 A prototype application developed for a master's thesis: **“Comparative analysis of photometric files from different manufacturers using artificial intelligence and the implementation of an original software tool.”**
 

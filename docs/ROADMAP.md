@@ -8,7 +8,11 @@ Predykcje i CSV bez zmian. [Zakres i testy](ML_PRESENTATION_STAGE3C1_2026-12-28.
 stałymi kolorami klastrów 0–7, legendą i hover. Cache sesji zachowany;
 współrzędne, etykiety, liczba punktów i CSV bez zmian. Testy zakresu 57/57
 i smoke Docker PASS. [Raport](PCA_PRESENTATION_STAGE3C2_2026-12-28.md).
-Pełny odbiór przeglądarkowy i regresja do 3C.3. Funnel pozostaje wyłączony.
+[Końcowy odbiór 3C.3](ML_PRESENTATION_STAGE3C_FINAL_2026-12-28.md): PASS lokalny.
+18 konfiguracji Playwright na izolowanym Dockerze 8502, zgodność danych i CSV
+z `a7c5494`, zachowane 3A/3B, katalog, izolacja sesji i pomiary zerowych odczytów
+interakcji prezentacyjnych. Pełny pytest 526/8. Kontener testowy usunięty;
+app/Caddy healthy bez zmian. Funnel wyłączony; 3D nierozpoczęty.
 
 28 grudnia 2026. **Etap 3B zakończony:** responsywna siatka ośmiu rzeczywistych
 reprezentantów i buforowane powiększenie bez SQL, odczytów i predykcji.
