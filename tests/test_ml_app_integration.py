@@ -23,13 +23,17 @@ def test_streamlit_ml_panel_uses_saved_inference_and_keeps_quality_separate(
     import photolab.database as database
     import photolab.ml_deployment as deployment
     import photolab.catalogue_controls as controls
+    import photolab.ml_presentation as presentation
 
     item = load_photometry('catalogue.ies', make_ies('CAT-ML', 'oval'))
     monkeypatch.setattr(database, 'database_url', lambda: 'unused')
+    monkeypatch.setattr(database, 'catalogue_data_revision', lambda url: 'stable-fixture')
     monkeypatch.setattr(database, 'list_catalogue', lambda *a, **k: [
         dict(file_id=81, filename='catalogue.ies', manufacturer='Example', model='Lamp',
              catalogue_number='CAT-ML', format='IES', sha256='81'*32)])
-    monkeypatch.setattr(database, 'load_stored_photometries', lambda url, ids: {81:item})
+    stored_reads = []
+    monkeypatch.setattr(database, 'load_stored_photometries',
+                        lambda url, ids: stored_reads.append(tuple(ids)) or {81:item})
     monkeypatch.setattr(controls, 'list_catalogue', lambda *a, **k: database.list_catalogue(*a, **k))
     monkeypatch.setattr(controls, 'get_count', lambda *a, **k: 1)
     monkeypatch.setattr(controls, 'get_brands', lambda *a, **k: ('Example',))
@@ -44,6 +48,13 @@ def test_streamlit_ml_panel_uses_saved_inference_and_keeps_quality_separate(
          'anomaly_scores':np.array([score])}))
     monkeypatch.setenv('PHOTOLAB_ML_MODEL_DIR', str(tmp_path/'bundle'))
     monkeypatch.setenv('PHOTOLAB_ML_RESULTS_DIR', str(tmp_path/'scoring'))
+    pca_builds = []
+    original_pca = presentation.pca_figure
+    def build_pca(*args, **kwargs):
+        result = original_pca(*args, **kwargs)
+        pca_builds.append(result)
+        return result
+    monkeypatch.setattr(presentation, 'pca_figure', build_pca)
 
     app=AppTest.from_file(Path(__file__).resolve().parents[1]/'app.py').run(timeout=30)
     app.checkbox(key='main_catalogue_browser').check().run(timeout=30)
@@ -51,8 +62,20 @@ def test_streamlit_ml_panel_uses_saved_inference_and_keeps_quality_separate(
     app.checkbox(key='load_ml_exploration').check().run(timeout=30)
     assert not app.exception
     assert loads and predictions == [['[DB 81] catalogue.ies']]
+    reads_after_ml = list(stored_reads)
     app.run(timeout=30)
     assert predictions == [['[DB 81] catalogue.ies']]
+    assert stored_reads == reads_after_ml
+    assert len(pca_builds) == 1
+    pca, = pca_builds
+    assert sum(len(trace.x) for trace in pca.data) == 1
+    trace, = pca.data
+    assert list(trace.x) == [.2] and list(trace.y) == [.3]
+    assert list(trace.ids) == ['input-1']
+    assert trace.name == 'Cluster 2'
+    assert trace.marker.color == presentation.CLUSTER_COLORS[2]
+    assert trace.marker.size == 11
+    assert any('first two PCA components' in message.value for message in app.caption)
     ml_table=next(frame.value for frame in app.dataframe if 'Anomaly score' in frame.value.columns)
     assert ml_table['Cluster ID'].tolist()==[2]
     assert ml_table['Threshold interpretation'].tolist() == [interpretation]

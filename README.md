@@ -9,6 +9,10 @@ Osiem rzeczywistych rozsyłów w siatce 4 × 2 / 2 × 4, z powiększeniem bez od
 Etap 3C.1: [interpretacja wyników ML](docs/ML_PRESENTATION_STAGE3C1_2026-12-28.md).
 Oddzielne ID klastra, anomaly score, próg modelu i jakość danych; predykcje i CSV bez zmian.
 
+Etap 3C.2: [prezentacja PCA](docs/PCA_PRESENTATION_STAGE3C2_2026-12-28.md).
+Stałe kolory klastrów 0–7, osobne ID punktów i czytelniejsze opisy; współrzędne bez zmian.
+Pełny odbiór przeglądarkowy i regresja pozostają do 3C.3.
+
 A prototype application developed for a master's thesis: **“Comparative analysis of photometric files from different manufacturers using artificial intelligence and the implementation of an original software tool.”**
 
 **Zamrożona wersja PhotometryLab (12.12.2026):** odbiór techniczny i użytkowy zakończony; wersja `v1.0.0-thesis` na gałęzi integracyjnej. Zapisane grupowanie MiniBatchKMeans/Fourier-PCA-32 i eksploracyjna punktacja Isolation Forest są w aplikacji. Klastery mają wspólne ID 0–7 w UI i CLI, a status jakości danych jest niezależny od nietypowości statystycznej. Raport wyników: [docs/ML_FINAL_RESULTS.md](docs/ML_FINAL_RESULTS.md). Instrukcja modeli i CLI: [docs/ML_DEPLOYMENT.md](docs/ML_DEPLOYMENT.md). Procedura demonstracji i ochrona ocen: [docs/DEFENSE_DEMO.md](docs/DEFENSE_DEMO.md). Opis zamrożenia: [docs/APP_FREEZE_CANDIDATE.md](docs/APP_FREEZE_CANDIDATE.md).

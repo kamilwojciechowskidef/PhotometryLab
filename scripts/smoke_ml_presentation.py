@@ -10,7 +10,7 @@ from streamlit.testing.v1 import AppTest
 from photolab.demo import make_ies
 from photolab.parsers import load_photometry
 from photolab.ml_deployment import load_bundle_cached, predict_items
-from photolab.ml_presentation import score_status
+from photolab.ml_presentation import CLUSTER_COLORS, score_status
 
 
 def main():
@@ -59,8 +59,17 @@ def main():
         }])
         pd.testing.assert_frame_equal(legacy, baseline)
         assert csv == baseline.to_csv(index=False, sep=';').encode('utf-8-sig')
+        pca = next(iter(app.session_state['_ml_figure_cache'].values()))
+        trace, = pca.data
+        np.testing.assert_array_equal(trace.x, expected['cluster_embedding'][:, 0])
+        np.testing.assert_array_equal(trace.y, expected['cluster_embedding'][:, 1])
+        cluster_id = int(expected['cluster_labels'][0])
+        assert trace.name == f'Cluster {cluster_id}'
+        assert trace.marker.color == CLUSTER_COLORS[cluster_id]
+        assert list(trace.ids) == ['input-1']
+        assert trace.marker.size == 11
         assert len(app.get('plotly_chart')) >= 2
-    print('PASS: Docker AppTest, real model threshold, identical predictions and CSV, cached rerun.')
+    print('PASS: Docker AppTest, real model threshold, identical predictions, PCA coordinates and CSV, stable cluster color, cached rerun.')
 
 
 if __name__ == '__main__':

@@ -1,7 +1,6 @@
 """Presentation helpers for saved ML predictions; never performs inference."""
 from math import isfinite
 
-import plotly.express as px
 import plotly.graph_objects as go
 
 CLUSTER_COLORS = ['#0072b2', '#d55e00', '#009e73', '#cc79a7',
@@ -40,23 +39,55 @@ def prediction_table(frame, threshold):
                    'Threshold interpretation', 'Data quality status']]
 
 
-def pca_figure(frame, labels, selected):
-    result = px.scatter(frame, x='PC1', y='PC2', color='Cluster',
-                        hover_name='File', hover_data=['Unusualness score', 'Data quality'],
-                        title='Cluster projection · Fourier-PCA-32',
-                        color_discrete_sequence=CLUSTER_COLORS)
-    selected = set(selected)
-    for trace in result.data:
-        trace.marker.size = [13 if name in selected else 8 for name in trace.customdata[:, 0]] if trace.customdata is not None else 8
-        trace.marker.line = dict(width=1, color='#f0ab00')
-        trace.marker.opacity = .95 if selected else .58
-    result.update_layout(height=470, template='none', paper_bgcolor=None,
-        plot_bgcolor=None, font=dict(color=None, size=13),
-        title=dict(font_size=17, x=.02), margin=dict(t=58, b=62, l=68, r=28),
-        legend=dict(title_text='Cluster assignment', orientation='h',
-                    x=.5, xanchor='center', y=-.2, yanchor='top'))
-    result.update_xaxes(title='Principal component 1 (PCA units)', gridcolor='rgba(128,128,128,.25)')
-    result.update_yaxes(title='Principal component 2 (PCA units)', gridcolor='rgba(128,128,128,.25)')
+def pca_figure(frame, *, point_ids, selected_ids=()):
+    """Plot existing coordinates using unique IDs scoped to this projection.
+
+    IDs must follow row order; filenames and DataFrame indices may repeat.
+    Selection is emphasized only when analyzed and background points coexist.
+    """
+    point_ids = list(point_ids)
+    if len(point_ids) != len(frame) or len(set(point_ids)) != len(point_ids):
+        raise ValueError('PCA point IDs must be unique and match the projection rows.')
+    data = frame.assign(_point_id=point_ids)
+    cluster_names = [f'Cluster {index}' for index in range(len(CLUSTER_COLORS))]
+    if not set(data['Cluster']).issubset(cluster_names):
+        raise ValueError('PCA cluster labels must use IDs 0–7.')
+    selected = set(selected_ids).intersection(point_ids)
+    highlight = bool(selected) and len(selected) < len(point_ids)
+    result = go.Figure()
+    for cluster_id, (label, color) in enumerate(zip(cluster_names, CLUSTER_COLORS)):
+        rows = data[data['Cluster'] == label]
+        if rows.empty:
+            continue
+        active = [identity in selected for identity in rows['_point_id']]
+        result.add_trace(go.Scatter(
+            x=rows['PC1'], y=rows['PC2'], ids=rows['_point_id'],
+            mode='markers', name=label, legendgroup=label, legendrank=cluster_id,
+            customdata=rows[['_point_id', 'File', 'Unusualness score', 'Data quality']].to_numpy(),
+            hovertemplate=(
+                '<b>%{customdata[1]}</b><br>Projection point: %{customdata[0]}'
+                f'<br>Cluster ID: {cluster_id}'
+                '<br>PC1: %{x:.6g}<br>PC2: %{y:.6g}'
+                '<br>Anomaly score: %{customdata[2]:.6f}'
+                '<br>Data quality status: %{customdata[3]}<extra></extra>'),
+            marker=dict(
+                color=color,
+                size=[14 if value else 8 for value in active] if highlight else 11,
+                symbol=['diamond' if value else 'circle' for value in active] if highlight else 'circle',
+                opacity=[1 if value else .35 for value in active] if highlight else .9,
+                line=dict(width=1, color='rgba(128,128,128,.7)'))))
+    result.update_layout(
+        height=490, template='none', paper_bgcolor='rgba(0,0,0,0)',
+        plot_bgcolor='rgba(0,0,0,0)', font=dict(size=13),
+        title=dict(text='Cluster projection · Fourier-PCA-32', font_size=17, x=.02),
+        margin=dict(t=65, b=110, l=70, r=25), hovermode='closest',
+        legend=dict(title_text='Cluster ID (group label)', orientation='h',
+                    x=0, xanchor='left', y=-.24, yanchor='top', traceorder='normal'))
+    for update in (result.update_xaxes, result.update_yaxes):
+        update(automargin=True, gridcolor='rgba(128,128,128,.25)',
+               zerolinecolor='rgba(128,128,128,.45)')
+    result.update_xaxes(title='Principal component 1 (PCA units)')
+    result.update_yaxes(title='Principal component 2 (PCA units)')
     return result
 
 

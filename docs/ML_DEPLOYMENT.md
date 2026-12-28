@@ -54,7 +54,15 @@ odpowiednio `Score unavailable` / `Model threshold unavailable`. Wykres wyników
 pokazuje wyłącznie porównywalne wyniki i skończony próg. Angielskie podpisy
 wyjaśniają niezależność jakości od statystycznej nietypowości. Eksport CSV
 zachowuje poprzednie kolumny, kolejność i wartości, w tym PC1/PC2.
-Projekcja PCA i reprezentanci pozostają bez zmian.
+Od etapu 3C.2 adapter `pca_figure(frame, *, point_ids, selected_ids=())`
+rysuje istniejące PC1/PC2 bez przeliczeń. Kolor zależy od ID klastra 0–7,
+a nie kolejności danych. ID punktu identyfikuje wiersz projekcji i nie zależy
+od nazwy pliku ani score. Panel nadaje ID `input-1`, `input-2`, … w obrębie
+konkretnej projekcji, której cache uwzględnia uporządkowane wejścia i model.
+Obecna projekcja nie zawiera tła: wszystkie analizowane oprawy mają taki sam
+styl. Adapter wyróżnia wybrane ID, jeśli przekazana projekcja zawiera także
+inne punkty. Podpis wyjaśnia ograniczenia redukcji z 32 do dwóch wymiarów.
+Współrzędne PCA, reprezentanci i prezentacja score z 3C.1 pozostają bez zmian.
 
 W PowerShell ustaw ścieżki do lokalnego bundle i scoringu, następnie uruchom aplikację:
 

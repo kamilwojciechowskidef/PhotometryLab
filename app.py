@@ -4,7 +4,6 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import hashlib
-import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 from dataclasses import replace
@@ -39,7 +38,7 @@ from photolab.catalogue_controls import (BRAND_LIMIT, MAX_COMPARISON_FILES, add_
                                          catalogue_cache_revision, get_brands, get_count,
                                          invalidate_catalogue_cache, select_page)
 from photolab.ui_cache import session_table_payload
-from photolab.ml_presentation import prediction_table, score_figure
+from photolab.ml_presentation import pca_figure, prediction_table, score_figure
 from photolab.representatives_ui import VIEW_VERSION, representative_polar, render_representatives
 
 
@@ -933,14 +932,14 @@ def _render_ml_tab():
                     'Data quality': quality_by_name.get(item.filename, 'no report'),
                 } for index, item in enumerate(eligible)], maxsize=4)
             def make_ml_figure():
-                result = px.scatter(ml_data, x='PC1', y='PC2', color='Cluster',
-                                    hover_name='File', hover_data=['Unusualness score','Data quality'],
-                                    title='MiniBatchKMeans · Fourier-PCA-32')
-                result.update_traces(marker=dict(size=12))
-                result.update_layout(height=440)
-                return result
-            figure = _session_cached('_ml_figure_cache', ml_figure_key, make_ml_figure, maxsize=4)
+                # Row IDs are unique within this cached input snapshot, even for
+                # identical filenames/content. This projection has no background.
+                point_ids = [f'input-{index + 1}' for index in range(len(ml_data))]
+                return pca_figure(ml_data, point_ids=point_ids)
+            figure = _session_cached('_ml_figure_cache', ('pca-3c2', ml_figure_key), make_ml_figure, maxsize=4)
             st.plotly_chart(figure, width='stretch')
+            st.caption('Only the first two PCA components are shown. Distances and overlap in this projection '
+                       'can hide differences in the full 32-dimensional representation; proximity does not establish luminaire equivalence.')
             tune_threshold = deployment_bundle['anomaly_manifest']['configuration'].get('selected_tune_threshold')
             display_data = prediction_table(ml_data, tune_threshold)
             st.dataframe(display_data, width='stretch', hide_index=True)

@@ -2,7 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from photolab.ml_presentation import prediction_table, score_figure, score_status
+from photolab.ml_presentation import (CLUSTER_COLORS, pca_figure, prediction_table,
+                                      score_figure, score_status)
 
 
 @pytest.mark.parametrize('score,threshold,expected', [
@@ -51,3 +52,88 @@ def test_chart_omits_unavailable_threshold(threshold):
     fig = score_figure(frame, threshold)
     assert not fig.layout.shapes
     assert not fig.data
+
+
+@pytest.fixture
+def projection():
+    # Repeated filenames, scores AND indices must not determine identity.
+    return pd.DataFrame({
+        'File': ['same.ies'] * 8,
+        'PC1': [index * .17 for index in range(8)],
+        'PC2': [-index * .31 for index in range(8)],
+        'Cluster': [f'Cluster {index}' for index in range(8)],
+        'Unusualness score': [.51] * 8, 'Data quality': ['valid'] * 8,
+    }, index=[0] * 8)
+
+
+def test_pca_preserves_every_point_assignment_and_csv(projection):
+    before = projection.copy(deep=True)
+    csv = projection.to_csv(index=False, sep=';').encode('utf-8-sig')
+    ids = [f'input-{index}' for index in range(8)]
+    fig = pca_figure(projection, point_ids=ids)
+    points = {identity: (x, y, trace.name) for trace in fig.data
+              for identity, x, y in zip(trace.ids, trace.x, trace.y)}
+    assert len(points) == sum(len(trace.x) for trace in fig.data) == len(projection)
+    for index, row in enumerate(projection.itertuples(index=False)):
+        assert points[ids[index]] == (row.PC1, row.PC2, f'Cluster {index}')
+    pd.testing.assert_frame_equal(projection, before)
+    assert projection.to_csv(index=False, sep=';').encode('utf-8-sig') == csv
+
+
+@pytest.mark.parametrize('order', [list(reversed(range(8))), [7, 2, 0], [5], []])
+def test_pca_colors_and_legend_are_stable_for_subsets(projection, order):
+    fig = pca_figure(projection.iloc[order], point_ids=[f'row-{index}' for index in order])
+    assert [trace.name for trace in fig.data] == [f'Cluster {index}' for index in sorted(order)]
+    for trace in fig.data:
+        cluster_id = int(trace.name.split()[-1])
+        assert trace.marker.color == CLUSTER_COLORS[cluster_id]
+        assert trace.legendrank == cluster_id
+
+
+def test_pca_highlight_uses_ids_even_with_duplicate_names_and_scores(projection):
+    frame = projection.iloc[[7, 2, 0]].copy()
+    frame['Cluster'] = 'Cluster 2'
+    fig = pca_figure(frame, point_ids=['db-7', 'upload-2', 'db-0'], selected_ids=['upload-2'])
+    trace, = fig.data
+    assert list(trace.ids) == ['db-7', 'upload-2', 'db-0']
+    assert trace.customdata[:, 0].tolist() == list(trace.ids)
+    assert trace.customdata[:, 1].tolist() == ['same.ies'] * 3
+    assert list(trace.marker.size) == [8, 14, 8]
+    assert list(trace.marker.symbol) == ['circle', 'diamond', 'circle']
+    assert list(trace.marker.opacity) == [.35, 1, .35]
+    assert trace.marker.color == CLUSTER_COLORS[2]
+
+
+@pytest.mark.parametrize('selected', [[], ['a', 'b'], ['unknown']])
+def test_pca_uniform_style_without_mixed_background(projection, selected):
+    fig = pca_figure(projection.iloc[:2], point_ids=['a', 'b'], selected_ids=selected)
+    assert all(trace.marker.size == 11 and trace.marker.opacity == .9 for trace in fig.data)
+
+
+@pytest.mark.parametrize('ids', [[], ['a'], ['a', 'a']])
+def test_pca_rejects_ambiguous_point_identity(projection, ids):
+    with pytest.raises(ValueError, match='unique and match'):
+        pca_figure(projection.iloc[:2], point_ids=ids)
+
+
+def test_pca_hover_and_theme_inheritance_without_io(projection, monkeypatch):
+    from pathlib import Path
+    import builtins
+
+    # Initialize Plotly before forbidding IO (lazy imports may read Python files).
+    pca_figure(projection, point_ids=list(range(8)))
+    def forbidden(*args, **kwargs):
+        pytest.fail('PCA presentation must not read files')
+    monkeypatch.setattr(builtins, 'open', forbidden)
+    monkeypatch.setattr(Path, 'read_bytes', forbidden)
+    monkeypatch.setattr(Path, 'read_text', forbidden)
+    fig = pca_figure(projection, point_ids=list(range(8)))
+    assert fig.layout.font.color is None
+    assert fig.layout.paper_bgcolor == fig.layout.plot_bgcolor == 'rgba(0,0,0,0)'
+    assert fig.layout.xaxis.automargin and fig.layout.yaxis.automargin
+    assert fig.layout.legend.orientation == 'h'
+    assert fig.layout.margin.b >= 100
+    hover = fig.data[0].hovertemplate
+    for label in ('Projection point:', 'Cluster ID:', 'PC1:', 'PC2:',
+                  'Anomaly score:', 'Data quality status:'):
+        assert label in hover

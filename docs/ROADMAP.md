@@ -4,7 +4,11 @@
 Cluster ID, Anomaly score, Model threshold i Data quality status. Próg pochodzi
 z artefaktu; braki i nieskończoności mają jawny status, równość osobną interpretację.
 Predykcje i CSV bez zmian. [Zakres i testy](ML_PRESENTATION_STAGE3C1_2026-12-28.md).
-Etap 3C.2 nierozpoczęty; Funnel pozostaje wyłączony.
+28 grudnia 2026. **Etap 3C.2:** adapter PCA z osobnymi ID punktów,
+stałymi kolorami klastrów 0–7, legendą i hover. Cache sesji zachowany;
+współrzędne, etykiety, liczba punktów i CSV bez zmian. Testy zakresu 57/57
+i smoke Docker PASS. [Raport](PCA_PRESENTATION_STAGE3C2_2026-12-28.md).
+Pełny odbiór przeglądarkowy i regresja do 3C.3. Funnel pozostaje wyłączony.
 
 28 grudnia 2026. **Etap 3B zakończony:** responsywna siatka ośmiu rzeczywistych
 reprezentantów i buforowane powiększenie bez SQL, odczytów i predykcji.
