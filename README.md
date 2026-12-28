@@ -2,7 +2,10 @@
 
 Etap 3D.1: [rozdzielenie Local comparison i Catalogue similarity search](docs/COMPARISON_RANKING_STAGE3D1_2026-12-28.md).
 Osobne zakresy, statusy wyszukiwania i eksporty; metryki i CSV bez zmian.
-Pełny odbiór przeglądarkowy pozostaje do 3D.2.
+[Końcowy odbiór 3D.2](docs/COMPARISON_RANKING_STAGE3D_FINAL_2026-12-28.md):
+18 widoków, sześć porównań rzeczywistego wyszukiwania z baseline, pełne pule
+i CSV identyczne; pytest 540 passed, 8 skipped. Poprawiono dostęp do katalogu,
+stan po opróżnieniu zestawu i komunikaty błędów demo. Funnel wyłączony.
 
 Wizualizacje diagnostyczne: [PASS etapu 3A](docs/PHOTOMETRIC_VISUALIZATION_STAGE3A_2026-12-21.md).
 Większe wykresy polarne, czytelne legendy i motyw jasny/ciemny; dane i skale bez zmian.

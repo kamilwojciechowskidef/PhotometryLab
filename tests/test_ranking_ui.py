@@ -249,3 +249,29 @@ def test_missing_demo_catalogue_configuration_keeps_local_comparison(panel, monk
     assert any('Rank' in frame.value.columns for frame in app.dataframe)
     assert not case.catalogue_calls and len(case.local_calls) == local_count
     assert not app.exception
+
+
+def test_empty_analysis_then_readding_reference_requires_explicit_search(panel):
+    case = panel(1)
+    app = case.app
+    app.button(key='search_indexed_catalogue').click().run(timeout=30)
+    assert has_catalogue_results(app)
+    app.button(key='clear_catalogue_selection').click().run(timeout=30)
+    assert not has_catalogue_results(app)
+    app.button(key='main_add_displayed').click().run(timeout=30)
+    assert not has_catalogue_results(app)
+    assert status(app) == 'not_searched'
+    assert len(case.catalogue_calls) == 1
+
+
+def test_demo_search_error_does_not_expose_private_diagnostics(panel, monkeypatch):
+    case = panel(2)
+    monkeypatch.setenv('PHOTOLAB_DEMO_MODE', '1')
+    case.state['error'] = 'Private sentinel: /sources/private.ies postgresql://user:password@private-db/db'
+    app = case.app
+    app.run(timeout=30)
+    app.button(key='search_indexed_catalogue').click().run(timeout=30)
+    assert status(app) == 'unavailable'
+    assert all('sentinel' not in message.value and 'password' not in message.value
+               and '/sources/' not in message.value for message in app.error)
+    assert 'sentinel' not in app.session_state['indexed_catalogue_status']['message']

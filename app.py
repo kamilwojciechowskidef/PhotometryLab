@@ -533,115 +533,116 @@ def _render_ranking_tab():
         col_a.metric("Cosine similarity", f"{score.cosine:.4f}")
         col_b.metric("Weighted RMSE", f"{score.rmse:.4f}")
         col_c.metric("Aligned rotation", f"{score.rotation_deg}°")
-        from photolab.comparison_ui import polar_comparison
-        comparison_signature = (
-            _photometry_signature(ref, reference_hashes.get(ref.filename)),
-            _photometry_signature(cand, reference_hashes.get(cand.filename)),
-        )
-        polar_results, polar_figures = _session_cached(
-            '_comparison_polar_cache', comparison_signature,
-            lambda: polar_comparison(ref, cand), maxsize=8)
-        for column, label, result, figure in zip(st.columns(2), ('Reference', 'Candidate'),
-                                                  polar_results, polar_figures):
-            column.subheader(label)
-            column.metric('Sampled maximum', f'{result.peak:.4g} {result.unit}')
-            column.metric('Peak direction C / γ', f'{result.peak_c:g}° / {result.peak_gamma:g}°')
-            column.metric('On-axis [cd]', '—' if result.axis_cd is None else f'{result.axis_cd:.4g}')
-            column.plotly_chart(figure, width='stretch', theme=None,
-                                key=f'comparison_polar_{label.lower()}')
-        st.caption('Two native C0–C180 and C90–C270 polar views with the same radial scale. '
-                   'They show each file in its original C orientation; the ranking alignment is shown below. '
-                   'Both plots use cd when both files support it, otherwise each uses its native-maximum '
-                   'normalization. Peak direction is C / γ; on-axis intensity always uses cd when available.')
-        from photolab.diagnostics import distance_rows
-        from photolab.diagnostics_ui import beam_cone_figure
-        st.subheader('Beam projection at matching distances')
-        comparison_distance = st.slider('Maximum comparison distance [m]', min_value=1.0,
-                                        max_value=50.0, value=10.0, step=1.0,
-                                        key='comparison_distance')
-        comparison_plane = st.selectbox('Section for comparison beam diagrams', [0, 90],
-                                        format_func=lambda plane: f'C{plane}–C{plane + 180}',
-                                        key='comparison_beam_plane')
-        comparison_rows = _session_cached(
-            '_comparison_distance_cache', (*comparison_signature, float(comparison_distance)),
-            lambda: [distance_rows(result, np.linspace(comparison_distance / 5,
-                            comparison_distance, 5)) for result in polar_results], maxsize=12)
-        beam_label = f'C{comparison_plane}-C{comparison_plane + 180}'
-        transverse_limit = max((abs(row[key]) for rows in comparison_rows for row in rows
-                                for key in (f'{beam_label} left [m]', f'{beam_label} right [m]')
-                                if row[key] is not None), default=1.0)
-        for column, label, rows, item in zip(st.columns(2), ('Reference', 'Candidate'),
-                                             comparison_rows, (ref, cand)):
-            column.subheader(label)
-            beam_figure = _session_cached(
-                '_comparison_beam_cache',
-                (*comparison_signature, float(comparison_distance), comparison_plane,
-                 label, item.symmetry == 'radial', transverse_limit),
-                lambda rows=rows, item=item: beam_cone_figure(
-                    rows, comparison_plane, item.symmetry == 'radial', transverse_limit), maxsize=24)
-            column.plotly_chart(beam_figure,
-                               width='stretch', theme=None,
-                               key=f'comparison_beam_{label.lower()}')
-        st.caption('Both diagrams use the same distance and transverse scale. Widths project the '
-                   'half-intensity boundaries of the selected native C section; ellipses are schematic '
-                   'and appear only for radial symmetry. On-axis lux uses a far-field point-source '
-                   'estimate (I at γ=0 divided by distance squared), not average illuminance. '
-                   'Unavailable values are not estimated from missing data.')
-        ref_a = _session_cached('_shape_matrix_cache', comparison_signature[0],
-                                lambda: shape_matrix(ref), maxsize=8)
-        from photolab.comparison_ui import (section_comparison, difference_map,
-                                            angular_error_profile, zonal_flux_comparison)
-        section_figure = _session_cached(
-            '_section_comparison_cache', (*comparison_signature, score.rotation_deg),
-            lambda: section_comparison(ref, cand, score.rotation_deg), maxsize=12)
-        st.plotly_chart(section_figure, width='stretch')
-        st.caption('Reference (blue) and candidate (orange) after C rotation alignment. Negative γ denotes '
-                   'the opposite C direction. Diamonds mark section maxima; crosses mark half-maximum '
-                   'boundaries where a single FWHM exists. Each file is independently normalized to its '
-                   'maximum on the interpolated comparison grid (C every 10°, γ = 0–90° every 5°). '
-                   'FWHM here is computed on that grid, so it may differ from native-grid diagnostics.')
-        def make_reference_map():
-            figure = go.Figure(data=go.Heatmap(x=GAMMA_GRID, y=C_GRID, z=ref_a,
-                                               colorbar=dict(title="I / Imax"), colorscale="Viridis"))
-            figure.update_layout(title=f"Distribution map · {ref.filename}", height=360,
-                                 xaxis_title="γ [°]", yaxis_title="C [°]",
-                                 margin=dict(l=20, r=20, t=50, b=20))
-            return figure
-        h = _session_cached('_reference_map_cache', comparison_signature[0],
-                            make_reference_map, maxsize=8)
-        st.plotly_chart(h, width='stretch')
-        difference_modes = ['Normalized shape']
-        if ref.to_cd is not None and cand.to_cd is not None:
-            difference_modes.append('Absolute intensity [cd]')
-        difference_mode = st.selectbox('Difference map scale', difference_modes,
-                                       key='difference_map_scale')
-        absolute_difference = difference_mode == 'Absolute intensity [cd]'
-        diff_figure = _session_cached(
-            '_difference_map_cache', (*comparison_signature, score.rotation_deg, absolute_difference),
-            lambda: difference_map(ref, cand, score.rotation_deg, absolute=absolute_difference),
-            maxsize=16)
-        st.plotly_chart(diff_figure, width='stretch')
-        st.caption('Candidate minus reference after C rotation alignment. Red means higher candidate intensity; '
-                   'blue means higher reference intensity. Both maps use the interpolated C/γ comparison grid '
-                   '(C every 10°, γ = 0–90° every 5°). Normalized shape scales each luminaire independently '
-                   'to its maximum; absolute intensity is available only when both files support cd conversion.')
-        error_figure = _session_cached(
-            '_angular_error_cache', (*comparison_signature, score.rotation_deg),
-            lambda: angular_error_profile(ref, cand, score.rotation_deg), maxsize=12)
-        st.plotly_chart(error_figure, width='stretch')
-        st.caption('At each γ angle, RMS summarizes the normalized intensity differences across all 36 C planes '
-                   'after rotation alignment. This profile uses equal C-plane weights and does not apply the '
-                   'sin(γ) weighting used by the overall ranking RMSE. The angular grid is interpolated.')
-        if ref.to_cd is not None and cand.to_cd is not None:
-            flux_figure = _session_cached('_zonal_flux_cache', comparison_signature,
-                                          lambda: zonal_flux_comparison(ref, cand), maxsize=8)
-            st.plotly_chart(flux_figure, width='stretch')
-            st.caption('Estimated flux in 30° gamma zones, integrated from intensity in cd over the full C circle. '
-                       'Upper-hemisphere zones appear only when both files cover γ = 0–180°. Values are numerical '
-                       'estimates from interpolated photometry, not manufacturer-declared luminaire flux. '
-                       'C rotation does not change a full-circle zonal integral.')
-        else:
-            st.info('Zonal flux comparison is unavailable: both files need reliable conversion to cd.')
+        with st.expander('Local comparison plots and details', expanded=False):
+            from photolab.comparison_ui import polar_comparison
+            comparison_signature = (
+                _photometry_signature(ref, reference_hashes.get(ref.filename)),
+                _photometry_signature(cand, reference_hashes.get(cand.filename)),
+            )
+            polar_results, polar_figures = _session_cached(
+                '_comparison_polar_cache', comparison_signature,
+                lambda: polar_comparison(ref, cand), maxsize=8)
+            for column, label, result, figure in zip(st.columns(2), ('Reference', 'Candidate'),
+                                                      polar_results, polar_figures):
+                column.subheader(label)
+                column.metric('Sampled maximum', f'{result.peak:.4g} {result.unit}')
+                column.metric('Peak direction C / γ', f'{result.peak_c:g}° / {result.peak_gamma:g}°')
+                column.metric('On-axis [cd]', '—' if result.axis_cd is None else f'{result.axis_cd:.4g}')
+                column.plotly_chart(figure, width='stretch', theme=None,
+                                    key=f'comparison_polar_{label.lower()}')
+            st.caption('Two native C0–C180 and C90–C270 polar views with the same radial scale. '
+                       'They show each file in its original C orientation; the ranking alignment is shown below. '
+                       'Both plots use cd when both files support it, otherwise each uses its native-maximum '
+                       'normalization. Peak direction is C / γ; on-axis intensity always uses cd when available.')
+            from photolab.diagnostics import distance_rows
+            from photolab.diagnostics_ui import beam_cone_figure
+            st.subheader('Beam projection at matching distances')
+            comparison_distance = st.slider('Maximum comparison distance [m]', min_value=1.0,
+                                            max_value=50.0, value=10.0, step=1.0,
+                                            key='comparison_distance')
+            comparison_plane = st.selectbox('Section for comparison beam diagrams', [0, 90],
+                                            format_func=lambda plane: f'C{plane}–C{plane + 180}',
+                                            key='comparison_beam_plane')
+            comparison_rows = _session_cached(
+                '_comparison_distance_cache', (*comparison_signature, float(comparison_distance)),
+                lambda: [distance_rows(result, np.linspace(comparison_distance / 5,
+                                comparison_distance, 5)) for result in polar_results], maxsize=12)
+            beam_label = f'C{comparison_plane}-C{comparison_plane + 180}'
+            transverse_limit = max((abs(row[key]) for rows in comparison_rows for row in rows
+                                    for key in (f'{beam_label} left [m]', f'{beam_label} right [m]')
+                                    if row[key] is not None), default=1.0)
+            for column, label, rows, item in zip(st.columns(2), ('Reference', 'Candidate'),
+                                                 comparison_rows, (ref, cand)):
+                column.subheader(label)
+                beam_figure = _session_cached(
+                    '_comparison_beam_cache',
+                    (*comparison_signature, float(comparison_distance), comparison_plane,
+                     label, item.symmetry == 'radial', transverse_limit),
+                    lambda rows=rows, item=item: beam_cone_figure(
+                        rows, comparison_plane, item.symmetry == 'radial', transverse_limit), maxsize=24)
+                column.plotly_chart(beam_figure,
+                                   width='stretch', theme=None,
+                                   key=f'comparison_beam_{label.lower()}')
+            st.caption('Both diagrams use the same distance and transverse scale. Widths project the '
+                       'half-intensity boundaries of the selected native C section; ellipses are schematic '
+                       'and appear only for radial symmetry. On-axis lux uses a far-field point-source '
+                       'estimate (I at γ=0 divided by distance squared), not average illuminance. '
+                       'Unavailable values are not estimated from missing data.')
+            ref_a = _session_cached('_shape_matrix_cache', comparison_signature[0],
+                                    lambda: shape_matrix(ref), maxsize=8)
+            from photolab.comparison_ui import (section_comparison, difference_map,
+                                                angular_error_profile, zonal_flux_comparison)
+            section_figure = _session_cached(
+                '_section_comparison_cache', (*comparison_signature, score.rotation_deg),
+                lambda: section_comparison(ref, cand, score.rotation_deg), maxsize=12)
+            st.plotly_chart(section_figure, width='stretch')
+            st.caption('Reference (blue) and candidate (orange) after C rotation alignment. Negative γ denotes '
+                       'the opposite C direction. Diamonds mark section maxima; crosses mark half-maximum '
+                       'boundaries where a single FWHM exists. Each file is independently normalized to its '
+                       'maximum on the interpolated comparison grid (C every 10°, γ = 0–90° every 5°). '
+                       'FWHM here is computed on that grid, so it may differ from native-grid diagnostics.')
+            def make_reference_map():
+                figure = go.Figure(data=go.Heatmap(x=GAMMA_GRID, y=C_GRID, z=ref_a,
+                                                   colorbar=dict(title="I / Imax"), colorscale="Viridis"))
+                figure.update_layout(title=f"Distribution map · {ref.filename}", height=360,
+                                     xaxis_title="γ [°]", yaxis_title="C [°]",
+                                     margin=dict(l=20, r=20, t=50, b=20))
+                return figure
+            h = _session_cached('_reference_map_cache', comparison_signature[0],
+                                make_reference_map, maxsize=8)
+            st.plotly_chart(h, width='stretch')
+            difference_modes = ['Normalized shape']
+            if ref.to_cd is not None and cand.to_cd is not None:
+                difference_modes.append('Absolute intensity [cd]')
+            difference_mode = st.selectbox('Difference map scale', difference_modes,
+                                           key='difference_map_scale')
+            absolute_difference = difference_mode == 'Absolute intensity [cd]'
+            diff_figure = _session_cached(
+                '_difference_map_cache', (*comparison_signature, score.rotation_deg, absolute_difference),
+                lambda: difference_map(ref, cand, score.rotation_deg, absolute=absolute_difference),
+                maxsize=16)
+            st.plotly_chart(diff_figure, width='stretch')
+            st.caption('Candidate minus reference after C rotation alignment. Red means higher candidate intensity; '
+                       'blue means higher reference intensity. Both maps use the interpolated C/γ comparison grid '
+                       '(C every 10°, γ = 0–90° every 5°). Normalized shape scales each luminaire independently '
+                       'to its maximum; absolute intensity is available only when both files support cd conversion.')
+            error_figure = _session_cached(
+                '_angular_error_cache', (*comparison_signature, score.rotation_deg),
+                lambda: angular_error_profile(ref, cand, score.rotation_deg), maxsize=12)
+            st.plotly_chart(error_figure, width='stretch')
+            st.caption('At each γ angle, RMS summarizes the normalized intensity differences across all 36 C planes '
+                       'after rotation alignment. This profile uses equal C-plane weights and does not apply the '
+                       'sin(γ) weighting used by the overall ranking RMSE. The angular grid is interpolated.')
+            if ref.to_cd is not None and cand.to_cd is not None:
+                flux_figure = _session_cached('_zonal_flux_cache', comparison_signature,
+                                              lambda: zonal_flux_comparison(ref, cand), maxsize=8)
+                st.plotly_chart(flux_figure, width='stretch')
+                st.caption('Estimated flux in 30° gamma zones, integrated from intensity in cd over the full C circle. '
+                           'Upper-hemisphere zones appear only when both files cover γ = 0–180°. Values are numerical '
+                           'estimates from interpolated photometry, not manufacturer-declared luminaire flux. '
+                           'C rotation does not change a full-circle zonal integral.')
+            else:
+                st.info('Zonal flux comparison is unavailable: both files need reliable conversion to cd.')
 
     st.divider()
     st.subheader('4.2 Catalogue similarity search')
@@ -649,6 +650,8 @@ def _render_ranking_tab():
                'This search is separate from the local analysis set and runs only when requested. '
                'Similarity does not establish luminaire interchangeability.')
     if ref is None:
+        session_state.pop('indexed_catalogue_search', None)
+        session_state['indexed_catalogue_status'] = {'scope': None, 'state': 'not_searched'}
         st.info('Catalogue similarity search requires at least one valid reference luminaire.')
     else:
         catalogue_method = st.selectbox('Catalogue search method', ['LSH', 'Fourier-PCA-32 (experimental)'], key='catalogue_method')
@@ -719,7 +722,9 @@ def _render_ranking_tab():
                 if data_revision is not None:
                     cache_key = (*cache_key_base, data_revision)
             except (DatabaseError, OSError, ValueError) as error:
-                status = {'scope': request_scope, 'state': 'unavailable', 'message': str(error)}
+                message = ('The catalogue search could not be completed. Try again or contact the operator.'
+                           if DEMO_MODE else str(error))
+                status = {'scope': request_scope, 'state': 'unavailable', 'message': message}
                 request_error = True
                 session_state.pop('indexed_catalogue_search', None)
                 cached_search = None
@@ -760,7 +765,9 @@ def _render_ranking_tab():
                     session_state.pop('indexed_catalogue_search', None)
             except (DatabaseError, OSError, ValueError) as error:
                 session_state.pop('indexed_catalogue_search', None)
-                status = {'scope': request_scope, 'state': 'unavailable', 'message': str(error)}
+                message = ('The catalogue search could not be completed. Try again or contact the operator.'
+                           if DEMO_MODE else str(error))
+                status = {'scope': request_scope, 'state': 'unavailable', 'message': message}
                 cached_search = None
         if (cached_search is not None and
                 (cache_key == cached_search['key'] or cached_search.get('fresh'))):
