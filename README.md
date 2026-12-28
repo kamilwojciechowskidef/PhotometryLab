@@ -1,5 +1,9 @@
 ﻿# PhotometryLab — MVP version 0.1
 
+Etap 3E.2: [odbiór dziewięciu poprawek spójności interfejsu](docs/UI_CONSISTENCY_STAGE3E_FINAL_2026-12-28.md).
+Skróty do sekcji 1–5, identyfikatory score powiązane z tabelą, czytelne metryki
+lokalnego rankingu i status demo RO; dane oraz CSV bez zmian. Pytest 545/8.
+
 Etap 3D.1: [rozdzielenie Local comparison i Catalogue similarity search](docs/COMPARISON_RANKING_STAGE3D1_2026-12-28.md).
 Osobne zakresy, statusy wyszukiwania i eksporty; metryki i CSV bez zmian.
 [Końcowy odbiór 3D.2](docs/COMPARISON_RANKING_STAGE3D_FINAL_2026-12-28.md):

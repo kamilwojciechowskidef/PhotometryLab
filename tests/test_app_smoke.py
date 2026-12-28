@@ -76,6 +76,8 @@ def test_app_uploaded_files_flow(monkeypatch, include_rejected):
                    'warning', 'info', 'error', 'success', 'dataframe', 'download_button', 'plotly_chart', 'subheader']:
         setattr(stub, method, noop)
     stub.dataframe = check_arrow
+    stub.markdown = noop
+    stub.column_config = SimpleNamespace(NumberColumn=noop, TextColumn=noop)
     uploads = [SimpleNamespace(name=name, getvalue=lambda data=data: data) for name, data in samples().items()]
     if include_rejected:
         uploads.append(SimpleNamespace(name='damaged.ies', getvalue=lambda: b'bad'))

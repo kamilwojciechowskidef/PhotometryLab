@@ -78,6 +78,7 @@ def test_streamlit_ml_panel_uses_saved_inference_and_keeps_quality_separate(
     assert any('first two PCA components' in message.value for message in app.caption)
     ml_table=next(frame.value for frame in app.dataframe if 'Anomaly score' in frame.value.columns)
     assert ml_table['Cluster ID'].tolist()==[2]
+    assert ml_table['Luminaire ID'].tolist() == ['L1']
     assert ml_table['Threshold interpretation'].tolist() == [interpretation]
     assert 'Model threshold' in ml_table.columns
     if threshold is not None and np.isfinite(threshold):

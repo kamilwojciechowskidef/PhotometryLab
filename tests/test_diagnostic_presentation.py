@@ -11,6 +11,19 @@ from photolab.diagnostics import diagnose, distance_rows
 from photolab.parsers import load_photometry
 
 
+def test_missing_values_are_dashes_only_in_the_view():
+    import pandas as pd
+    rows = [{'Distance [m]': 2., 'Width [m]': None},
+            {'Distance [m]': 4., 'Width [m]': 1.23456789}]
+    before = deepcopy(rows)
+    csv = pd.DataFrame(rows).to_csv(index=False, sep=';').encode('utf-8-sig')
+    view = ui._display_table(rows, ['Distance [m]', 'Width [m]'])
+    assert view['Width [m]'].tolist() == ['—', '1.23']
+    assert view['Distance [m]'].tolist() == ['2', '4']
+    assert rows == before and rows[0]['Width [m]'] is None
+    assert pd.DataFrame(rows).to_csv(index=False, sep=';').encode('utf-8-sig') == csv
+
+
 @pytest.mark.parametrize('scale', ['absolute', 'source', 'normalized'])
 @pytest.mark.parametrize('format', ['ies', 'ldt'])
 def test_presentation_preserves_all_curve_samples_units_and_axis_scales(scale, format):

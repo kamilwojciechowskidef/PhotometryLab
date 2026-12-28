@@ -173,11 +173,11 @@ st.write("PhotometryLab is a local research tool for inspecting IES/LDT photomet
          "luminous intensity distributions. It helps identify similar distribution shapes and "
          "examine where luminaires differ.")
 st.write("**How to use this page**\n\n"
-         "1. **Catalogue and file selection:** upload IES/LDT files or add saved luminaires to the comparison set.\n"
-         "2. **Data quality:** choose one luminaire and check its data and limitations.\n"
-         "3. **Photometric diagnostics:** inspect its distribution, beam width and estimated on-axis illuminance.\n"
-         "4. **Comparison and ranking:** compare the selected luminaire with another and inspect the plots.\n"
-         "5. **ML exploration:** optionally explore clusters and unusual distributions in the selected set.")
+         "1. **[Catalogue and file selection](#1-catalogue-and-file-selection):** upload IES/LDT files or add saved luminaires to the comparison set.\n"
+         "2. **[Data quality](#2-data-quality):** choose one luminaire and check its data and limitations.\n"
+         "3. **[Photometric diagnostics](#3-photometric-diagnostics):** inspect its distribution, beam width and estimated on-axis illuminance.\n"
+         "4. **[Comparison and ranking](#4-comparison-and-ranking):** compare the selected luminaire with another and inspect the plots.\n"
+         "5. **[ML exploration](#5-ml-exploration-experimental):** optionally explore clusters and unusual distributions in the selected set.")
 st.header('1. Catalogue and file selection')
 files = st.file_uploader("Upload .ies and .ldt files", type=["ies", "ldt"], accept_multiple_files=True,
                          help="Maximum size: 5 MB per file. Files are not sent to an external AI API.")
@@ -364,7 +364,8 @@ with tquality:
     st.divider()
     st.header('2. Data quality')
     if report_names:
-        selected = st.selectbox('Selected luminaire for sections 2 and 3', report_names,
+        selected = st.selectbox('Selected luminaire / comparison reference', report_names,
+                                help='Used for the data quality report (2), photometric diagnostics (3), and as the comparison and catalogue search reference (4).',
                                 key='ref_file', format_func=lambda name: product_label(items_by_filename[name])
                                 if name in items_by_filename else name)
 selected_item = items_by_filename.get(selected)
@@ -521,13 +522,25 @@ def _render_ranking_tab():
                 "Cosine (1 = identical)": round(r.cosine, 5), "RMSE (0 = identical)": round(r.rmse, 5),
                 "Rotation [°]": r.rotation_deg,
             } for no, r in enumerate(results)], maxsize=8)
-        st.subheader("Most similar distributions")
-        st.dataframe(result_df, width='stretch', hide_index=True)
+        st.markdown('#### Most similar distributions')
+        st.dataframe(result_df, width='stretch', hide_index=True, column_config={
+            'Rank': st.column_config.NumberColumn(width=45),
+            'Candidate': st.column_config.TextColumn(width=150),
+            'Brand': st.column_config.TextColumn(width=130),
+            'Catalogue number': st.column_config.TextColumn(width=130),
+            'Cosine (1 = identical)': st.column_config.NumberColumn('Cosine', width=90,
+                help='Cosine similarity: 1 = identical. Full names are available in the candidate selector and details below.'),
+            'RMSE (0 = identical)': st.column_config.NumberColumn('RMSE', width=90,
+                help='Weighted RMSE: 0 = identical.'),
+            'Rotation [°]': st.column_config.NumberColumn(width=90),
+        })
         st.download_button("Download local comparison CSV", csv_data, file_name="photometry_ranking.csv",
                            mime="text/csv")
         candidate_name = st.selectbox("Compare with candidate", result_df["Candidate"].tolist(),
                                       format_func=lambda name: product_label(eligible_by_filename[name]))
         cand = next(i for i in eligible if i.filename == candidate_name)
+        st.caption(f'Candidate details: {cand.manufacturer or "unavailable"} · '
+                   f'{cand.catalogue_number or "unavailable"} · File: {cand.filename}')
         score = next(result for result in results if result.filename == candidate_name)
         col_a, col_b, col_c = st.columns(3)
         col_a.metric("Cosine similarity", f"{score.cosine:.4f}")
@@ -865,10 +878,14 @@ with tquality:
                 st.caption(f"{report.filename}: no additional parser warnings.")
 
     st.divider()
-    st.subheader("Local PostgreSQL catalogue")
-    st.caption("Only files uploaded in this session can be saved. "
-               "Original bytes are archived locally; PostgreSQL stores photometry, quality reports and source references.")
-    if not uploaded_records:
+    st.subheader('Source archive' if DEMO_MODE else 'Local PostgreSQL catalogue')
+    if DEMO_MODE:
+        st.info('The catalogue is read-only in this demonstration. Saving uploaded files is unavailable. '
+                'Existing archived sources can be browsed below.')
+    else:
+        st.caption("Only files uploaded in this session can be saved. "
+                   "Original bytes are archived locally; PostgreSQL stores photometry, quality reports and source references.")
+    if not DEMO_MODE and not uploaded_records:
         st.info("Upload at least one IES or LDT file to save it to the local catalogue.")
     elif not DEMO_MODE and st.button("Save uploaded files to PostgreSQL", type="primary"):
         saved_new = 0
@@ -994,7 +1011,7 @@ def _render_ml_tab():
                 # identical filenames/content. This projection has no background.
                 point_ids = [f'input-{index + 1}' for index in range(len(ml_data))]
                 return pca_figure(ml_data, point_ids=point_ids)
-            figure = _session_cached('_ml_figure_cache', ('pca-3c2', ml_figure_key), make_ml_figure, maxsize=4)
+            figure = _session_cached('_ml_figure_cache', ('pca-3e2', ml_figure_key), make_ml_figure, maxsize=4)
             st.plotly_chart(figure, width='stretch')
             st.caption('Only the first two PCA components are shown. Distances and overlap in this projection '
                        'can hide differences in the full 32-dimensional representation; proximity does not establish luminaire equivalence.')
@@ -1002,7 +1019,7 @@ def _render_ml_tab():
             display_data = prediction_table(ml_data, tune_threshold)
             st.dataframe(display_data, width='stretch', hide_index=True)
             score_chart = _session_cached(
-                '_ml_score_figure_cache', (ml_figure_key, tune_threshold),
+                '_ml_score_figure_cache', ('score-3e2', ml_figure_key, tune_threshold),
                 lambda: score_figure(display_data, tune_threshold), maxsize=4)
             st.plotly_chart(score_chart, width='stretch')
             st.download_button('Download ML results CSV', ml_csv,
@@ -1086,9 +1103,10 @@ def _render_ml_tab():
             st.warning(f'Saved ML models are unavailable or incompatible: {error}. '
                        'Check PHOTOLAB_ML_MODEL_DIR and follow docs/ML_DEPLOYMENT.md.')
 
-    with st.expander("Archiwum eksperymentalne — historyczne PCA"):
-        st.caption("Historyczny artefakt pca32-v5. Jego podział może zawierać bliskie duplikaty między częściami; wyniki obejmują wyłącznie zapisany podzbiór i nie są wynikiem końcowym.")
-        if ref is not None and st.button("Przeszukaj archiwalną próbę PCA", key="offline_ml_search"):
+    with st.expander('Experimental archive — historical PCA'):
+        st.caption('Historical pca32-v5 artifact. Its split may contain near duplicates across subsets; '
+                   'results cover only the saved subset and are not the final result.')
+        if ref is not None and st.button('Search historical PCA sample', key='offline_ml_search'):
             try:
                 _, offline_arrays = load_index(Path("experiments/runs/pca32-v5"))
                 offline_results = HybridIndex(offline_arrays).search(
@@ -1098,15 +1116,15 @@ def _render_ml_tab():
                 result_items = load_stored_photometries(database_url(), result_ids)
                 result_table = pd.DataFrame(offline_results)
                 result_table.insert(1, "file", [product_label(result_items[file_id])
-                                                if file_id in result_items else "brak fotometrii"
+                                                if file_id in result_items else 'photometry unavailable'
                                                 for file_id in result_ids])
-                st.caption("RMSE porównuje kształt rozsyłu. Wyniki są kandydatami do przeglądu, nie potwierdzeniem zamienności.")
+                st.caption('RMSE compares distribution shape. Results are candidates for review, not confirmation of interchangeability.')
                 st.dataframe(result_table, width="stretch", hide_index=True, column_config={
                     "rmse": st.column_config.NumberColumn(format="%.8f"),
                     "cosine": st.column_config.NumberColumn(format="%.8f"),
                 })
             except (OSError, ValueError, KeyError, DatabaseError) as error:
-                st.warning(f"Archiwalny indeks PCA jest niedostępny lub niezgodny: {error}")
+                st.warning(f'Historical PCA index is unavailable or incompatible: {error}')
 
 st.divider()
 st.caption("PhotometryLab 0.1 · Research use / prototype")

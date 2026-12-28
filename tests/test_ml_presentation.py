@@ -137,3 +137,32 @@ def test_pca_hover_and_theme_inheritance_without_io(projection, monkeypatch):
     for label in ('Projection point:', 'Cluster ID:', 'PC1:', 'PC2:',
                   'Anomaly score:', 'Data quality status:'):
         assert label in hover
+
+
+def test_score_ids_disambiguate_repeated_long_names_without_changing_values():
+    frame = pd.DataFrame({'File': ['very-long-name-' * 15 + '.ies'] * 4,
+                          'Anomaly score': [.51, .42, .31, .51],
+                          'Threshold interpretation': [score_status(value, .42) for value in [.51, .42, .31, .51]]})
+    before = frame.copy(deep=True)
+    fig = score_figure(frame, .42)
+    values = {identity: (score, data[0]) for trace in fig.data
+              for identity, score, data in zip(trace.x, trace.y, trace.customdata)}
+    assert values == {f'L{index+1}': (row['Anomaly score'], row['File']) for index, row in frame.iterrows()}
+    assert list(fig.layout.xaxis.categoryarray) == ['L1', 'L2', 'L3', 'L4']
+    assert fig.layout.legend.y > 1 and fig.layout.legend.yanchor == 'bottom'
+    assert fig.layout.height - fig.layout.margin.t - fig.layout.margin.b >= 200
+    pd.testing.assert_frame_equal(frame, before)
+
+
+@pytest.mark.parametrize('background', [(255, 255, 255), (23, 22, 20)])
+def test_cluster_seven_contrast_includes_opacity(background):
+    assert CLUSTER_COLORS[:7] == ['#0072b2', '#d55e00', '#009e73', '#cc79a7',
+                                  '#e69f00', '#56b4e9', '#7b61a8']
+    color = tuple(int(CLUSTER_COLORS[7][index:index+2], 16) for index in (1, 3, 5))
+    rendered = tuple(.9 * foreground + .1 * back for foreground, back in zip(color, background))
+    def luminance(rgb):
+        channels = [value / 255 for value in rgb]
+        linear = [value / 12.92 if value <= .04045 else ((value + .055) / 1.055) ** 2.4 for value in channels]
+        return sum(weight * value for weight, value in zip((.2126, .7152, .0722), linear))
+    values = sorted([luminance(rendered), luminance(background)])
+    assert (values[1] + .05) / (values[0] + .05) >= 3

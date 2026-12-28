@@ -275,3 +275,25 @@ def test_demo_search_error_does_not_expose_private_diagnostics(panel, monkeypatc
     assert all('sentinel' not in message.value and 'password' not in message.value
                and '/sources/' not in message.value for message in app.error)
     assert 'sentinel' not in app.session_state['indexed_catalogue_status']['message']
+
+
+def test_reference_navigation_headings_and_demo_copy_preserve_selection(panel, monkeypatch):
+    case = panel(2)
+    app = case.app
+    selected = app.selectbox(key='ref_file').value
+    assert app.selectbox(key='ref_file').label == 'Selected luminaire / comparison reference'
+    guide = next(message.value for message in app.markdown if 'How to use this page' in message.value)
+    for anchor in ('1-catalogue-and-file-selection', '2-data-quality', '3-photometric-diagnostics',
+                   '4-comparison-and-ranking', '5-ml-exploration-experimental'):
+        assert f'](#{anchor})' in guide
+    assert any(message.value == '#### Most similar distributions' for message in app.markdown)
+    assert not any(message.value == 'Most similar distributions' for message in app.subheader)
+    assert any('Upload at least one IES or LDT file to save' in message.value for message in app.info)
+    calls = len(case.local_calls)
+    monkeypatch.setenv('PHOTOLAB_DEMO_MODE', '1')
+    app.run(timeout=30)
+    assert app.selectbox(key='ref_file').value == selected
+    assert any('read-only in this demonstration' in message.value for message in app.info)
+    assert not any('Upload at least one IES or LDT file to save' in message.value for message in app.info)
+    assert len(case.local_calls) == calls and not case.catalogue_calls
+    assert not app.exception

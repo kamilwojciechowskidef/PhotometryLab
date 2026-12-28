@@ -138,10 +138,12 @@ def _readable_layout(figure):
 
 
 def _display_table(rows, numeric_columns):
-    """Round presentation only; preserve numbers and nulls, not 'None' strings."""
+    """Format a view copy; leave source values, types and CSV rows untouched."""
     frame = pd.DataFrame(rows).copy()
     for column in numeric_columns:
-        frame[column] = frame[column].astype('Float64').round(2)
+        values = frame[column].astype('Float64').round(2)
+        frame[column] = values.map(lambda value: '—' if pd.isna(value)
+                                   else f'{value:.2f}'.rstrip('0').rstrip('.'))
     return frame
 
 
@@ -416,7 +418,7 @@ def render_diagnostics(st, items, selected=None, cache=None):
     summary_columns = ['Distance [m]', 'Axial illuminance [lx]',
                        'C0-C180 width [m]', 'C90-C270 width [m]']
     st.dataframe(display_rows[summary_columns], hide_index=True, width='stretch')
-    st.caption('Tables show up to two decimal places. Empty cells mean unavailable data, not zero. '
+    st.caption('Tables show up to two decimal places. — means unavailable data, not zero. '
                'CSV exports retain full numerical precision; displayed precision is not measurement accuracy.')
     with st.expander('Boundary positions — detailed table'):
         st.dataframe(display_rows, hide_index=True, width='stretch')

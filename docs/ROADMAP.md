@@ -1,5 +1,12 @@
 # Plan rozwoju PhotometryLab
 
+28 grudnia 2026. **Etap 3E.2:** wdrożono dziewięć zatwierdzonych ustaleń
+[audytu 3E.1](UI_CONSISTENCY_STAGE3E1_2026-12-28.md).
+[Odbiór](UI_CONSISTENCY_STAGE3E_FINAL_2026-12-28.md): 8 konfiguracji i 2 próby
+1550 px z długimi/powtarzającymi się nazwami; 17 CSV identycznych bajtowo,
+wykresy i obliczenia bez zmian. Pytest 545 passed, 8 skipped. Testowe środowisko
+usunięte; app/Caddy healthy, Funnel wyłączony. 4A nierozpoczęty.
+
 28 grudnia 2026. **Etap 3D.1:** rozdzielono Local comparison i Catalogue
 similarity search, dodano jawne stany wyników i osobne nazwy eksportów.
 Metody, parametry, CSV i fragment/cache zachowane. Testy zakresu 59/59
@@ -9,7 +16,7 @@ oraz krótki smoke Docker PASS. [Raport](COMPARISON_RANKING_STAGE3D1_2026-12-28.
 z baseline: identyczne pełne pule, surowe metryki, rotacje i CSV.
 Minimalne poprawki przewijania, stanu po opróżnieniu zestawu i błędów demo;
 pytest 540/8. Kontener i sieć usunięte, app/Caddy healthy, Funnel wyłączony.
-3E nierozpoczęty.
+Stan w chwili zamknięcia 3D: 3E nierozpoczęty.
 
 28 grudnia 2026. **Etap 3C.1:** adapter prezentacji ML z osobnymi polami
 Cluster ID, Anomaly score, Model threshold i Data quality status. Próg pochodzi
