@@ -497,121 +497,11 @@ def _render_ranking_tab():
     if ref is not None:
         eligible_by_filename = {i.filename: i for i in eligible}
         st.caption(f'Reference: {product_label(ref)}')
-        catalogue_method = st.selectbox('Catalogue search method', ['LSH', 'Fourier-PCA-32 (experimental)'], key='catalogue_method')
-        if catalogue_method != 'LSH':
-            if DEMO_MODE:
-                fourier_index_path = os.environ.get('PHOTOLAB_FOURIER_INDEX_DIR', '')
-                fourier_model_path = os.environ.get('PHOTOLAB_FOURIER_MODEL_DIR', '')
-                if not fourier_index_path or not fourier_model_path:
-                    st.error('Catalogue search artifacts are unavailable. Contact the operator.')
-                    return
-            else:
-                fourier_index_path = st.text_input('Fourier index directory', key='fourier_catalogue_index')
-                fourier_model_path = st.text_input('Fourier model directory', key='fourier_catalogue_model')
-            st.caption('Fixed pool: 2000 candidates. Results cover the saved export, which may be incomplete or out of date. Rotation is enabled.')
-        search_requested = st.button("Search indexed catalogue", key="search_indexed_catalogue")
-        cached_search = session_state.get('indexed_catalogue_search')
-        cache_key = None
-        search_url = None
-        data_revision = None
-        if cached_search is not None or search_requested:
-            try:
-                search_url = database_url()
-                data_revision = catalogue_revision_or_none(search_url)
-                index_signature = None
-                if catalogue_method != 'LSH':
-                    from photolab.ml_catalogue_search import artifact_state_signature
-                    index_signature = artifact_state_signature(
-                        Path(fourier_index_path) if fourier_index_path.strip() else Path('.missing-index'),
-                        Path(fourier_model_path) if fourier_model_path.strip() else Path('.missing-model'),
-                    )
-                cache_key_base = (
-                    catalogue_method,
-                    _photometry_signature(ref, reference_hashes.get(ref.filename)),
-                    allow_rotation,
-                    hashlib.sha256(search_url.encode('utf-8')).hexdigest(),
-                    catalogue_cache_revision(),
-                    fourier_index_path if catalogue_method != 'LSH' else None,
-                    fourier_model_path if catalogue_method != 'LSH' else None,
-                    index_signature,
-                )
-                if data_revision is not None:
-                    cache_key = (*cache_key_base, data_revision)
-            except (DatabaseError, OSError, ValueError) as error:
-                st.error(str(error))
-                session_state.pop('indexed_catalogue_search', None)
-        if cached_search is not None and (cache_key is None or cache_key != cached_search['key']):
-            session_state.pop('indexed_catalogue_search', None)
-            cached_search = None
-        if search_requested and search_url is not None:
-            try:
-                def run_indexed_search():
-                    if catalogue_method == 'LSH':
-                        return (rank_catalogue(search_url, ref, allow_rotation=allow_rotation,
-                                               reference_sha256=reference_hashes.get(ref.filename)), None)
-                    from photolab.ml_catalogue_search import search as search_fourier_catalogue
-                    if not fourier_index_path.strip() or not fourier_model_path.strip():
-                        raise ValueError('Provide the Fourier index and model directories.')
-                    return search_fourier_catalogue(
-                        search_url, ref, Path(fourier_index_path), Path(fourier_model_path),
-                        reference_sha256=reference_hashes.get(ref.filename))
-
-                from photolab.demo_limits import search_slot
-                with search_slot(DEMO_MODE):
-                    (catalogue_search, index_manifest), stable_revision = read_with_catalogue_revision(
-                        search_url, run_indexed_search)
-                stable_artifacts = index_signature is None
-                if index_signature is not None:
-                    from photolab.ml_catalogue_search import artifact_state_signature
-                    stable_artifacts = artifact_state_signature(
-                        Path(fourier_index_path), Path(fourier_model_path)) == index_signature
-                if stable_revision is not None and stable_artifacts:
-                    cache_key = (*cache_key_base, stable_revision)
-                    cached_search = {'key': cache_key, 'result': catalogue_search,
-                                     'manifest': index_manifest, 'fresh': True}
-                    session_state['indexed_catalogue_search'] = cached_search
-                else:
-                    cached_search = {'key': None, 'result': catalogue_search,
-                                     'manifest': index_manifest, 'fresh': True}
-                    session_state.pop('indexed_catalogue_search', None)
-            except (DatabaseError, OSError, ValueError) as error:
-                session_state.pop('indexed_catalogue_search', None)
-                st.error(str(error))
-                cached_search = None
-        if (cached_search is not None and
-                (cache_key == cached_search['key'] or cached_search.get('fresh'))):
-            catalogue_search = cached_search['result']
-            index_manifest = cached_search['manifest']
-            if index_manifest is not None:
-                st.caption(f"Saved export: {index_manifest['shapes']} unique shapes. Product metadata may be incomplete; similarity does not establish interchangeability.")
-            indexed_df, indexed_csv = session_table_payload(
-                session_state, '_indexed_result_table_cache',
-                (cached_search['key'], tuple(
-                    (file_id, score.filename, score.manufacturer, score.catalogue_number,
-                     score.cosine, score.rmse, score.rotation_deg)
-                    for file_id, score in catalogue_search.results)),
-                lambda: [{
-                    "Catalogue ID": file_id,
-                    "Candidate": score.filename,
-                    "Brand": score.manufacturer or "unavailable",
-                    "Catalogue number": score.catalogue_number or "unavailable",
-                    "Cosine (1 = identical)": round(score.cosine, 5),
-                    "RMSE (0 = identical)": round(score.rmse, 5),
-                    "Rotation [°]": score.rotation_deg,
-                } for file_id, score in catalogue_search.results], maxsize=8)
-            if indexed_df.empty:
-                st.info("No indexed candidates were found. Build features for the saved catalogue first.")
-            else:
-                st.subheader("Indexed catalogue candidates")
-                st.dataframe(indexed_df, width='stretch', hide_index=True)
-                st.download_button("Download indexed catalogue CSV", indexed_csv,
-                                   file_name="catalogue_ranking.csv", mime="text/csv")
-                st.caption(
-                    f"Exact metrics were calculated for {catalogue_search.candidates_examined} candidates "
-                    "retrieved from the feature index. This is a candidate search, not an exhaustive scan of the full catalogue."
-                )
+    st.subheader('4.1 Local comparison')
+    st.caption('Compare the reference with the other valid luminaires in the current analysis set. '
+               'This local comparison does not search the catalogue. The Align C rotation setting applies to its ranking.')
     if ref is None or len(eligible) < 2:
-        st.info("Local ranking requires at least two files with γ = 0–90° data. Indexed catalogue search works with one reference file.")
+        st.info("Local comparison requires at least two valid luminaires with γ = 0–90° data.")
     else:
         eligible_signature = tuple(
             (item.filename, _photometry_signature(item, reference_hashes.get(item.filename)))
@@ -633,7 +523,7 @@ def _render_ranking_tab():
             } for no, r in enumerate(results)], maxsize=8)
         st.subheader("Most similar distributions")
         st.dataframe(result_df, width='stretch', hide_index=True)
-        st.download_button("Download ranking CSV", csv_data, file_name="photometry_ranking.csv",
+        st.download_button("Download local comparison CSV", csv_data, file_name="photometry_ranking.csv",
                            mime="text/csv")
         candidate_name = st.selectbox("Compare with candidate", result_df["Candidate"].tolist(),
                                       format_func=lambda name: product_label(eligible_by_filename[name]))
@@ -752,6 +642,167 @@ def _render_ranking_tab():
                        'C rotation does not change a full-circle zonal integral.')
         else:
             st.info('Zonal flux comparison is unavailable: both files need reliable conversion to cd.')
+
+    st.divider()
+    st.subheader('4.2 Catalogue similarity search')
+    st.caption('Search the indexed catalogue for candidates similar to the reference. '
+               'This search is separate from the local analysis set and runs only when requested. '
+               'Similarity does not establish luminaire interchangeability.')
+    if ref is None:
+        st.info('Catalogue similarity search requires at least one valid reference luminaire.')
+    else:
+        catalogue_method = st.selectbox('Catalogue search method', ['LSH', 'Fourier-PCA-32 (experimental)'], key='catalogue_method')
+        if catalogue_method == 'LSH':
+            st.caption('Method: LSH. Candidate selection uses the feature index, followed by exact ranking '
+                       'of the retrieved photometry using cosine similarity and weighted RMSE. '
+                       'The Align C rotation setting applies. Index size is not provided by this method.')
+        if catalogue_method != 'LSH':
+            st.caption('Method: Fourier-PCA-32 (experimental). Candidate selection uses the saved Fourier-PCA-32 index, '
+                       'followed by exact ranking of the retrieved photometry using cosine similarity and weighted RMSE.')
+            if DEMO_MODE:
+                fourier_index_path = os.environ.get('PHOTOLAB_FOURIER_INDEX_DIR', '')
+                fourier_model_path = os.environ.get('PHOTOLAB_FOURIER_MODEL_DIR', '')
+                if not fourier_index_path or not fourier_model_path:
+                    session_state.pop('indexed_catalogue_search', None)
+                    session_state['indexed_catalogue_status'] = {
+                        'scope': (catalogue_method,
+                                  _photometry_signature(ref, reference_hashes.get(ref.filename)),
+                                  allow_rotation, fourier_index_path, fourier_model_path),
+                        'state': 'unavailable',
+                        'message': 'Catalogue search artifacts are unavailable. Contact the operator.',
+                    }
+                    st.error('Unavailable index: catalogue search artifacts are unavailable. Contact the operator.')
+                    return
+            else:
+                fourier_index_path = st.text_input('Fourier index directory', key='fourier_catalogue_index')
+                fourier_model_path = st.text_input('Fourier model directory', key='fourier_catalogue_model')
+            st.caption('Fixed pool: 2000 candidates. Results cover the saved export, which may be incomplete or out of date. Rotation is enabled.')
+        search_requested = st.button("Search indexed catalogue", key="search_indexed_catalogue")
+        cached_search = session_state.get('indexed_catalogue_search')
+        request_scope = (
+            catalogue_method, _photometry_signature(ref, reference_hashes.get(ref.filename)),
+            allow_rotation,
+            fourier_index_path if catalogue_method != 'LSH' else None,
+            fourier_model_path if catalogue_method != 'LSH' else None,
+        )
+        previous_status = session_state.get('indexed_catalogue_status')
+        status = previous_status or {'scope': request_scope, 'state': 'not_searched'}
+        if (status['scope'] != request_scope or
+                (cached_search is None and status['state'] in ('results_available', 'no_matches'))):
+            state = 'outdated' if status['state'] in ('results_available', 'no_matches', 'outdated') else 'not_searched'
+            status = {'scope': request_scope, 'state': state}
+        request_error = False
+        cache_key = None
+        search_url = None
+        data_revision = None
+        if cached_search is not None or search_requested:
+            try:
+                search_url = database_url()
+                data_revision = catalogue_revision_or_none(search_url)
+                index_signature = None
+                if catalogue_method != 'LSH':
+                    from photolab.ml_catalogue_search import artifact_state_signature
+                    index_signature = artifact_state_signature(
+                        Path(fourier_index_path) if fourier_index_path.strip() else Path('.missing-index'),
+                        Path(fourier_model_path) if fourier_model_path.strip() else Path('.missing-model'),
+                    )
+                cache_key_base = (
+                    catalogue_method,
+                    _photometry_signature(ref, reference_hashes.get(ref.filename)),
+                    allow_rotation,
+                    hashlib.sha256(search_url.encode('utf-8')).hexdigest(),
+                    catalogue_cache_revision(),
+                    fourier_index_path if catalogue_method != 'LSH' else None,
+                    fourier_model_path if catalogue_method != 'LSH' else None,
+                    index_signature,
+                )
+                if data_revision is not None:
+                    cache_key = (*cache_key_base, data_revision)
+            except (DatabaseError, OSError, ValueError) as error:
+                status = {'scope': request_scope, 'state': 'unavailable', 'message': str(error)}
+                request_error = True
+                session_state.pop('indexed_catalogue_search', None)
+                cached_search = None
+        if cached_search is not None and (cache_key is None or cache_key != cached_search['key']):
+            session_state.pop('indexed_catalogue_search', None)
+            cached_search = None
+            status = {'scope': request_scope, 'state': 'outdated'}
+        if search_requested and search_url is not None and not request_error:
+            try:
+                def run_indexed_search():
+                    if catalogue_method == 'LSH':
+                        return (rank_catalogue(search_url, ref, allow_rotation=allow_rotation,
+                                               reference_sha256=reference_hashes.get(ref.filename)), None)
+                    from photolab.ml_catalogue_search import search as search_fourier_catalogue
+                    if not fourier_index_path.strip() or not fourier_model_path.strip():
+                        raise ValueError('Provide the Fourier index and model directories.')
+                    return search_fourier_catalogue(
+                        search_url, ref, Path(fourier_index_path), Path(fourier_model_path),
+                        reference_sha256=reference_hashes.get(ref.filename))
+
+                from photolab.demo_limits import search_slot
+                with search_slot(DEMO_MODE):
+                    (catalogue_search, index_manifest), stable_revision = read_with_catalogue_revision(
+                        search_url, run_indexed_search)
+                stable_artifacts = index_signature is None
+                if index_signature is not None:
+                    from photolab.ml_catalogue_search import artifact_state_signature
+                    stable_artifacts = artifact_state_signature(
+                        Path(fourier_index_path), Path(fourier_model_path)) == index_signature
+                if stable_revision is not None and stable_artifacts:
+                    cache_key = (*cache_key_base, stable_revision)
+                    cached_search = {'key': cache_key, 'result': catalogue_search,
+                                     'manifest': index_manifest, 'fresh': True}
+                    session_state['indexed_catalogue_search'] = cached_search
+                else:
+                    cached_search = {'key': None, 'result': catalogue_search,
+                                     'manifest': index_manifest, 'fresh': True}
+                    session_state.pop('indexed_catalogue_search', None)
+            except (DatabaseError, OSError, ValueError) as error:
+                session_state.pop('indexed_catalogue_search', None)
+                status = {'scope': request_scope, 'state': 'unavailable', 'message': str(error)}
+                cached_search = None
+        if (cached_search is not None and
+                (cache_key == cached_search['key'] or cached_search.get('fresh'))):
+            catalogue_search = cached_search['result']
+            index_manifest = cached_search['manifest']
+            status = {'scope': request_scope,
+                      'state': 'results_available' if catalogue_search.results else 'no_matches'}
+            if index_manifest is not None:
+                st.caption(f"Saved export: {index_manifest['shapes']} unique shapes (index size). Product metadata may be incomplete; similarity does not establish interchangeability.")
+            st.caption(f'Candidate pool examined: {catalogue_search.candidates_examined}. '
+                       'Exact ranking covers retrieved candidates, not an exhaustive scan of the full catalogue.')
+            indexed_df, indexed_csv = session_table_payload(
+                session_state, '_indexed_result_table_cache',
+                (cached_search['key'], tuple(
+                    (file_id, score.filename, score.manufacturer, score.catalogue_number,
+                     score.cosine, score.rmse, score.rotation_deg)
+                    for file_id, score in catalogue_search.results)),
+                lambda: [{
+                    "Catalogue ID": file_id,
+                    "Candidate": score.filename,
+                    "Brand": score.manufacturer or "unavailable",
+                    "Catalogue number": score.catalogue_number or "unavailable",
+                    "Cosine (1 = identical)": round(score.cosine, 5),
+                    "RMSE (0 = identical)": round(score.rmse, 5),
+                    "Rotation [°]": score.rotation_deg,
+                } for file_id, score in catalogue_search.results], maxsize=8)
+            if indexed_df.empty:
+                st.info('No matches. No indexed candidates were found for this reference.')
+            else:
+                st.caption('Results available for the current reference and settings.')
+                st.subheader("Indexed catalogue candidates")
+                st.dataframe(indexed_df, width='stretch', hide_index=True)
+                st.download_button("Download catalogue search CSV", indexed_csv,
+                                   file_name="catalogue_ranking.csv", mime="text/csv")
+        session_state['indexed_catalogue_status'] = status
+        if status['state'] == 'not_searched':
+            st.info('Not searched. Choose a method and click Search indexed catalogue to run the search.')
+        elif status['state'] == 'outdated':
+            st.info('Outdated results. The reference, settings, catalogue or index state changed, '
+                    'or freshness could not be verified. Search again to refresh the results.')
+        elif status['state'] == 'unavailable':
+            st.error(f"Catalogue search unavailable (index/error): {status['message']}")
 
 with t1:
     _render_ranking_tab()

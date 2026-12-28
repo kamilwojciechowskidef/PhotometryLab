@@ -1,5 +1,9 @@
 ﻿# PhotometryLab — MVP version 0.1
 
+Etap 3D.1: [rozdzielenie Local comparison i Catalogue similarity search](docs/COMPARISON_RANKING_STAGE3D1_2026-12-28.md).
+Osobne zakresy, statusy wyszukiwania i eksporty; metryki i CSV bez zmian.
+Pełny odbiór przeglądarkowy pozostaje do 3D.2.
+
 Wizualizacje diagnostyczne: [PASS etapu 3A](docs/PHOTOMETRIC_VISUALIZATION_STAGE3A_2026-12-21.md).
 Większe wykresy polarne, czytelne legendy i motyw jasny/ciemny; dane i skale bez zmian.
 

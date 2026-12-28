@@ -1,5 +1,11 @@
 # Plan rozwoju PhotometryLab
 
+28 grudnia 2026. **Etap 3D.1:** rozdzielono Local comparison i Catalogue
+similarity search, dodano jawne stany wyników i osobne nazwy eksportów.
+Metody, parametry, CSV i fragment/cache zachowane. Testy zakresu 59/59
+oraz krótki smoke Docker PASS. [Raport](COMPARISON_RANKING_STAGE3D1_2026-12-28.md).
+Pełny odbiór przeglądarkowy pozostaje do 3D.2; Funnel wyłączony.
+
 28 grudnia 2026. **Etap 3C.1:** adapter prezentacji ML z osobnymi polami
 Cluster ID, Anomaly score, Model threshold i Data quality status. Próg pochodzi
 z artefaktu; braki i nieskończoności mają jawny status, równość osobną interpretację.
