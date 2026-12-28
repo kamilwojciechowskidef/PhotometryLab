@@ -46,6 +46,16 @@ W przebiegu z 12 grudnia 2026 scoring 441 413 wektorów w batchach po 512 trwał
 
 ## Aplikacja i CLI
 
+Od etapu 3C.1 tabela ekranowa rozdziela `Cluster ID`, `Anomaly score`,
+`Model threshold`, `Threshold interpretation` i `Data quality status`.
+Próg jest odczytywany z `anomaly_manifest.configuration.selected_tune_threshold`.
+Równość daje `At model threshold`; brak lub nieskończoność wyniku/progu daje
+odpowiednio `Score unavailable` / `Model threshold unavailable`. Wykres wyników
+pokazuje wyłącznie porównywalne wyniki i skończony próg. Angielskie podpisy
+wyjaśniają niezależność jakości od statystycznej nietypowości. Eksport CSV
+zachowuje poprzednie kolumny, kolejność i wartości, w tym PC1/PC2.
+Projekcja PCA i reprezentanci pozostają bez zmian.
+
 W PowerShell ustaw ścieżki do lokalnego bundle i scoringu, następnie uruchom aplikację:
 
 ```powershell

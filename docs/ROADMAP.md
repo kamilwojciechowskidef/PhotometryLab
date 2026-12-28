@@ -1,5 +1,11 @@
 # Plan rozwoju PhotometryLab
 
+28 grudnia 2026. **Etap 3C.1:** adapter prezentacji ML z osobnymi polami
+Cluster ID, Anomaly score, Model threshold i Data quality status. Próg pochodzi
+z artefaktu; braki i nieskończoności mają jawny status, równość osobną interpretację.
+Predykcje i CSV bez zmian. [Zakres i testy](ML_PRESENTATION_STAGE3C1_2026-12-28.md).
+Etap 3C.2 nierozpoczęty; Funnel pozostaje wyłączony.
+
 28 grudnia 2026. **Etap 3B zakończony:** responsywna siatka ośmiu rzeczywistych
 reprezentantów i buforowane powiększenie bez SQL, odczytów i predykcji.
 [Odbiór Docker i regresja 491/8](CLUSTER_REPRESENTATIVES_STAGE3B_2026-12-28.md).

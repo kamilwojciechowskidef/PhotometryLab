@@ -2,9 +2,21 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+import pandas as pd
+import pytest
 
 
-def test_streamlit_ml_panel_uses_saved_inference_and_keeps_quality_separate(monkeypatch, tmp_path):
+@pytest.mark.parametrize('score,threshold,interpretation', [
+    (.51, .42, 'Above model threshold'),
+    (.42, .42, 'At model threshold'),
+    (.31, .42, 'Below model threshold'),
+    (np.nan, .42, 'Score unavailable'),
+    (np.inf, .42, 'Score unavailable'),
+    (.51, None, 'Model threshold unavailable'),
+    (.51, np.inf, 'Model threshold unavailable'),
+])
+def test_streamlit_ml_panel_uses_saved_inference_and_keeps_quality_separate(
+        monkeypatch, tmp_path, score, threshold, interpretation):
     from streamlit.testing.v1 import AppTest
     from photolab.demo import make_ies
     from photolab.parsers import load_photometry
@@ -22,14 +34,14 @@ def test_streamlit_ml_panel_uses_saved_inference_and_keeps_quality_separate(monk
     monkeypatch.setattr(controls, 'get_count', lambda *a, **k: 1)
     monkeypatch.setattr(controls, 'get_brands', lambda *a, **k: ('Example',))
     bundle = {'cluster_manifest': {'model_version':'cluster-fixture'},
-              'anomaly_manifest': {'configuration':{'selected_tune_threshold':0.42}},
+              'anomaly_manifest': {'configuration':{'selected_tune_threshold':threshold}},
               'bundle_pair_sha256':'test-pair-sha'}
     loads=[]; predictions=[]
     monkeypatch.setattr(deployment, 'load_bundle_cached', lambda root: loads.append(root) or bundle)
     monkeypatch.setattr(deployment, 'predict_items', lambda items, model: (
         predictions.append([value.filename for value in items]) or
         {'cluster_labels':np.array([2]),'cluster_embedding':np.array([[.2,.3]+[0.]*30]),
-         'anomaly_scores':np.array([.51])}))
+         'anomaly_scores':np.array([score])}))
     monkeypatch.setenv('PHOTOLAB_ML_MODEL_DIR', str(tmp_path/'bundle'))
     monkeypatch.setenv('PHOTOLAB_ML_RESULTS_DIR', str(tmp_path/'scoring'))
 
@@ -41,9 +53,20 @@ def test_streamlit_ml_panel_uses_saved_inference_and_keeps_quality_separate(monk
     assert loads and predictions == [['[DB 81] catalogue.ies']]
     app.run(timeout=30)
     assert predictions == [['[DB 81] catalogue.ies']]
-    ml_table=next(frame.value for frame in app.dataframe if 'Unusualness score' in frame.value.columns)
-    assert ml_table['Cluster'].tolist()==['Cluster 2']
-    assert 'Data quality' in ml_table.columns
+    ml_table=next(frame.value for frame in app.dataframe if 'Anomaly score' in frame.value.columns)
+    assert ml_table['Cluster ID'].tolist()==[2]
+    assert ml_table['Threshold interpretation'].tolist() == [interpretation]
+    assert 'Model threshold' in ml_table.columns
+    if threshold is not None and np.isfinite(threshold):
+        assert ml_table['Model threshold'].tolist() == [threshold]
+    else:
+        assert ml_table['Model threshold'].isna().all()
+    legacy, csv = next(iter(app.session_state['_ml_result_table_cache'].values()))
+    expected = pd.DataFrame([{'File': '[DB 81] catalogue.ies', 'PC1': .2, 'PC2': .3,
+                              'Cluster': 'Cluster 2', 'Unusualness score': score,
+                              'Data quality': ml_table['Data quality status'].iloc[0]}])
+    pd.testing.assert_frame_equal(legacy, expected)
+    assert csv == expected.to_csv(index=False, sep=';').encode('utf-8-sig')
     quality=next(frame.value for frame in app.dataframe if 'Quality status' in frame.value.columns)
     assert 'Quality status' in quality.columns
     assert any('does not mean a photometric error' in message.value for message in app.caption)

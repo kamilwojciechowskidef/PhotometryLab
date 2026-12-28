@@ -39,6 +39,7 @@ from photolab.catalogue_controls import (BRAND_LIMIT, MAX_COMPARISON_FILES, add_
                                          catalogue_cache_revision, get_brands, get_count,
                                          invalidate_catalogue_cache, select_page)
 from photolab.ui_cache import session_table_payload
+from photolab.ml_presentation import prediction_table, score_figure
 from photolab.representatives_ui import VIEW_VERSION, representative_polar, render_representatives
 
 
@@ -940,13 +941,22 @@ def _render_ml_tab():
                 return result
             figure = _session_cached('_ml_figure_cache', ml_figure_key, make_ml_figure, maxsize=4)
             st.plotly_chart(figure, width='stretch')
-            st.dataframe(ml_data, width='stretch', hide_index=True)
+            tune_threshold = deployment_bundle['anomaly_manifest']['configuration'].get('selected_tune_threshold')
+            display_data = prediction_table(ml_data, tune_threshold)
+            st.dataframe(display_data, width='stretch', hide_index=True)
+            score_chart = _session_cached(
+                '_ml_score_figure_cache', (ml_figure_key, tune_threshold),
+                lambda: score_figure(display_data, tune_threshold), maxsize=4)
+            st.plotly_chart(score_chart, width='stretch')
             st.download_button('Download ML results CSV', ml_csv,
                                'photometry_ml_results.csv', mime='text/csv')
-            tune_threshold = deployment_bundle['anomaly_manifest']['configuration']['selected_tune_threshold']
-            st.caption(f"Isolation Forest · Fourier-PCA-32. Higher scores indicate greater unusualness relative to the training data. "
-                       f"Threshold {tune_threshold:.4f} was selected using synthetic perturbations; it does not identify errors in real data. "
-                       'Data quality above comes from a separate photometry check.')
+            st.caption('Cluster ID is a group label, not a rank or quality rating. '
+                       'Isolation Forest · Fourier-PCA-32: higher anomaly scores indicate greater unusualness relative to the training data.')
+            st.caption('Model threshold comes from the saved model artifact and was selected using synthetic perturbations; '
+                       'it does not identify errors in real data. Equality is shown as At model threshold. '
+                       'Missing or non-finite scores and thresholds are unavailable for interpretation.')
+            st.caption('Data quality status comes from a separate photometry check and is independent of the anomaly score. '
+                       'The CSV retains its existing columns and values.')
             st.subheader('Measured cluster representatives')
             scoring_root = Path(os.environ.get('PHOTOLAB_ML_RESULTS_DIR', 'benchmark/ml-scoring-final2-20261212'))
             representative_path = scoring_root / 'representatives.json'
