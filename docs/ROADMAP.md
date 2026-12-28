@@ -1,5 +1,14 @@
 # Plan rozwoju PhotometryLab
 
+28 grudnia 2026. **Etap 4A:** [diagnoza natywnego ML](NATIVE_ML_STAGE4A.md).
+Odtworzono brak manifestu w domyślnym katalogu; istniejące modele i scoring
+wskazano przez dwie zmienne otoczenia Windows. Bez zmian loadera, UI, bibliotek
+ani artefaktów. Odbiór 1/2/4 rzeczywistych opraw: identyczne embeddingi 32D,
+etykiety, score, próg i wykresy względem aktualnego Dockera. CSV: tylko CRLF/LF.
+Zwykły natywny CLI bez instrumentacji również PASS. Port 8502 zwolniony,
+działające app/Caddy bez zmian, Funnel wyłączony. Testy zakresu 62 passed;
+pełny pytest 545 passed, 8 skipped. 4B nierozpoczęty.
+
 28 grudnia 2026. **Etap 3E.2:** wdrożono dziewięć zatwierdzonych ustaleń
 [audytu 3E.1](UI_CONSISTENCY_STAGE3E1_2026-12-28.md).
 [Odbiór](UI_CONSISTENCY_STAGE3E_FINAL_2026-12-28.md): 8 konfiguracji i 2 próby

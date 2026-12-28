@@ -67,10 +67,28 @@ Współrzędne PCA, reprezentanci i prezentacja score z 3C.1 pozostają bez zmia
 W PowerShell ustaw ścieżki do lokalnego bundle i scoringu, następnie uruchom aplikację:
 
 ```powershell
-$env:PHOTOLAB_ML_MODEL_DIR = 'benchmark/ml-model-bundle-final-20261212'
-$env:PHOTOLAB_ML_RESULTS_DIR = 'benchmark/ml-scoring-final2-20261212'
-..\PhotometryLab\.venv\Scripts\python.exe -m streamlit run app.py
+$env:PHOTOLAB_ML_MODEL_DIR = (Resolve-Path '..\PhotometryLab-integration\benchmark\ml-model-bundle-final-20261212').Path
+$env:PHOTOLAB_ML_RESULTS_DIR = (Resolve-Path '..\PhotometryLab-integration\benchmark\ml-scoring-final2-20261212').Path
+$env:PGOPTIONS = '-c default_transaction_read_only=on'
+.\.venv\Scripts\python.exe -m streamlit run app.py `
+  --server.address=127.0.0.1 --server.port=8502 `
+  --server.headless=true --server.fileWatcherType=none `
+  --browser.gatherUsageStats=false
 ```
+
+To zweryfikowana komenda odbioru Windows z etapu 4A, uruchamiana z katalogu
+repozytorium. W tym środowisku artefakty istnieją w sąsiednim checkoutcie
+`PhotometryLab-integration`; przy innym rozmieszczeniu wskaż własne istniejące
+katalogi bundle i scoringu. Nie kopiuj ani nie odtwarzaj modeli podczas startu.
+`PGOPTIONS` wymusza RO wyłącznie dla testowych połączeń; nie przełącza aplikacji
+w demo ani nie zmienia uprawnień roli. Zachowano natywny tryb operatorski.
+
+Ścieżki ML są pobierane z **otoczenia procesu**, a nie z ogólnego loadera `.env`.
+`database_url()` i `artifact_root()` odczytują z `.env` tylko swoje ustawienia.
+Nie kopiuj `.env.docker`: linuxowe `/app/...` i `/sources`, sekret bazy oraz
+tryb demo mają inne znaczenie niż natywna konfiguracja Windows. Wynik diagnozy,
+porównanie obu runtime i różnicę CRLF/LF w CSV opisuje
+[raport 4A](NATIVE_ML_STAGE4A.md). Kod loadera i weryfikacja modeli bez zmian.
 
 Sekcja ML pokazuje projekcję PCA, przypisany klaster z ID 0–7 (takim samym w UI i CLI), punktację IF, status jakości w oddzielnej kolumnie i wykresy rzeczywistych reprezentantów z lokalnej bazy. Punktacja wyraża statystyczną nietypowość. Próg syntetyczny nie jest kryterium błędu; wynik nie zmienia statusu jakości. Brak lub niezgodność zapisanych modeli, indeksu albo bazy daje komunikat, a analiza wgranych plików pozostaje dostępna.
 

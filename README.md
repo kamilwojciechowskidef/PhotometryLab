@@ -1,5 +1,10 @@
 ﻿# PhotometryLab — MVP version 0.1
 
+Etap 4A: [natywne ML na Windows](docs/NATIVE_ML_STAGE4A.md).
+Przyczyną braku ML były ścieżki do artefaktów w innym checkoutcie. Jawna
+konfiguracja startowa naprawia 1/2/4 oprawy bez zmian aplikacji i bibliotek.
+Predykcje i embeddingi identyczne z Dockerem; CSV różni wyłącznie CRLF/LF.
+
 Etap 3E.2: [odbiór dziewięciu poprawek spójności interfejsu](docs/UI_CONSISTENCY_STAGE3E_FINAL_2026-12-28.md).
 Skróty do sekcji 1–5, identyfikatory score powiązane z tabelą, czytelne metryki
 lokalnego rankingu i status demo RO; dane oraz CSV bez zmian. Pytest 545/8.
