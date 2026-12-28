@@ -39,6 +39,7 @@ from photolab.catalogue_controls import (BRAND_LIMIT, MAX_COMPARISON_FILES, add_
                                          catalogue_cache_revision, get_brands, get_count,
                                          invalidate_catalogue_cache, select_page)
 from photolab.ui_cache import session_table_payload
+from photolab.representatives_ui import VIEW_VERSION, representative_polar, render_representatives
 
 
 APP_VERSION = "0.1"
@@ -996,33 +997,21 @@ def _render_ml_tab():
             else:
                 representative_error = None
             if representative_records and representatives:
+                representative_views = []
+                def representative_view_cache(key, build):
+                    return _session_cached('_representative_figure_cache', key, build, maxsize=16)
                 for record in representative_records:
                     cluster_id = int(record['cluster'])
                     file_id = int(record['file_id'])
                     item = representatives.get(file_id)
                     if item is None:
                         continue
-                    st.write(f"**Cluster {cluster_id}: {product_label(item)}**")
                     representative_signature = _photometry_signature(item)
-                    def make_representative_polar(item=item):
-                        polar = go.Figure()
-                        curves = []
-                        for target_c in (0, 90, 180, 270):
-                            row = int(np.argmin(np.abs(item.c_angles - target_c)))
-                            values = item.intensity[row]
-                            curves.append((row, values))
-                        common_maximum = max((float(np.max(values)) for _, values in curves), default=0.0)
-                        if common_maximum > 0:
-                            for row, values in curves:
-                                polar.add_trace(go.Scatterpolar(r=values/common_maximum, theta=item.gamma_angles,
-                                                                mode='lines', name=f'C {item.c_angles[row]:g}°'))
-                        polar.update_layout(height=300, title='Native distribution · shared normalization across C planes',
-                                            polar=dict(radialaxis=dict(title='I / shared Imax')))
-                        return polar
-                    polar = _session_cached('_representative_figure_cache',
-                                            (deployment_bundle['bundle_pair_sha256'], representative_signature),
-                                            make_representative_polar, maxsize=16)
-                    st.plotly_chart(polar, width='stretch', key=f'ml_cluster_rep_{cluster_id}')
+                    view_signature = (deployment_bundle['bundle_pair_sha256'], representative_signature)
+                    polar = representative_view_cache((VIEW_VERSION, 'small', view_signature),
+                                                      lambda item=item: representative_polar(item))
+                    representative_views.append((cluster_id, item, polar, view_signature))
+                render_representatives(representative_views, representative_view_cache)
             else:
                 st.info('Could not load verified representative photometry. Predictions remain available. '
                         f'{representative_error or ""}')

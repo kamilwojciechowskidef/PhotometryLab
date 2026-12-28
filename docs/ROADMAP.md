@@ -1,5 +1,9 @@
 # Plan rozwoju PhotometryLab
 
+28 grudnia 2026. **Etap 3B zakończony:** responsywna siatka ośmiu rzeczywistych
+reprezentantów i buforowane powiększenie bez SQL, odczytów i predykcji.
+[Odbiór Docker i regresja 491/8](CLUSTER_REPRESENTATIVES_STAGE3B_2026-12-28.md).
+
 21 grudnia 2026. **Etap 3A zakończony:** poprawiono prezentację diagnostyki
 fotometrycznej bez zmiany danych, skal i porównania. Odbiór Docker obejmuje
 18 wariantów układu/motywu i pełną regresję: 484 zaliczone, 8 pominiętych.
