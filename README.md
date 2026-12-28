@@ -1,5 +1,9 @@
 ﻿# PhotometryLab — MVP version 0.1
 
+Etap 4B: [odbiór istniejącej bramy Caddy](docs/CADDY_AUTH_STAGE4B.md).
+Oba rzeczywiste konta i testy odmowy dostępu PASS automatycznie; wymagane
+potwierdzenie ręcznego logowania operatora. Bez zmian kont, usług i wdrożenia.
+
 Etap 4A: [natywne ML na Windows](docs/NATIVE_ML_STAGE4A.md).
 Przyczyną braku ML były ścieżki do artefaktów w innym checkoutcie. Jawna
 konfiguracja startowa naprawia 1/2/4 oprawy bez zmian aplikacji i bibliotek.

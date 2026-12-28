@@ -1,5 +1,12 @@
 # Plan rozwoju PhotometryLab
 
+28 grudnia 2026. **Etap 4B:** [odbiór Caddy](CADDY_AUTH_STAGE4B.md).
+Automatycznie oba rzeczywiste konta, HTTP/WebSocket, upload, ML, eksporty
+i izolacja sesji PASS; anonimowy i nieautoryzowany dostęp przez 8080 odrzucany.
+Ręczny odbiór operatora oczekuje na potwierdzenie, więc 4B pozostaje otwarty.
+Nie wdrażano obrazu na 8501, bez restartów i zmian kont; Funnel wyłączony.
+Etapu 5 nie rozpoczęto.
+
 28 grudnia 2026. **Etap 4A:** [diagnoza natywnego ML](NATIVE_ML_STAGE4A.md).
 Odtworzono brak manifestu w domyślnym katalogu; istniejące modele i scoring
 wskazano przez dwie zmienne otoczenia Windows. Bez zmian loadera, UI, bibliotek
