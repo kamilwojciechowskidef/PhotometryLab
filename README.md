@@ -1,5 +1,10 @@
 ﻿# PhotometryLab — MVP version 0.1
 
+[Odbiór hosta](docs/HOST_FINAL_ACCEPTANCE.md): bieżący runtime i smoke PASS,
+ale odczyty nie potwierdzają nowego restartu Windows. Docker Desktop nadal
+AutoStart=false, uruchamiany ręcznie według operatora. Odbiór autostartu i portów
+z drugiego urządzenia pozostaje otwarty. Bez zmian usług, Funnel wyłączony.
+
 Etap 5B.2: [minimalne usunięcie blokerów technicznych](docs/PUBLIC_READINESS_STAGE5B2.md).
 Obraz `photometrylab:stage5b2-37361de` na 8501: bez szczegółów błędów w demo
 i bez mountu ocen indywidualnych. Operator potwierdza licencję na cały katalog;

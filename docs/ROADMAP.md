@@ -1,5 +1,12 @@
 # Plan rozwoju PhotometryLab
 
+29 grudnia 2026. **[Odbiór infrastruktury hosta](HOST_FINAL_ACCEPTANCE.md):**
+aktualny checker ze smoke i celowany Playwright PASS. Nowego restartu Windows
+nie potwierdzono: LastBootUpTime/zdarzenie 12 wskazują 18 grudnia, uptime około
+11 dni. Docker Desktop AutoStart=false, operator potwierdził ręczne uruchomienie.
+Bez zmian kodu/obrazu/usług. Autostart po restarcie i testy portów z drugiego
+urządzenia pozostają otwarte. Lokalny GO zachowany, Funnel wyłączony.
+
 29 grudnia 2026. **Etap 5B.2:** [minimalne poprawki techniczne](PUBLIC_READINESS_STAGE5B2.md).
 Demo ukrywa szczegóły błędów, a mount benchmarku obejmuje tylko osiem potrzebnych
 plików modeli i reprezentantów. Bez zmian wyników naukowych i katalogu. Operator
