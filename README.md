@@ -1,5 +1,10 @@
 ﻿# PhotometryLab — MVP version 0.1
 
+Etap 5B: [gotowość do publicznego udostępnienia](docs/PUBLIC_READINESS_STAGE5B.md) — **NO-GO publiczny**.
+PostgreSQL localhost i Docker RO potwierdzone. Licencja deklarowana przez operatora
+wymaga udokumentowania zakresu; szczegóły błędów i gotowość hosta wymagają działań.
+Bez zmian aplikacji i usług. Lokalny GO 5A zachowany, Funnel wyłączony, 5C nierozpoczęty.
+
 Etap 5A: [końcowe lokalne wdrożenie i odbiór](docs/FINAL_LOCAL_ACCEPTANCE_STAGE5A.md) — **GO lokalny**.
 Obraz z kodem `7d06f32` działa healthy na `127.0.0.1:8501`. Macierz 18 widoków,
 zgodność danych z 3D/3E, 2/5 sesji i pytest 568/8; opisano ograniczenie filtra

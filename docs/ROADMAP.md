@@ -1,5 +1,13 @@
 # Plan rozwoju PhotometryLab
 
+29 grudnia 2026. **Etap 5B:** [gotowość publiczna](PUBLIC_READINESS_STAGE5B.md) —
+**NO-GO publiczny**, niezależnie od lokalnego GO 5A. PostgreSQL localhost,
+Docker RO i zabezpieczenia CORS/XSRF potwierdzone. Operator potwierdza licencję,
+ale jej dokument i zakres pozostają do weryfikacji. Odtworzono ścieżkę artefaktu
+w komunikacie; szczegóły błędów klienta, autostart, dysk USB i odbiór zewnętrzny
+wymagają działań/decyzji. Pytest 568 passed, 8 skipped. Aplikacja i usługi bez zmian,
+Funnel wyłączony. Nie rozpoczęto 5C. Poniższe wpisy zachowują status historyczny.
+
 29 grudnia 2026. **Etap 5A:** [GO lokalnego wdrożenia](FINAL_LOCAL_ACCEPTANCE_STAGE5A.md).
 Zweryfikowano 102 źródła obrazu z baseline 7d06f32 i odtworzono wyłącznie app
 na loopback 8501. 18 konfiguracji, zgodność CSV/wykresów 3D/3E, anonimowy checker
