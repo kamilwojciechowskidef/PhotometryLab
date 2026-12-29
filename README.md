@@ -1,8 +1,9 @@
 ﻿# PhotometryLab — MVP version 0.1
 
-Etap 4B: [odbiór istniejącej bramy Caddy](docs/CADDY_AUTH_STAGE4B.md).
-Oba rzeczywiste konta i testy odmowy dostępu PASS automatycznie; wymagane
-potwierdzenie ręcznego logowania operatora. Bez zmian kont, usług i wdrożenia.
+Etap 4B: [rezygnacja z uwierzytelniania](docs/NO_AUTH_STAGE4B_FINAL.md).
+Caddy usunięty z aktywnego wdrożenia; aplikacja demo działa bez logowania
+na `127.0.0.1:8501`. Docelowy Funnel kieruje bezpośrednio na ten port,
+ale pozostaje wyłączony. Nie wdrożono nowego obrazu aplikacji.
 
 Etap 4A: [natywne ML na Windows](docs/NATIVE_ML_STAGE4A.md).
 Przyczyną braku ML były ścieżki do artefaktów w innym checkoutcie. Jawna
@@ -359,13 +360,13 @@ Tests cover synthetic parser and calculation cases and a mocked Streamlit interf
 
 Technical documentation supports format implementation but does not replace obtaining access to the full standards when required for final compliance verification.
 
-Docker Compose / Cloudflare Access: [deployment readiness](docs/DOCKER_DEMONSTRATION.md).
+Docker Compose: [lokalna aplikacja demo i historia odbioru](docs/DOCKER_DEMONSTRATION.md).
 
-Udostępnienie promotorowi: [named Tunnel, Access i testy zewnętrzne](docs/CLOUDFLARE_DEPLOYMENT.md). Tunel jest domyślnie wyłączony; start wymaga skonfigurowanego Access, potwierdzenia praw do danych oraz osobnej zgody.
+Historyczny wariant [Cloudflare Tunnel + Access](docs/CLOUDFLARE_DEPLOYMENT.md) nie jest częścią obecnego wdrożenia bez uwierzytelniania.
 
-Preferowany wariant bez zakupu domeny: [Tailscale Funnel + Caddy Basic Auth](docs/TAILSCALE_FUNNEL_DEPLOYMENT.md), z HTTPS w `ts.net` i logowaniem chroniącym także zasoby/WebSocket. Publiczny start wymaga końcowego odbioru i zgody; Cloudflare pozostaje alternatywą.
+Docelowy wariant bez uwierzytelniania użytkowników: [Tailscale Funnel bezpośrednio do aplikacji](docs/TAILSCALE_FUNNEL_DEPLOYMENT.md), z publicznym HTTPS w `ts.net`. Po przyszłym włączeniu każdy internauta będzie mógł korzystać z dostępnych funkcji i eksportów.
 
-Końcowe konta i lokalny odbiór są przygotowane. [Wyniki, autostart, kontrola zapory i aktywacja przez użytkownika](docs/FUNNEL_FINAL_PREPARATION.md). Funnel nadal pozostaje wyłączony.
+Konta, bcrypt i DPAPI nie są zależnością startu. [Historyczne przygotowanie Basic Auth](docs/FUNNEL_FINAL_PREPARATION.md) zachowano wyłącznie jako historię. Bieżące ryzyka i odbiór opisuje [raport bez uwierzytelniania](docs/NO_AUTH_STAGE4B_FINAL.md). Funnel nadal pozostaje wyłączony.
 
 Katalog: [pilotaż indeksu 009 i rollback](docs/CATALOGUE_INDEX_009_PILOT_2026-12-21.md)
 na bazie izolowanej zakończono PASS. Późniejsze docelowe DDL było zatwierdzone,

@@ -1,5 +1,12 @@
 # Plan rozwoju PhotometryLab
 
+29 grudnia 2026. **Zmiana decyzji 4B:** [brak uwierzytelniania](NO_AUTH_STAGE4B_FINAL.md).
+Zakończono diagnostykę Basic Auth i anulowano wymóg ręcznego logowania.
+Caddy zatrzymany i usunięty; poprzednia konfiguracja prywatnie zarchiwizowana.
+Docelowy Funnel prowadzi wprost do `127.0.0.1:8501`, bez kont/bcrypt/DPAPI.
+Funnel wyłączony, istniejący obraz aplikacji bez restartu i wdrożenia.
+Tryb demo, baza i mounty RO oraz limity zachowane. Etapu 5 nie rozpoczęto.
+
 28 grudnia 2026. **Etap 4B:** [odbiór Caddy](CADDY_AUTH_STAGE4B.md).
 Automatycznie oba rzeczywiste konta, HTTP/WebSocket, upload, ML, eksporty
 i izolacja sesji PASS; anonimowy i nieautoryzowany dostęp przez 8080 odrzucany.
@@ -245,7 +252,7 @@ Docker Compose / Cloudflare Access: [deployment readiness](DOCKER_DEMONSTRATION.
 
 Cloudflare: przygotowano [instrukcję Access i odbioru zewnętrznego](CLOUDFLARE_DEPLOYMENT.md), przypięto obraz cloudflared po digestcie oraz ograniczono liczbę uploadów i równoległych wyszukiwań w trybie demo. Publiczny start pozostaje zablokowany do konfiguracji konta i osobnej zgody użytkownika.
 
-Bezpłatny wariant preferowany: [Funnel + Caddy](TAILSCALE_FUNNEL_DEPLOYMENT.md). Tailscale jest połączony, końcowe konta Caddy przygotowane, a test uwierzytelniania wszystkich zasobów, WebSocket i izolacji dwóch kont ma PASS. Publicznego Funnel nie aktywowano; pozostają potwierdzenie praw do danych, kontrola ekspozycji bazy/routera i zgoda. [Końcowe przygotowanie](FUNNEL_FINAL_PREPARATION.md) zawiera również autostart, uśpienie i instrukcję aktywacji. Cloudflare zachowano opcjonalnie.
+Historyczny wariant Funnel + Caddy i konta Basic Auth opisuje [końcowe przygotowanie](FUNNEL_FINAL_PREPARATION.md). Zastąpiono go decyzją z 29 grudnia 2026: [Funnel bez uwierzytelniania](TAILSCALE_FUNNEL_DEPLOYMENT.md), bezpośrednio do portu 8501. Publicznej publikacji nadal nie aktywowano.
 
 Odbiór Docker: budowa Linux, healthcheck, testy Edge 2/5 sesji i zgodność predykcji Windows/Linux przeszły. Regresja: 438 passed, 8 skipped. Szczegóły: [wyniki Docker](DOCKER_DEMONSTRATION.md).
 

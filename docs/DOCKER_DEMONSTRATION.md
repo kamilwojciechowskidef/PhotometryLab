@@ -46,15 +46,26 @@ Pełna regresja po zmianach: 438 passed, 8 skipped, 327,40 s (częściowo równo
 
 W dwóch niezależnych kontekstach przeglądarki (np. normalnym i incognito) załaduj różne IES/LDT. Potwierdź rozdzielenie uploadów, wybranego wzorca, wyników i zestawu katalogowego po rerunach. Sprawdź katalog, źródła i grafikę, diagnostykę, wykresy, Fourier, LSH i zapisane predykcje. Zweryfikuj brak przycisków zapisu oraz odmowę SQL INSERT/UPDATE przez rolę demonstracyjną na izolowanej bazie. Kontroluj logi i mounty przez `docker inspect`. Zmierz w przeglądarce od kliknięcia do kompletnego wyniku, osobno pierwszy i kolejne odczyty; AppTest nie zastępuje tego pomiaru. Do zatwierdzenia sesji potrzebny rzeczywisty test, nie tylko inspekcja kodu.
 
-## Cloudflare Tunnel + Access — dopiero po osobnej akceptacji
+## Publiczne udostępnienie — Funnel bez uwierzytelniania
 
-Aktualnie preferowany wariant bez domeny i płatnych usług: [Tailscale Funnel + Caddy](TAILSCALE_FUNNEL_DEPLOYMENT.md). Poniższy profil Cloudflare pozostaje opcjonalną alternatywą i nie jest uruchamiany razem z Funnel.
+Decyzja z 29 grudnia 2026: [Funnel bezpośrednio do 127.0.0.1:8501](TAILSCALE_FUNNEL_DEPLOYMENT.md).
+Caddy usunięto; konta, bcrypt i DPAPI nie są zależnością startu. Funnel pozostaje
+wyłączony. [Raport zmiany](NO_AUTH_STAGE4B_FINAL.md) oddziela odbiór istniejącego
+obrazu od wdrożenia aktualnego kodu. W tym etapie nie budowano i nie wdrażano
+nowego obrazu; powyższe historyczne polecenia `build/up` nie są częścią tej zmiany.
 
-Aktualna szczegółowa procedura panelu, lista warunków zgody i testy sieci zewnętrznej: [Cloudflare deployment](CLOUDFLARE_DEPLOYMENT.md). W Compose obraz cloudflared jest przypięty digestem i został sprawdzony bez uruchamiania tunelu. Kontenery używają rotacji logów; tryb demo ogranicza analizowane uploady do 5 plików po 5 000 000 B i dopuszcza jedno wyszukiwanie katalogowe naraz w procesie.
+Anonimowy dostęp lokalny, uploady, ML, ranking i eksporty sprawdza aktualny
+`scripts/check_funnel_security.py --smoke --catalogue-search`. Skrypt publikacji
+bez `--activate` wyłącznie waliduje plan. Po przyszłym włączeniu każdy internauta
+będzie mógł korzystać z funkcji i pobierać dostępne dane.
 
-W Cloudflare Zero Trust utwórz aplikację Access dla docelowej domeny, politykę Allow z jawną listą adresów e-mail promotora/operatora i domyślną odmową dla pozostałych. Włącz uwierzytelnianie OTP lub uzgodniony IdP. Nie twórz polityki Bypass. Ustaw krótki czas sesji. Skonfiguruj named Tunnel z public hostname kierującym na `http://app:8501`; WebSocket musi działać. Zapisz token w prywatnym pliku wskazanym przez `TUNNEL_TOKEN_SECRET`. Sprawdź dostępność i digest obrazu cloudflared przed uruchomieniem; przypięty tag nie został lokalnie pobrany ani sprawdzony.
+Historia [Cloudflare Tunnel i Access](CLOUDFLARE_DEPLOYMENT.md) pozostaje do wglądu,
+ale nie jest aktualną instrukcją wdrożenia ani alternatywą uruchamianą razem
+z Funnel. Nie zmieniano nieaktywnego profilu Cloudflare w bazowym Compose.
 
-Po zatwierdzeniu przez użytkownika: `docker compose --env-file .env.docker --profile tunnel up -d cloudflared`. Do tego czasu uruchamiaj wyłącznie usługę `app`. Usługa tunelu nie publikuje portów. Przed udostępnieniem sprawdź z zewnętrznej sieci odmowę dla niezalogowanego i nieautoryzowanego użytkownika oraz dostęp promotora. Zatrzymanie tunelu: `docker compose --env-file .env.docker --profile tunnel stop cloudflared`.
+Tryb demo nadal ogranicza uploady do 5 plików po 5 000 000 B i dopuszcza jedno
+wyszukiwanie katalogowe naraz w procesie. Baza i montowania pozostają RO.
+To ograniczenia kosztu i zapisu, nie kontrola dostępu do odczytu danych.
 
 ## Baza i migracja 008
 
