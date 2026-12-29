@@ -1,5 +1,13 @@
 # Plan rozwoju PhotometryLab
 
+29 grudnia 2026. **Etap 5A:** [GO lokalnego wdrożenia](FINAL_LOCAL_ACCEPTANCE_STAGE5A.md).
+Zweryfikowano 102 źródła obrazu z baseline 7d06f32 i odtworzono wyłącznie app
+na loopback 8501. 18 konfiguracji, zgodność CSV/wykresów 3D/3E, anonimowy checker
+oraz 2/5 aktywnych sesji PASS; pytest 568 passed, 8 skipped. Wolniejszy filtr
+modelu opisano z kontrolą starego/nowego obrazu; bez wykazanej dodatkowej regresji
+wdrożenia. Stary obraz/rollback zachowane, klon kontrolny usunięty. Demo/RO/limity
+bez zmian, app healthy, Funnel wyłączony. 5B nierozpoczęty.
+
 29 grudnia 2026. **Zmiana decyzji 4B:** [brak uwierzytelniania](NO_AUTH_STAGE4B_FINAL.md).
 Zakończono diagnostykę Basic Auth i anulowano wymóg ręcznego logowania.
 Caddy zatrzymany i usunięty; poprzednia konfiguracja prywatnie zarchiwizowana.

@@ -1,5 +1,10 @@
 ﻿# PhotometryLab — MVP version 0.1
 
+Etap 5A: [końcowe lokalne wdrożenie i odbiór](docs/FINAL_LOCAL_ACCEPTANCE_STAGE5A.md) — **GO lokalny**.
+Obraz z kodem `7d06f32` działa healthy na `127.0.0.1:8501`. Macierz 18 widoków,
+zgodność danych z 3D/3E, 2/5 sesji i pytest 568/8; opisano ograniczenie filtra
+modelu oraz kontrolę starego/nowego obrazu. Rollback zachowany. Funnel wyłączony.
+
 Etap 4B: [rezygnacja z uwierzytelniania](docs/NO_AUTH_STAGE4B_FINAL.md).
 Caddy usunięty z aktywnego wdrożenia; aplikacja demo działa bez logowania
 na `127.0.0.1:8501`. Docelowy Funnel kieruje bezpośrednio na ten port,
