@@ -13,8 +13,12 @@ węzłem; nie jest to uwierzytelnianie osób odwiedzających aplikację.
 Funnel udostępnia usługę w Internecie, a nie tylko wewnątrz tailnetu.
 [Dokumentacja Funnel](https://tailscale.com/docs/features/tailscale-funnel).
 
-**Funnel pozostaje wyłączony.** Nie wdrożono nowego obrazu na 8501.
-Wyniki lokalnego odbioru i ograniczenia: [raport 4B](NO_AUTH_STAGE4B_FINAL.md).
+**Funnel pozostaje wyłączony.** Aktualny obraz na 8501:
+`photometrylab:stage5b2-37361de`, z minimalizacją mountów i szczegółów błędów.
+Odbiór techniczny i pozostałe działania operatora:
+[raport 5B.2](PUBLIC_READINESS_STAGE5B2.md). Potwierdzenie operatora o licencji
+obejmuje cały udostępniany katalog; nie stanowi niezależnej weryfikacji dokumentu.
+Publiczna aktywacja nadal wymaga osobnej decyzji; techniczny PASS planu jej nie zastępuje.
 
 ## Lokalna aplikacja i walidacja
 

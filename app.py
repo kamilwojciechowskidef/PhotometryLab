@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import hashlib
+import logging
 import plotly.graph_objects as go
 import streamlit as st
 from dataclasses import replace
@@ -43,6 +44,7 @@ from photolab.representatives_ui import VIEW_VERSION, representative_polar, rend
 
 
 APP_VERSION = "0.1"
+_LOGGER = logging.getLogger(__name__)
 _fragment = getattr(st, 'fragment', lambda function: function)
 
 
@@ -1077,7 +1079,8 @@ def _render_ml_tab():
             except (DatabaseError, ModelBundleError, OSError, ValueError, KeyError,
                     json.JSONDecodeError) as error:
                 representative_records, representatives = [], {}
-                representative_error = str(error)
+                _LOGGER.exception('Verified ML representatives could not be loaded')
+                representative_error = '' if DEMO_MODE else str(error)
             else:
                 representative_error = None
             if representative_records and representatives:
@@ -1100,7 +1103,10 @@ def _render_ml_tab():
                 st.info('Could not load verified representative photometry. Predictions remain available. '
                         f'{representative_error or ""}')
         except (ModelBundleError, OSError, ValueError, DatabaseError) as error:
-            st.warning(f'Saved ML models are unavailable or incompatible: {error}. '
+            _LOGGER.exception('Saved ML models could not be loaded')
+            st.warning('Saved ML models are unavailable or incompatible. Contact the operator.'
+                       if DEMO_MODE else
+                       f'Saved ML models are unavailable or incompatible: {error}. '
                        'Check PHOTOLAB_ML_MODEL_DIR and follow docs/ML_DEPLOYMENT.md.')
 
     with st.expander('Experimental archive — historical PCA'):
@@ -1124,7 +1130,8 @@ def _render_ml_tab():
                     "cosine": st.column_config.NumberColumn(format="%.8f"),
                 })
             except (OSError, ValueError, KeyError, DatabaseError) as error:
-                st.warning(f'Historical PCA index is unavailable or incompatible: {error}')
+                _LOGGER.exception('Historical PCA search failed')
+                st.warning('Historical PCA index is unavailable or incompatible. Contact the operator.')
 
 st.divider()
 st.caption("PhotometryLab 0.1 · Research use / prototype")

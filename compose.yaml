@@ -31,8 +31,18 @@ services:
         read_only: true
         bind: {create_host_path: false}
       - type: bind
-        source: ${BENCHMARK_STORAGE:?Set the existing benchmark artifact directory}
-        target: /app/benchmark
+        source: ${BENCHMARK_STORAGE:?Set the existing benchmark artifact directory}/ml-model-bundle-final-20261212
+        target: /app/benchmark/ml-model-bundle-final-20261212
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${BENCHMARK_STORAGE:?Set the existing benchmark artifact directory}/ml-scoring-final2-20261212/representatives.json
+        target: /app/benchmark/ml-scoring-final2-20261212/representatives.json
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${BENCHMARK_STORAGE:?Set the existing benchmark artifact directory}/ml-scoring-final2-20261212/report.json
+        target: /app/benchmark/ml-scoring-final2-20261212/report.json
         read_only: true
         bind: {create_host_path: false}
       - type: bind

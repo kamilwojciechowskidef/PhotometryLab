@@ -42,4 +42,5 @@ os.environ.pop('PHOTOLAB_NUMERIC_INDEX', None)
 os.execvp(sys.executable, [sys.executable, '-m', 'streamlit', 'run', 'app.py',
     '--server.address=0.0.0.0', '--server.port=8501', '--server.headless=true',
     '--server.fileWatcherType=none', '--server.maxUploadSize=5',
-    '--browser.gatherUsageStats=false', '--server.enableXsrfProtection=true'])
+    '--browser.gatherUsageStats=false', '--server.enableXsrfProtection=true',
+    '--client.showErrorDetails=none'])

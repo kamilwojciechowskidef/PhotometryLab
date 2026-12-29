@@ -1,5 +1,13 @@
 # PhotometryLab — gotowość do publicznego udostępnienia, etap 5B
 
+**Uzupełnienie 5B.2:** operator potwierdza, że posiadana licencja obejmuje cały
+katalog udostępniany przez PhotometryLab, w tym oryginały, grafiki, metadane
+i eksporty. Nie ograniczamy zbioru. Jest to deklaracja operatora, odrębna od
+niezależnej weryfikacji dokumentu licencyjnego, której nie wykonano. Oceny
+indywidualne ekspertów pozostają wyłączone. Aktualny odbiór poprawek:
+[raport 5B.2](PUBLIC_READINESS_STAGE5B2.md). Poniższe wyniki zachowują stan
+historycznego audytu 5B.
+
 Data: 29 grudnia 2026. Baseline: `39f54e9`, gałąź `perf/final-optimization`.
 Obraz działający: `photometrylab:stage5a-7d06f32`.
 

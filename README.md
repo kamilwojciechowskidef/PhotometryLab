@@ -1,6 +1,12 @@
 ﻿# PhotometryLab — MVP version 0.1
 
-Etap 5B: [gotowość do publicznego udostępnienia](docs/PUBLIC_READINESS_STAGE5B.md) — **NO-GO publiczny**.
+Etap 5B.2: [minimalne usunięcie blokerów technicznych](docs/PUBLIC_READINESS_STAGE5B2.md).
+Obraz `photometrylab:stage5b2-37361de` na 8501: bez szczegółów błędów w demo
+i bez mountu ocen indywidualnych. Operator potwierdza licencję na cały katalog;
+nie ograniczono danych ani eksportów. Odbiór hosta po restarcie i z drugiego
+urządzenia pozostaje po stronie operatora. Funnel wyłączony, 5C nierozpoczęty.
+
+Historyczny etap 5B: [gotowość do publicznego udostępnienia](docs/PUBLIC_READINESS_STAGE5B.md) — **NO-GO publiczny**.
 PostgreSQL localhost i Docker RO potwierdzone. Licencja deklarowana przez operatora
 wymaga udokumentowania zakresu; szczegóły błędów i gotowość hosta wymagają działań.
 Bez zmian aplikacji i usług. Lokalny GO 5A zachowany, Funnel wyłączony, 5C nierozpoczęty.

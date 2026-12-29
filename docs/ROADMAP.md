@@ -1,5 +1,12 @@
 # Plan rozwoju PhotometryLab
 
+29 grudnia 2026. **Etap 5B.2:** [minimalne poprawki techniczne](PUBLIC_READINESS_STAGE5B2.md).
+Demo ukrywa szczegóły błędów, a mount benchmarku obejmuje tylko osiem potrzebnych
+plików modeli i reprezentantów. Bez zmian wyników naukowych i katalogu. Operator
+potwierdza licencję na cały katalog; dokument nie był niezależnie weryfikowany.
+Obraz `photometrylab:stage5b2-37361de` wdrożony na loopback 8501 z rollbackiem.
+Funnel pozostaje wyłączony, 5C nierozpoczęty. Pytest 573 passed, 8 skipped.
+
 29 grudnia 2026. **Etap 5B:** [gotowość publiczna](PUBLIC_READINESS_STAGE5B.md) —
 **NO-GO publiczny**, niezależnie od lokalnego GO 5A. PostgreSQL localhost,
 Docker RO i zabezpieczenia CORS/XSRF potwierdzone. Operator potwierdza licencję,

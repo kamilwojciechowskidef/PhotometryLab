@@ -4,6 +4,21 @@ Status po uruchomieniu: Docker Desktop jest zainstalowany w profilu użytkownika
 
 Walidacja: Compose config i budowa obrazu przeszły. Healthcheck kontenera jest healthy. Rzeczywiste testy Edge potwierdziły upload IES/LDT, eksport CSV i izolację dwóch oraz pięciu kontekstów przeglądarki. Dane sesji są rozdzielone; próbki nie stanowią długotrwałego testu obciążenia. Raporty i screenshoty pozostają w ignorowanym `deploy/private`.
 
+## Aktualizacja wdrożenia 5B.2 — 29 grudnia 2026
+
+Aktualny wariant nie używa Caddy ani uwierzytelniania; Funnel pozostaje wyłączony.
+Odbiór i checklistę hosta opisuje [raport 5B.2](PUBLIC_READINESS_STAGE5B2.md).
+Demo uruchamia Streamlit z `client.showErrorDetails=none`; szczegóły obsłużonych
+błędów ML trafiają do lokalnego logu kontenera, nie do komunikatu użytkownika.
+Nie udostępniać tego logu publicznie. Pozostaje rotacja json-file 10 MB × 3.
+
+`BENCHMARK_STORAGE` nadal wskazuje dotychczasowy katalog nadrzędny, ale Compose
+montuje z niego wyłącznie `ml-model-bundle-final-20261212` oraz
+`ml-scoring-final2-20261212/representatives.json` i `report.json`, każde RO.
+Nie montuje całego benchmarku ani indywidualnych ocen ekspertów. Ścieżki modeli
+w kontenerze, indeksy i wyniki pozostają zgodne. Nie zmieniaj `.env` ani danych.
+Starsze pomiary i warianty wdrożenia poniżej stanowią zapis historyczny.
+
 ## Przygotowanie lokalne
 
 Na tym hoście CLI jest w `%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin`; dodaj ten katalog do PATH bieżącej sesji PowerShell przed poleceniami Docker (wymagany również `docker-credential-desktop`). Po zatwierdzeniu restartu ustawiono `.wslconfig` na 16 GB; faktyczna VM Docker wymagała dodatkowo ustawień `MemoryMiB=16384`, `Cpus=8` w Docker Desktop. Silnik potwierdził 8 CPU i 16 831 655 936 B RAM. Limit kontenera to 8 CPU/12 GiB; OMP i OPENBLAS pozostają po 2 wątki. Montowanie katalogów wymagało zatwierdzenia okien Filesharing przez użytkownika.
