@@ -1,6 +1,11 @@
 ﻿# PhotometryLab — MVP version 0.1
 
-Etap 5B.3: [diagnoza autostartu](docs/HOST_AUTOSTART_DIAGNOSIS.md), 02.01.2027.
+Etap 5B.4: [przywrócenie aplikacji i autostart](docs/HOST_AUTOSTART_RECOVERY.md), 02.01.2027.
+Istniejący kontener healthy na 127.0.0.1:8501, polityka `always`; identyczne ID,
+obraz, mounty i limity. Checker/smoke, ML, reprezentanci, ranking i eksporty PASS.
+Procedury serwisowe i odbiór kolejnego restartu operatora przygotowane. Funnel off.
+
+Historyczny etap 5B.3: [diagnoza autostartu](docs/HOST_AUTOSTART_DIAGNOSIS.md), 02.01.2027.
 Restart Windows potwierdzony. App pozostała zatrzymana po żądaniu Compose
 z 29.12 (`HasBeenManuallyStopped=true`, `unless-stopped`). Docker, E i PostgreSQL
 działają. Propozycja zmiany polityki na `always` wymaga zatwierdzenia; bez zmian

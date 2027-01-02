@@ -1,5 +1,13 @@
 # Plan rozwoju PhotometryLab
 
+2 stycznia 2027. **Etap 5B.4: [przywrócenie app](HOST_AUTOSTART_RECOVERY.md).**
+Zatwierdzono i zastosowano wyłącznie services.app.restart=always w Compose
+i przez docker update; docker start wznowił istniejący kontener. ID/obraz/Created,
+mounty i limity zachowane. Healthy, checker ze smoke i celowany Playwright PASS.
+Bez build/recreate, zmian kodu i pełnego pytest/benchmarków. Procedury serwisowe,
+rollback i odczytowy odbiór po następnym restarcie przygotowane. Windows nie
+restartowano, Funnel off; przyszły odbiór autostartu pozostaje do wykonania.
+
 2 stycznia 2027. **Etap 5B.3: [diagnoza autostartu](HOST_AUTOSTART_DIAGNOSIS.md).**
 Nowy boot Windows potwierdzony. App zatrzymana od 29.12 przez klienta Compose,
 HasBeenManuallyStopped=true; unless-stopped zachowuje ten stan po restarcie.

@@ -4,6 +4,17 @@ Status po uruchomieniu: Docker Desktop jest zainstalowany w profilu użytkownika
 
 Walidacja: Compose config i budowa obrazu przeszły. Healthcheck kontenera jest healthy. Rzeczywiste testy Edge potwierdziły upload IES/LDT, eksport CSV i izolację dwóch oraz pięciu kontekstów przeglądarki. Dane sesji są rozdzielone; próbki nie stanowią długotrwałego testu obciążenia. Raporty i screenshoty pozostają w ignorowanym `deploy/private`.
 
+## Polityka restartu i obsługa serwisowa — aktualnie 5B.4
+
+Od 2 stycznia 2027 `services.app.restart: always`; tę samą politykę zastosowano
+przez `docker update` do istniejącego kontenera i uruchomiono go bez recreate/build.
+App healthy. Sam `docker stop` nie wyłącza jej trwale na kolejne restarty silnika.
+Trwałe wyłączenie wymaga `restart: 'no'` w aktywnym Compose, `docker update
+--restart=no photometrylab-app-1` i dopiero `docker stop photometrylab-app-1`.
+Powrót wymaga spójnego przywrócenia `always` w Compose i kontenerze oraz startu.
+Pełna [procedura serwisowa, rollback i odbiór po restarcie operatora](HOST_AUTOSTART_RECOVERY.md).
+Funnel pozostaje wyłączony. Poniższe historyczne pomiary nie zastępują nowego odbioru.
+
 ## Aktualizacja wdrożenia 5B.2 — 29 grudnia 2026
 
 Aktualny wariant nie używa Caddy ani uwierzytelniania; Funnel pozostaje wyłączony.
@@ -38,7 +49,7 @@ docker compose --env-file .env.docker up -d app
 docker compose --env-file .env.docker ps
 ```
 
-Otwórz `http://127.0.0.1:8501`. Fourier: automatyczna konfiguracja z Compose. Wersje NumPy/scikit-learn/SciPy/joblib odpowiadają istniejącemu środowisku Windows; samo przypięcie wersji nie dowodzi zgodności wyników Linux. Weryfikuj predykcje na zapisanych przykładach bez treningu. Indeks numeryczny pozostaje wyłączony. Kontener działa jako UID 10001, z systemem plików read-only, tmpfs, limitami 8 CPU/12 GB i healthcheckiem. Restart `unless-stopped` obejmuje zakończenie procesu; sam status unhealthy nie wymusza restartu.
+Otwórz `http://127.0.0.1:8501`. Fourier: automatyczna konfiguracja z Compose. Wersje NumPy/scikit-learn/SciPy/joblib odpowiadają istniejącemu środowisku Windows; samo przypięcie wersji nie dowodzi zgodności wyników Linux. Weryfikuj predykcje na zapisanych przykładach bez treningu. Indeks numeryczny pozostaje wyłączony. Kontener działa jako UID 10001, z systemem plików read-only, tmpfs, limitami 8 CPU/12 GB i healthcheckiem. Aktualna polityka app to `always`; sam status unhealthy nie wymusza restartu.
 
 Tryb `PHOTOLAB_DEMO_MODE=1` ukrywa import ZIP, monitor importu i zapis uploadów. Upload IES/LDT pozostaje analizą w pamięci sesji. Rola tylko do odczytu i read-only mounts stanowią dodatkową ochronę. W kontenerze nie ma entrypointów CLI importera, reprocessingu ani administracji; standardowy start zawsze uruchamia aplikację.
 

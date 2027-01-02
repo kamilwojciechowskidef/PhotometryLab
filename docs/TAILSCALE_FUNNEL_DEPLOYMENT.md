@@ -28,6 +28,11 @@ Port hosta ma pozostać dokładnie `127.0.0.1:8501:8501`; nie zmieniać na
 rola PostgreSQL RO, montowania RO, rootfs RO, limity 8 CPU / 12 GiB / 256 PID
 oraz ograniczenia uploadów i wyszukiwania. Nie uruchamiać importera.
 
+Aktualna polityka app to `always` (5B.4). Ręczne zatrzymanie kontenera jest
+czasowe względem restartu silnika; trwałe wyłączenie serwisowe wymaga spójnego
+`restart: 'no'` w Compose i kontenerze. [Procedura i rollback](HOST_AUTOSTART_RECOVERY.md).
+Wyłączenie Funnel nie zatrzymuje lokalnej aplikacji. Nie aktywowano publikacji.
+
 Domyślna walidacja nie uruchamia tunelu ani nie zmienia usług:
 
 ```powershell
