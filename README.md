@@ -1,6 +1,12 @@
 ﻿# PhotometryLab — MVP version 0.1
 
-[Odbiór hosta](docs/HOST_FINAL_ACCEPTANCE.md): bieżący runtime i smoke PASS,
+Etap 5B.3: [diagnoza autostartu](docs/HOST_AUTOSTART_DIAGNOSIS.md), 02.01.2027.
+Restart Windows potwierdzony. App pozostała zatrzymana po żądaniu Compose
+z 29.12 (`HasBeenManuallyStopped=true`, `unless-stopped`). Docker, E i PostgreSQL
+działają. Propozycja zmiany polityki na `always` wymaga zatwierdzenia; bez zmian
+konfiguracji app nadal niedostępna. Funnel wyłączony.
+
+Historyczny [odbiór hosta](docs/HOST_FINAL_ACCEPTANCE.md): bieżący runtime i smoke PASS,
 ale odczyty nie potwierdzają nowego restartu Windows. Docker Desktop nadal
 AutoStart=false, uruchamiany ręcznie według operatora. Odbiór autostartu i portów
 z drugiego urządzenia pozostaje otwarty. Bez zmian usług, Funnel wyłączony.

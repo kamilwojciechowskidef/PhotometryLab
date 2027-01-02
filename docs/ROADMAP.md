@@ -1,5 +1,13 @@
 # Plan rozwoju PhotometryLab
 
+2 stycznia 2027. **Etap 5B.3: [diagnoza autostartu](HOST_AUTOSTART_DIAGNOSIS.md).**
+Nowy boot Windows potwierdzony. App zatrzymana od 29.12 przez klienta Compose,
+HasBeenManuallyStopped=true; unless-stopped zachowuje ten stan po restarcie.
+Docker AutoStart=true (operator potwierdza start samoczynny), Tailscale
+ForceDaemon=true, E i PostgreSQL RO dostępne. Nie zmieniono konfiguracji ani
+nie uruchomiono app. Propozycja app restart=always z rollbackiem do zatwierdzenia.
+Usługa nadal niedostępna, Funnel wyłączony.
+
 29 grudnia 2026. **[Odbiór infrastruktury hosta](HOST_FINAL_ACCEPTANCE.md):**
 aktualny checker ze smoke i celowany Playwright PASS. Nowego restartu Windows
 nie potwierdzono: LastBootUpTime/zdarzenie 12 wskazują 18 grudnia, uptime około
