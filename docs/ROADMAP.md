@@ -1,5 +1,12 @@
 # Plan rozwoju PhotometryLab
 
+2 stycznia 2027. **Etap 5B.5: [końcowy odbiór autostartu](HOST_AUTOSTART_FINAL_ACCEPTANCE.md) — PASS.**
+Boot Windows 09:12:57.500 UTC i start app 09:13:28.703 UTC potwierdzone;
+operator potwierdził brak ręcznego startu Dockera/kontenera. Identyczne ID,
+obraz, Created, mounty i konfiguracja; always, healthy, E i PostgreSQL RO.
+Przygotowany kolektor i aktualny checker ze smoke PASS. Bez zmian kodu/konfiguracji,
+pełnego pytest i benchmarków. Funnel wyłączony, publikacja nieaktywowana.
+
 2 stycznia 2027. **Etap 5B.4: [przywrócenie app](HOST_AUTOSTART_RECOVERY.md).**
 Zatwierdzono i zastosowano wyłącznie services.app.restart=always w Compose
 i przez docker update; docker start wznowił istniejący kontener. ID/obraz/Created,

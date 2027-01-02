@@ -1,5 +1,10 @@
 ﻿# PhotometryLab — MVP version 0.1
 
+Etap 5B.5: [końcowy odbiór autostartu](docs/HOST_AUTOSTART_FINAL_ACCEPTANCE.md) — **PASS**, 02.01.2027.
+Nowy boot Windows i samoczynny start Docker/app potwierdzone odczytami i przez
+operatora. Ten sam kontener/obraz, always, healthy, E/mounty i PostgreSQL RO;
+checker ze smoke PASS. Bez zmian konfiguracji, Funnel wyłączony.
+
 Etap 5B.4: [przywrócenie aplikacji i autostart](docs/HOST_AUTOSTART_RECOVERY.md), 02.01.2027.
 Istniejący kontener healthy na 127.0.0.1:8501, polityka `always`; identyczne ID,
 obraz, mounty i limity. Checker/smoke, ML, reprezentanci, ranking i eksporty PASS.
